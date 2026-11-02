@@ -1,4 +1,5 @@
-function App() {
+import React from "react";
+function HomePage() {
   const categories = [
     {
       title: "Workwear",
@@ -198,4 +199,46 @@ function App() {
   );
 }
 
+
+import { Navigate, Route, Routes } from "react-router-dom";
+import ProtectedRoute from "./components/ProtectedRoute";
+import Login from "./pages/Admin/Login";
+import Dashboard from "./pages/Admin/Dashboard";
+import Articles from "./pages/Admin/Articles";
+
+function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/admin/login" element={<Login />} />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/articles"
+        element={
+          <ProtectedRoute>
+            <Articles />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/articles/:id"
+        element={
+          <ProtectedRoute>
+            <Articles />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
 export default App;
+
