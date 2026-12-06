@@ -1,6 +1,6 @@
 # JRC Market Hunter and Product Scout — local worker
 
-The local Python worker is free to run and currently uses the Python standard library only.
+The local Python worker is free to run. It uses the Python standard library plus the open-source Pillow image library.
 
 ## Current capabilities
 - Polls Supabase for `market_scan` and `product_scout` tasks.
