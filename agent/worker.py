@@ -73,6 +73,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 
 
 from research_scoring import score_term
+from pinterest_trends import fetch_trending_keywords, to_research_items
 
 
 def collect_google_trends() -> list[dict]:
@@ -124,6 +125,14 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
 
     # Nullable opportunity_id is intentional: it preserves trends that have
     # not yet matched a known product category for future niche discovery.
+    metadata = dict(item.get("metadata") or {})
+    metadata.update({
+        "score_explanation": why,
+        "qualified": bool(niche),
+        "signal_score": score,
+        "category": niche or "Unclassified",
+        "record_type": metadata.get("record_type") or "raw_trend_signal",
+    })
     db("agent_research_items", "POST", {
         "run_id": run_id,
         "opportunity_id": opportunity_id,
@@ -131,13 +140,7 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
         "source_url": item["url"],
         "headline": title,
         "summary": item["summary"],
-        "metadata": {
-            "score_explanation": why,
-            "qualified": bool(niche),
-            "signal_score": score,
-            "category": niche or "Unclassified",
-            "record_type": "raw_trend_signal",
-        },
+        "metadata": metadata,
     })
     return bool(niche)
 
@@ -201,6 +204,75 @@ def recover_stale_tasks() -> None:
     for task in stale or []:
         db("agent_tasks", "PATCH", {"status": "pending"}, f"id=eq.{task['id']}")
 
+
+
+def process_pinterest_trends_scan(task: dict) -> None:
+    """Collect authorized Pinterest keyword trends and retain all raw signals."""
+    run = db("agent_research_runs", "POST", {
+        "run_type": "pinterest_trends_scan",
+        "status": "running",
+        "started_at": now(),
+        "metrics": {"task_id": task["id"], "sources_attempted": 1},
+    })[0]
+    try:
+        options = task.get("input") or {}
+        region = str(options.get("region") or "US")
+        trend_type = str(options.get("trend_type") or "growing")
+        limit = int(options.get("limit") or 50)
+        response = fetch_trending_keywords(
+            region=region,
+            trend_type=trend_type,
+            limit=limit,
+            interests=options.get("interests"),
+            genders=options.get("genders"),
+            ages=options.get("ages"),
+            normalize_against_group=bool(options.get("normalize_against_group", False)),
+        )
+        signals = to_research_items(response, region=region, trend_type=trend_type)
+        qualified_count = 0
+        for signal in signals:
+            if upsert_opportunity(signal, run["id"]):
+                qualified_count += 1
+        db("agent_research_runs", "PATCH", {
+            "status": "completed",
+            "completed_at": now(),
+            "summary": (
+                f"Saved {len(signals)} raw Pinterest keyword trends; "
+                f"{qualified_count} met the initial commercial-intent screen."
+            ),
+            "metrics": {
+                "signals_collected": len(signals),
+                "raw_signals_saved": len(signals),
+                "qualified_opportunities": qualified_count,
+                "region": region,
+                "trend_type": trend_type,
+                "filters": {
+                    "interests": options.get("interests") or [],
+                    "genders": options.get("genders") or [],
+                    "ages": options.get("ages") or [],
+                },
+                "sources_attempted": 1,
+            },
+        }, f"id=eq.{run['id']}")
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "result": {"run_id": run["id"], "signals_collected": len(signals)},
+            "completed_at": now(),
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pinterest_trends_scan_completed", {
+            "run_id": run["id"], "signals": len(signals), "qualified": qualified_count
+        })
+        print(f"[{now()}] Pinterest Trends scan complete: {len(signals)} signals")
+    except Exception as exc:
+        message = str(exc)[:1500]
+        db("agent_research_runs", "PATCH", {
+            "status": "failed", "completed_at": now(), "error_message": message
+        }, f"id=eq.{run['id']}")
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": message, "completed_at": now()
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pinterest_trends_scan_failed", {"error": message})
+        print(f"[{now()}] Pinterest Trends scan failed: {message}")
 
 def process_product_scout(task: dict) -> None:
     """Turn an approved market opportunity into a compliant Amazon search lead.
@@ -416,7 +488,7 @@ def process_pin_render(task: dict) -> None:
 def run_once() -> bool:
     tasks = db(
         "agent_tasks", "GET", None,
-        "select=*&status=eq.pending&task_type=in.(market_scan,product_scout,pin_render)&order=created_at.asc&limit=1",
+        "select=*&status=eq.pending&task_type=in.(market_scan,pinterest_trends_scan,product_scout,pin_render)&order=created_at.asc&limit=1",
     )
     if not tasks:
         return False
@@ -430,6 +502,8 @@ def run_once() -> bool:
         return False
     if task["task_type"] == "market_scan":
         process_scan(task)
+    elif task["task_type"] == "pinterest_trends_scan":
+        process_pinterest_trends_scan(task)
     elif task["task_type"] == "product_scout":
         process_product_scout(task)
     elif task["task_type"] == "pin_render":
