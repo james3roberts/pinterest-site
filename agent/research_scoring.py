@@ -68,7 +68,7 @@ NICHE_TERMS = {
 # Product nouns are deliberately narrower than category hints. "Winter", "home",
 # "skin", or "gaming" alone do not prove a specific purchasable product.
 PRODUCT_TERMS = {
-    "boots", "shoes", "sneakers", "handbag", "purse", "jacket", "coat", "jeans",
+    "boots", "shoes", "sneakers", "bed", "beds", "handbag", "purse", "jacket", "coat", "jeans",
     "leggings", "socks", "wallet", "belt", "sunglasses", "dress", "gloves",
     "tent", "sleeping", "cooler", "lantern", "backpack", "snowboard", "skis",
     "shampoo", "serum", "perfume", "mascara", "lipstick", "moisturizer",
@@ -91,7 +91,7 @@ BUYER_INTENT = {
     "buying": 30, "purchase": 35, "compare": 30, "comparison": 28,
     "alternative": 28, "alternatives": 28, "vs": 24, "deal": 32,
     "deals": 32, "sale": 28, "discount": 28, "cheap": 22,
-    "affordable": 22, "price": 22, "prices": 22, "gift": 25, "gifts": 25,
+    "affordable": 25, "price": 22, "prices": 22, "gift": 25, "gifts": 25,
     "worth": 12, "under": 12,
 }
 BUYER_PHRASES = {
