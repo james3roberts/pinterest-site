@@ -337,7 +337,7 @@ def create_article_draft_for_candidate(candidate_id: str, title: str, opportunit
 
 
 def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> int:
-    """Idempotently create five Pin drafts and ensure unrendered drafts have a render task."""
+    """Idempotently create the configured Pin batch and queue missing graphics only."""
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
     existing = db("pinterest_pins", "GET", None,
         "select=id,image_url&product_candidate_id=eq." + candidate_filter + "&agent_generated=eq.true&order=created_at.asc") or []
@@ -619,9 +619,11 @@ def process_pin_render(task: dict) -> None:
         )
         if not candidates:
             raise ValueError(f"Product candidate not found: {candidate_id}")
+        # Render only agent-generated drafts that do not already have an image.
+        # This avoids touching manually created Pins or regenerating finished assets.
         pins = db(
             "pinterest_pins", "GET", None,
-            f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&status=eq.draft&order=created_at.asc",
+            f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&agent_generated=eq.true&status=eq.draft&image_url=is.null&order=created_at.asc",
         )
         rendered = 0
         for index, pin in enumerate(pins or []):
