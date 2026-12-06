@@ -9,7 +9,8 @@ The local Python worker is free to run and currently uses the Python standard li
 - Stores opportunity history, source evidence, run metrics, and task logs.
 - Turns an approved opportunity into an Amazon search lead.
 - Recovers stale in-progress tasks after a restart.
-- The Product Scout dashboard records listing facts checked by the user and can create five distinct commercial Pin text drafts for a verified candidate.
+- The Product Scout dashboard records listing facts checked by the user and can create five distinct commercial Pin drafts for a verified candidate.
+- Renders five original 2:3 text-led JRC Pin graphics locally with Pillow and uploads them to the project's Supabase Storage bucket.
 
 ## Important Amazon boundary
 The worker does **not** scrape Amazon pages or invent ratings, review counts, prices, delivery estimates, images, or affiliate eligibility. It creates an Amazon search URL. The dashboard requires the live listing details to be checked and recorded. Shipping estimates depend on delivery address and can change. Official automated product data should be added only through Amazon's authorized Creators API once the Associates account meets Amazon's current access requirements.
@@ -20,12 +21,17 @@ The worker does **not** scrape Amazon pages or invent ratings, review counts, pr
    - `202612060002_product_scout.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and the Supabase service-role key locally. The service-role key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat.
-4. Run `python3 worker.py`.
+4. Create and activate a virtual environment, then install the image-rendering dependency:
+   - `python3 -m venv .venv`
+   - `source .venv/bin/activate`
+   - `pip install -r requirements.txt`
+5. Run `python3 worker.py`.
 
 No Python packages need installing for the current worker.
 
 ## Current limitations / next build layers
 - Trend relevance is a heuristic, not proof of demand, conversion, or sales.
 - Product Scout currently creates Amazon search leads; human verification is required for Amazon listing data.
-- Pin drafts are text-only, remain in draft status, and have no affiliate destination until a compliant link and destination page are available.
+- Pin graphics are currently original text-led templates, not product photography. Product photos can be added later through an authorized source or user-provided assets.
+- Pin drafts remain in draft status and have no affiliate destination until a compliant link and destination page are available.
 - Next layers: corroborate trends across multiple sources, improve taxonomy and seasonal planning, authorized product-data adapter, image/template generation, JRC guide-page drafting, analytics ingestion, and approval-controlled scheduling/publishing.
