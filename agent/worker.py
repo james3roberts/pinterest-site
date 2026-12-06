@@ -74,6 +74,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 
 from research_scoring import score_term
 from pinterest_trends import fetch_trending_keywords, to_research_items
+from content_pipeline import build_pin_drafts
 
 
 def collect_google_trends() -> list[dict]:
@@ -90,6 +91,28 @@ def collect_google_trends() -> list[dict]:
             items.append({"title": title, "url": link, "summary": description[:900], "source": "Google Trends RSS"})
     return items
 
+
+def queue_automatic_product_scout(opportunity_id: str, run_id: str, score: float) -> None:
+    """Queue up to five high-intent opportunities per scan for automatic Pin drafting."""
+    if score < 35:
+        return
+    candidate_query = "select=id&opportunity_id=eq." + urllib.parse.quote(str(opportunity_id), safe="") + "&limit=1"
+    if db("agent_product_candidates", "GET", None, candidate_query):
+        return
+    pending_query = (
+        "select=id&task_type=eq.product_scout&status=in.(pending,in_progress)"
+        "&input->>opportunity_id=eq." + urllib.parse.quote(str(opportunity_id), safe="") + "&limit=1"
+    )
+    if db("agent_tasks", "GET", None, pending_query):
+        return
+    run_query = "select=id&task_type=eq.product_scout&input->>run_id=eq." + urllib.parse.quote(str(run_id), safe="")
+    if len(db("agent_tasks", "GET", None, run_query) or []) >= 5:
+        return
+    db("agent_tasks", "POST", {
+        "task_type": "product_scout",
+        "status": "pending",
+        "input": {"opportunity_id": opportunity_id, "run_id": run_id, "requested_from": "automatic_market_hunter"},
+    })
 
 def upsert_opportunity(item: dict, run_id: str) -> bool:
     """Save every raw signal; create/update an opportunity only when qualified."""
@@ -142,6 +165,8 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
         "summary": item["summary"],
         "metadata": metadata,
     })
+    if opportunity_id:
+        queue_automatic_product_scout(opportunity_id, run_id, score)
     return bool(niche)
 
 
