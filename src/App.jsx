@@ -7,6 +7,7 @@ import Guide from "./pages/Guide";
 import Login from "./pages/Admin/Login";
 import Dashboard from "./pages/Admin/Dashboard";
 import Articles from "./pages/Admin/Articles";
+import Agent from "./pages/Admin/Agent";
 
 function App() {
   return (
@@ -25,6 +26,14 @@ function App() {
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/agent"
+        element={
+          <ProtectedRoute>
+            <Agent />
           </ProtectedRoute>
         }
       />
