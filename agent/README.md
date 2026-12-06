@@ -1,19 +1,31 @@
-# JRC Market Hunter — local worker v0.1
+# JRC Market Hunter and Product Scout — local worker
 
-This first worker is deliberately free and uses Python's standard library only.
+The local Python worker is free to run and currently uses the Python standard library only.
 
-## What it does
-- Polls the existing Supabase `agent_tasks` queue for `market_scan` tasks.
-- Reads public Google Trends US RSS.
-- Stores source headlines, URLs, evidence, timestamps, and transparent heuristic scores.
-- Updates opportunity history rather than creating a duplicate for the same title.
-- Records task and research-run status, including failures.
-- Retries stale in-progress tasks after a restart.
+## Current capabilities
+- Polls Supabase for `market_scan` and `product_scout` tasks.
+- Reads the public Google Trends US RSS feed.
+- Filters broad news and sports signals using transparent category and keyword rules.
+- Stores opportunity history, source evidence, run metrics, and task logs.
+- Turns an approved opportunity into an Amazon search lead.
+- Recovers stale in-progress tasks after a restart.
+- The Product Scout dashboard records listing facts checked by the user and can create five distinct commercial Pin text drafts for a verified candidate.
+
+## Important Amazon boundary
+The worker does **not** scrape Amazon pages or invent ratings, review counts, prices, delivery estimates, images, or affiliate eligibility. It creates an Amazon search URL. The dashboard requires the live listing details to be checked and recorded. Shipping estimates depend on delivery address and can change. Official automated product data should be added only through Amazon's authorized Creators API once the Associates account meets Amazon's current access requirements.
 
 ## Setup
-1. Apply `supabase/migrations/202612060001_agent_market_hunter.sql` in the Supabase SQL Editor.
+1. Apply migrations in order:
+   - `202612060001_agent_market_hunter.sql`
+   - `202612060002_product_scout.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and the Supabase service-role key locally. The service-role key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat.
 4. Run `python3 worker.py`.
 
-No dependencies need installing. The worker is not yet a full product researcher or AI writer: v0.1 collects trend signals and scores keyword relevance. Scores are not sales probabilities. Future stages add niche classification, corroborating sources, local-model analysis, affiliate discovery, pin drafting, and approval/publishing integrations.
+No Python packages need installing for the current worker.
+
+## Current limitations / next build layers
+- Trend relevance is a heuristic, not proof of demand, conversion, or sales.
+- Product Scout currently creates Amazon search leads; human verification is required for Amazon listing data.
+- Pin drafts are text-only, remain in draft status, and have no affiliate destination until a compliant link and destination page are available.
+- Next layers: corroborate trends across multiple sources, improve taxonomy and seasonal planning, authorized product-data adapter, image/template generation, JRC guide-page drafting, analytics ingestion, and approval-controlled scheduling/publishing.
