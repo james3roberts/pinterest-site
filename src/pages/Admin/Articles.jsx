@@ -225,7 +225,7 @@ export default function Articles() {
     let saveNotice = isNew ? "Draft created." : "Article saved.";
     if (article.status === "published") {
       const savedArticleId = result.data?.id || id;
-      const publicBase = (import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\\/$/, "");
+      const publicBase = (import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\/+$/, "");
       const guideUrl = `${publicBase}/guides/${slug}`;
       const { error: pinSyncError } = await supabase
         .from("pinterest_pins")
