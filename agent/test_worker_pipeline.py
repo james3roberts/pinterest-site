@@ -1,0 +1,106 @@
+import unittest
+from unittest.mock import patch
+
+import worker
+
+
+class ProductScoutPipelineTests(unittest.TestCase):
+    def test_opportunity_creates_candidate_two_pins_private_guide_and_render_task(self):
+        calls = []
+        pin_rows = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "opportunity-1",
+                    "niche": "Kitchen",
+                    "opportunity_title": "insulated lunch bags",
+                    "score": 52,
+                }]
+            if table == "agent_research_items" and method == "GET":
+                return [{
+                    "id": "signal-1",
+                    "source_name": "Google Trends RSS",
+                    "source_url": "https://trends.google.com/trending",
+                    "headline": "insulated lunch bags",
+                    "summary": "A discovery signal, not product evidence",
+                    "observed_at": "2026-12-06T12:00:00Z",
+                    "metadata": {},
+                }]
+            if table == "agent_product_candidates" and method == "GET":
+                return []
+            if table == "agent_product_candidates" and method == "POST":
+                self.assertEqual(payload["status"], "needs_listing_review")
+                self.assertIn("search lead only", payload["research_notes"])
+                self.assertTrue(payload["amazon_search_url"].startswith("https://www.amazon.com/s?"))
+                return [{"id": "candidate-1"}]
+            if table == "pinterest_pins" and method == "GET":
+                return []
+            if table == "pinterest_pins" and method == "POST":
+                pin_rows.extend(payload)
+                return [
+                    {"id": "pin-1", "image_url": None},
+                    {"id": "pin-2", "image_url": None},
+                ]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table == "agent_tasks" and method == "POST":
+                self.assertEqual(payload["task_type"], "pin_render")
+                return [{"id": "render-task"}]
+            if table == "articles" and method == "GET":
+                return []
+            if table == "articles" and method == "POST":
+                self.assertEqual(payload["status"], "draft")
+                self.assertTrue(payload["agent_generated"])
+                return [{"id": "article-1", "slug": payload["slug"], "status": "draft"}]
+            if table == "agent_tasks" and method == "PATCH" and "task-1" in query:
+                return [{"id": "task-1"}]
+            return []
+
+        task = {"id": "task-1", "input": {"opportunity_id": "opportunity-1"}}
+        with patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "log"):
+            worker.process_product_scout(task)
+
+        self.assertEqual(len(pin_rows), 2)
+        self.assertTrue(all(row["agent_generated"] for row in pin_rows))
+        self.assertTrue(all(row["status"] == "draft" for row in pin_rows))
+        self.assertTrue(all(row.get("destination_url") is None for row in pin_rows))
+        self.assertTrue(any(
+            table == "pinterest_pins" and method == "PATCH" and payload == {"article_id": "article-1"}
+            for table, method, payload, _ in calls
+        ))
+        completion = next(
+            payload for table, method, payload, query in calls
+            if table == "agent_tasks" and method == "PATCH" and "task-1" in query
+        )
+        self.assertEqual(completion["status"], "completed")
+        self.assertEqual(completion["result"]["pin_drafts_created"], 2)
+        self.assertFalse(completion["result"]["affiliate_destination_added"])
+        self.assertTrue(completion["result"]["listing_verification_required_for_product_claims"])
+        self.assertFalse(any(
+            table == "pinterest_pins" and method == "PATCH" and payload and payload.get("destination_url")
+            for table, method, payload, _ in calls
+        ))
+
+    def test_invalid_task_input_fails_without_creating_content(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "log"):
+            worker.process_product_scout({"id": "task-2", "input": {}})
+
+        self.assertFalse(any(method == "POST" for _, method, _, _ in calls))
+        failure = next(payload for table, method, payload, query in calls
+                       if table == "agent_tasks" and method == "PATCH")
+        self.assertEqual(failure["status"], "failed")
+        self.assertIn("exactly one", failure["error_message"])
+
+
+if __name__ == "__main__":
+    unittest.main()
