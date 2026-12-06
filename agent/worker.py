@@ -242,13 +242,20 @@ def log(task_id: str, action: str, details: dict) -> None:
 
 def recover_stale_tasks() -> None:
     # A task left in progress by a power loss is made pending again.
+    stale_minutes = max(5, int(os.getenv("STALE_TASK_MINUTES", "60")))
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=stale_minutes)).isoformat()
     stale = db(
         "agent_tasks", "GET", None,
         "select=id&status=eq.in_progress&started_at=lt." +
-        urllib.parse.quote(datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0).isoformat(), safe=":"),
+        urllib.parse.quote(cutoff, safe=":"),
     )
     for task in stale or []:
-        db("agent_tasks", "PATCH", {"status": "pending"}, f"id=eq.{task['id']}")
+        # Re-check status during the update: the task may have completed after
+        # the stale-task query. Never resurrect a task that is already finished.
+        db(
+            "agent_tasks", "PATCH", {"status": "pending", "started_at": None},
+            f"id=eq.{task['id']}&status=eq.in_progress",
+        )
 
 
 
