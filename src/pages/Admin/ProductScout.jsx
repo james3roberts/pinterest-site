@@ -11,6 +11,11 @@ const angles = [
   { name: "Gift / discovery", title: (p) => `Considering ${p}? Start with these details`, description: (p) => `A practical product idea to research. Check current availability, verified customer feedback, and delivery details before purchasing.` },
 ];
 
+
+function evidenceSourceLabels(evidence) {
+  return [...new Set((Array.isArray(evidence) ? evidence : []).map((entry) => String(entry?.source || "").trim()).filter(Boolean))];
+}
+
 export default function ProductScout() {
   const [opportunities, setOpportunities] = useState([]);
   const [researchSignals, setResearchSignals] = useState([]);
@@ -250,6 +255,9 @@ export default function ProductScout() {
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="border-b border-stone-100 p-5"><h2 className="font-bold">Promising opportunities</h2><p className="text-sm text-stone-500">Turn a market signal into an Amazon product search.</p></div>
           {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{opportunities.map((opp) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p>
+<p className="mt-1 text-xs text-stone-500">Buyer intent {opp.score_explanation?.buyer_intent_score ?? "—"}/100 · Product fit {opp.score_explanation?.product_fit_score ?? "—"}/100 · Evidence {opp.score_explanation?.evidence_quality_score ?? "—"}/100 · Affiliate route: unverified</p>
+<p className="text-xs text-stone-400">Recorded sources: {evidenceSourceLabels(opp.evidence).length || 0}{evidenceSourceLabels(opp.evidence).length ? " · " + evidenceSourceLabels(opp.evidence).join(", ") : ""}</p>
+<p className="text-xs text-stone-400">{opp.score_explanation?.qualification_reason || "Research signal only; product and affiliate checks are still required."}</p>
 <p className="mt-1 text-xs text-stone-500">Buyer intent {opp.score_explanation?.buyer_intent_score ?? "—"}/100 · Product fit {opp.score_explanation?.product_fit_score ?? "—"}/100 · Evidence {opp.score_explanation?.evidence_quality_score ?? "—"}/100 · Affiliate route: unverified</p>
 <p className="text-xs text-stone-400">{opp.score_explanation?.qualification_reason || "Research signal only; product and affiliate checks are still required."}</p></div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Queue Amazon product search"}</button></div>)}</div>}
         </section>

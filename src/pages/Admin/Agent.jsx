@@ -11,6 +11,11 @@ const statusStyles = {
   archived: "bg-stone-100 text-stone-500",
 };
 
+
+function evidenceSourceLabels(evidence) {
+  return [...new Set((Array.isArray(evidence) ? evidence : []).map((entry) => String(entry?.source || "").trim()).filter(Boolean))];
+}
+
 function Score({ value }) {
   const score = Number(value || 0);
   return (
@@ -198,7 +203,8 @@ export default function Agent() {
                 <span>Buyer intent: <strong>{item.score_explanation.buyer_intent_score}/100</strong></span>
                 <span>Product fit: <strong>{item.score_explanation.product_fit_score}/100</strong></span>
                 <span>Affiliate route: <strong>{item.score_explanation.affiliate_route_status === "verified" ? "Verified" : "Unverified"}</strong></span>
-                <span>Evidence: <strong>{item.score_explanation.evidence_quality_score}/100</strong></span>
+                <span>Evidence strength: <strong>{item.score_explanation.evidence_quality_score}/100</strong></span>
+                <span>Recorded sources: <strong>{evidenceSourceLabels(item.evidence).length}</strong>{evidenceSourceLabels(item.evidence).length ? " · " + evidenceSourceLabels(item.evidence).join(", ") : ""}</span>
                 <span>Content: <strong>{item.score_explanation.content_potential_score}/100</strong></span>
               </div>}
               {item.score_explanation?.qualification_reason && <p className="mt-2 max-w-3xl text-xs text-stone-500">{item.score_explanation.qualification_reason}</p>}<p className="mt-2 text-xs text-stone-400">Last observed {new Date(item.last_seen_at).toLocaleString()}</p></div><div className="flex items-center justify-between gap-4 sm:justify-end"><Score value={item.score}/>{item.status === "discovered" && <div className="flex gap-2"><button onClick={() => setOpportunityStatus(item.id, "approved")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approve</button><button onClick={() => setOpportunityStatus(item.id, "rejected")} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-600">Dismiss</button></div>}</div></article>)}</div>}
