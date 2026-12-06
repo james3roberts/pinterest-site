@@ -438,7 +438,7 @@ def fetch_authorized_product_image(image_url: str):
 
 
 def render_pin_png(title: str, angle: str, variant: int, product_image_url: str = "") -> bytes:
-    """Create a 2:3 JRC Pin with a real, authorized product photo."""
+    """Create an original 2:3 text-led shopping graphic; product photos are optional."""
     from PIL import Image, ImageDraw, ImageFont
 
     palettes = [
@@ -487,8 +487,17 @@ def render_pin_png(title: str, angle: str, variant: int, product_image_url: str 
         y_photo = 345 + (820 - product.height) // 2
         image.paste(product, (x, y_photo))
     else:
-        draw.text((105, 690), "PRODUCT PHOTO REQUIRED", font=kicker, fill=dark)
-        draw.text((105, 750), "Add an authorized image source", font=small, fill=dark)
+        # Original abstract shopping-guide illustration; it does not depict a real product.
+        draw.ellipse((330, 455, 670, 795), fill=paper, outline=accent, width=12)
+        draw.rounded_rectangle((395, 520, 605, 730), radius=28, fill=dark)
+        draw.line((440, 585, 560, 585), fill=accent, width=13)
+        draw.line((440, 630, 540, 630), fill=paper, width=10)
+        draw.line((440, 675, 520, 675), fill=paper, width=10)
+        draw.ellipse((280, 710, 380, 810), fill=accent)
+        draw.ellipse((620, 710, 720, 810), fill=accent)
+        draw.text((125, 880), "COMPARE WHAT MATTERS", font=kicker, fill=dark)
+        draw.text((125, 940), "Features  |  Fit  |  Value", font=small, fill=dark)
+        draw.text((125, 1010), "Check current details before buying.", font=small, fill=dark)
 
     draw.rectangle((0, 1240, 1000, 1500), fill=dark)
     draw.rectangle((72, 1280, 928, 1288), fill=accent)
@@ -504,11 +513,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not key:
         raise RuntimeError("Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)")
-    candidate_rows = db("agent_product_candidates", "GET", None, f"select=product_image_url&id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&limit=1")
-    product_image_url = candidate_rows[0].get("product_image_url") if candidate_rows else ""
-    if not product_image_url:
-        raise ValueError("No authorized product image URL is saved for this candidate; add one before rendering Pins")
-    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, product_image_url or "")
+    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant)
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
     url = f"{base}/storage/v1/object/jrc-pins/{path}"
