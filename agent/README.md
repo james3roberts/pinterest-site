@@ -10,7 +10,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Turns an approved opportunity into an Amazon search lead.
 - Recovers stale in-progress tasks after a restart.
 - The Product Scout dashboard records listing facts checked by the user and can create five distinct commercial Pin drafts for a verified candidate.
-- Renders five original 2:3 text-led JRC Pin graphics locally with Pillow and uploads them to the project's Supabase Storage bucket.
+- Renders original 2:3 JRC Pin graphics locally with Pillow, placing an authorized product photo in the hero area, and uploads them to the project's Supabase Storage bucket.
 
 ## Important Amazon boundary
 The worker does **not** scrape Amazon pages or invent ratings, review counts, prices, delivery estimates, images, or affiliate eligibility. It creates an Amazon search URL. The dashboard requires the live listing details to be checked and recorded. Shipping estimates depend on delivery address and can change. Official automated product data should be added only through Amazon's authorized Creators API once the Associates account meets Amazon's current access requirements.
@@ -20,7 +20,7 @@ The worker does **not** scrape Amazon pages or invent ratings, review counts, pr
    - `202612060001_agent_market_hunter.sql`
    - `202612060002_product_scout.sql`
 2. Copy `.env.example` to `.env`.
-3. Fill in `SUPABASE_URL` and the Supabase service-role key locally. The service-role key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat.
+3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
    - `python3 -m venv .venv`
    - `source .venv/bin/activate`
@@ -33,6 +33,6 @@ No Python packages need installing for the current worker.
 - Trend relevance is a heuristic, not proof of demand, conversion, or sales.
 - Product Scout currently creates Amazon search leads; human verification is required for Amazon listing data.
 - Pin graphics place a real product photo in the visual hero area. The image URL must come from an authorized API or a source whose reuse terms permit it; configure exact hostnames in `ALLOWED_PRODUCT_IMAGE_HOSTS`. Amazon listing images must not be manually copied outside Amazon's approved image/API terms.
-- Pin graphics are currently original text-led templates, not product photography. Product photos can be added later through an authorized source or user-provided assets.
+- Product photos must come from an authorized API or a source whose reuse terms permit it. The worker blocks rendering/upload without a verified image URL.
 - Pin drafts remain in draft status and have no affiliate destination until a compliant link and destination page are available.
 - Next layers: corroborate trends across multiple sources, improve taxonomy and seasonal planning, authorized product-data adapter, image/template generation, JRC guide-page drafting, analytics ingestion, and approval-controlled scheduling/publishing.
