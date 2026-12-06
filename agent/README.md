@@ -17,6 +17,16 @@ The local Python worker is free to run. It uses the Python standard library plus
 ## Important Amazon boundary
 The worker does **not** scrape Amazon pages or invent ratings, review counts, prices, delivery estimates, images, or affiliate eligibility. It creates an Amazon search URL. The dashboard requires the live listing details to be checked and recorded. Shipping estimates depend on delivery address and can change. Official automated product data should be added only through Amazon's authorized Creators API once the Associates account meets Amazon's current access requirements.
 
+## Scoring tests
+
+From the repository root, run the scoring regression tests with:
+
+```bash
+python3 -m unittest discover -s agent -p 'test_*.py' -v
+```
+
+The tests cover product-intent qualification, category-only false positives, sports/broadcast exclusions, gift intent, and the rule that affiliate fit remains unverified until checked.
+
 ## Setup
 1. Apply migrations in order:
    - `202612060001_agent_market_hunter.sql`
