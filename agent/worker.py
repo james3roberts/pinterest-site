@@ -82,7 +82,7 @@ NICHE_TERMS = {
     "Kitchen & Appliances": {"kitchen", "coffee", "mixer", "blender", "fryer", "cookware", "pan", "knife", "vacuum", "espresso", "airfryer", "keurig"},
     "Pets": {"pet", "dog", "puppy", "cat", "kitten", "aquarium", "leash", "crate", "litter", "toy", "puppies", "kittens"},
     "Tools & Workwear": {"tool", "drill", "saw", "gloves", "workwear", "workboot", "hardhat", "vest", "safety", "heater", "measuring", "screwdriver"},
-    "Tech & Gaming": {"headphones", "earbuds", "phone", "laptop", "tablet", "monitor", "keyboard", "mouse", "gaming", "game", "console", "camera", "charger", "smartwatch"},
+    "Tech & Gaming": {"headphones", "earbuds", "phone", "laptop", "tablet", "monitor", "keyboard", "mouse", "gaming", "console", "camera", "charger", "smartwatch"},
     "Fitness & Outdoors": {"fitness", "workout", "gym", "camping", "hiking", "fishing", "bike", "bicycle", "treadmill", "yoga", "luggage", "travel", "running", "weights"},
     "Organization & Cleaning": {"organizer", "storage", "cleaning", "mop", "shelf", "shelving", "container", "label", "laundry", "vacuum"},
     "Toys & Gifts": {"gift", "gifts", "toy", "toys", "boardgame", "puzzle", "craft", "hobby", "lego", "doll"},
@@ -101,7 +101,7 @@ INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial", "explai
 SEASONAL_WORDS = {"winter", "summer", "spring", "fall", "autumn", "holiday", "christmas", "halloween", "easter", "valentines", "thanksgiving", "backtoschool"}
 # These words indicate that a trend may be news/event/medical rather than
 # product-oriented. They lower qualification confidence; they never erase data.
-NON_PRODUCT_CONTEXT_WORDS = {"score", "scores", "match", "matches", "prediction", "symptoms", "variant", "news", "election"}
+NON_PRODUCT_CONTEXT_WORDS = {"score", "scores", "match", "matches", "prediction", "symptoms", "variant", "news", "election", "football", "basketball", "baseball", "soccer", "hockey", "tennis", "golf", "rugby", "cricket", "volleyball", "wrestling", "nascar", "formula", "racing", "bowl", "playoff", "playoffs", "quarterfinal", "semifinal", "championship", "touchdown", "kickoff", "coach", "stadium", "athletics"}
 
 
 def score_term(term: str) -> tuple[float, str, dict, str | None]:
