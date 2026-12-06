@@ -117,7 +117,7 @@ export default function ProductScout() {
     }).eq("id", candidate.id);
     if (updateError) setError("Could not save listing observations: " + updateError.message);
     else {
-      setNotice("Listing observations saved. The candidate remains unverified until delivery and authorized image permission are recorded.");
+      setNotice("Listing observations saved. The candidate remains unverified until the exact listing and delivery details are checked.");
       await load();
     }
     setBusy("");
@@ -132,8 +132,24 @@ export default function ProductScout() {
     const productImage = (form.product_image_url ?? candidate.product_image_url ?? "").trim();
     const imageSource = (form.product_image_source ?? candidate.product_image_source ?? "").trim();
     const priceText = form.price ?? candidate.price ?? "";
-    if (!amazonUrl || !delivery || !productImage || !imageSource || !Number.isFinite(rating) || rating < 0 || rating > 5 || !Number.isInteger(reviews) || reviews < 0) {
-      setError("Enter the exact product URL, rating, review count, delivery estimate, and an authorized product image URL/source before marking it verified.");
+    const price = priceText === "" ? null : Number(priceText);
+    let validAmazonUrl = false;
+    try {
+      const parsed = new URL(amazonUrl);
+      validAmazonUrl = parsed.protocol === "https:" &&
+        (parsed.hostname === "amazon.com" || parsed.hostname.endsWith(".amazon.com"));
+    } catch { validAmazonUrl = false; }
+    const imageProvided = Boolean(productImage || imageSource);
+    let validImageUrl = true;
+    if (productImage) {
+      try { validImageUrl = new URL(productImage).protocol === "https:"; }
+      catch { validImageUrl = false; }
+    }
+    if (!validAmazonUrl || !delivery || !Number.isFinite(rating) || rating < 0 || rating > 5 ||
+        !Number.isInteger(reviews) || reviews < 0 ||
+        (price !== null && (!Number.isFinite(price) || price < 0)) ||
+        (imageProvided && (!productImage || !imageSource || !validImageUrl))) {
+      setError("Enter an HTTPS Amazon product URL, rating, review count, and delivery estimate. Price is optional; if you add a product image, include its HTTPS URL and permission/source details.");
       return;
     }
     setBusy(candidate.id); setError(""); setNotice("");
@@ -141,7 +157,7 @@ export default function ProductScout() {
       amazon_url: amazonUrl,
       product_image_url: productImage || null,
       product_image_source: imageSource || null,
-      price: priceText === "" ? null : Number(priceText),
+      price,
       rating,
       review_count: reviews,
       delivery_estimate: delivery,
@@ -258,8 +274,8 @@ export default function ProductScout() {
               </section>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="text-xs font-semibold text-stone-600">Exact Amazon product URL<input value={field("amazon_url", candidate.amazon_url)} onChange={(e) => change(candidate.id, "amazon_url", e.target.value)} placeholder="https://www.amazon.com/dp/…" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
-                <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Authorized product image URL<input value={field("product_image_url", candidate.product_image_url)} onChange={(e) => change(candidate.id, "product_image_url", e.target.value)} placeholder="HTTPS image URL from an approved source" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
-                <label className="text-xs font-semibold text-stone-600">Image source / permission<input value={field("product_image_source", candidate.product_image_source)} onChange={(e) => change(candidate.id, "product_image_source", e.target.value)} placeholder="Manufacturer media / authorized API" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Optional authorized product image URL<input value={field("product_image_url", candidate.product_image_url)} onChange={(e) => change(candidate.id, "product_image_url", e.target.value)} placeholder="Leave blank to use JRC's original illustration" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600">Image source / permission (only if adding an image)<input value={field("product_image_source", candidate.product_image_source)} onChange={(e) => change(candidate.id, "product_image_source", e.target.value)} placeholder="Manufacturer media / authorized API" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Current listing price (USD)<input type="number" min="0" step="0.01" value={field("price", candidate.price)} onChange={(e) => change(candidate.id, "price", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Rating (out of 5)<input type="number" min="0" max="5" step="0.1" value={field("rating", candidate.rating)} onChange={(e) => change(candidate.id, "rating", e.target.value)} placeholder="e.g. 4.6" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Review count<input type="number" min="0" step="1" value={field("review_count", candidate.review_count)} onChange={(e) => change(candidate.id, "review_count", e.target.value)} placeholder="e.g. 1240" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
