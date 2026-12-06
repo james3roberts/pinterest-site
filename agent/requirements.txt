@@ -1,2 +1,2 @@
-# JRC Market Hunter v0.1 uses only the Python standard library.
-# No pip install or paid service is required.
+# JRC local Pin graphic renderer. Pillow is open-source and free.
+Pillow>=10.0
