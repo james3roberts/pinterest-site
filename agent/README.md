@@ -36,3 +36,33 @@ No Python packages need installing for the current worker.
 - Product photos must come from an authorized API or a source whose reuse terms permit it. The worker blocks rendering/upload without a verified image URL.
 - Pin drafts remain in draft status and have no affiliate destination until a compliant link and destination page are available.
 - Next layers: corroborate trends across multiple sources, improve taxonomy and seasonal planning, authorized product-data adapter, image/template generation, JRC guide-page drafting, analytics ingestion, and approval-controlled scheduling/publishing.
+
+
+## Run continuously on Ubuntu with systemd
+
+The repository includes a user-level systemd service. It starts the worker in the background, restarts it after unexpected exits, and writes output to the system journal.
+
+1. Stop any worker currently running in a terminal with `Ctrl+C` so there is only one worker.
+2. From the repository root, pull the latest `agent-foundation` branch and run:
+   ```bash
+   bash agent/install-user-service.sh
+   ```
+3. Check it:
+   ```bash
+   systemctl --user status jrc-market-hunter.service
+   journalctl --user -u jrc-market-hunter.service -n 50 --no-pager
+   ```
+
+The user service starts when the Ubuntu user session starts. To have it start at boot even before logging in, enable systemd lingering for your account (one-time system setting):
+```bash
+sudo loginctl enable-linger "$USER"
+``
+After enabling lingering, the service is managed by the user systemd manager across reboots. The computer must still be powered on, awake, and connected to the internet for scans to run. Tasks queued in Supabase remain pending while the worker is offline.
+
+To manage it:
+- `systemctl --user restart jrc-market-hunter.service`
+- `systemctl --user stop jrc-market-hunter.service`
+- `systemctl --user disable --now jrc-market-hunter.service`
+- `journalctl --user -u jrc-market-hunter.service -f`
+
+The service reads the existing local `agent/.env`; it does not copy or expose secrets.
