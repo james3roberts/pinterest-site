@@ -17,3 +17,9 @@ export function amazonProductAsin(value) {
 export function safeAffiliateStatus(value) {
   return ["ineligible", "not_approved"].includes(value) ? value : "unknown";
 }
+
+export function amazonEvidenceMatchesCandidate(url, candidateAsin) {
+  const evidenceAsin = amazonProductAsin(url);
+  if (!evidenceAsin) return false;
+  return !candidateAsin || evidenceAsin === String(candidateAsin).trim().toUpperCase();
+}

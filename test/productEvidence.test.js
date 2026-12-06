@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amazonProductAsin, safeAffiliateStatus } from "../src/lib/productEvidence.js";
+import { amazonProductAsin, amazonEvidenceMatchesCandidate, safeAffiliateStatus } from "../src/lib/productEvidence.js";
 
 test("extracts ASINs from common Amazon product URL formats", () => {
   assert.equal(amazonProductAsin("https://www.amazon.com/dp/B095YC5M82?tag=anything"), "B095YC5M82");
@@ -26,4 +26,11 @@ test("affiliate eligibility cannot be granted by a manual status value", () => {
   assert.equal(safeAffiliateStatus("ineligible"), "ineligible");
   assert.equal(safeAffiliateStatus("not_approved"), "not_approved");
   assert.equal(safeAffiliateStatus("unrecognized"), "unknown");
+});
+
+test("requires observed Amazon evidence to match the candidate ASIN", () => {
+  assert.equal(amazonEvidenceMatchesCandidate("https://amazon.com/dp/B095YC5M82", "B095YC5M82"), true);
+  assert.equal(amazonEvidenceMatchesCandidate("https://amazon.com/dp/B012345678", "B095YC5M82"), false);
+  assert.equal(amazonEvidenceMatchesCandidate("https://amazon.com/s?k=lunch+bag", "B095YC5M82"), false);
+  assert.equal(amazonEvidenceMatchesCandidate("https://amazon.com/dp/B012345678", null), true);
 });

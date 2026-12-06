@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import { amazonProductAsin, safeAffiliateStatus } from "../../lib/productEvidence";
+import { amazonProductAsin, amazonEvidenceMatchesCandidate, safeAffiliateStatus } from "../../lib/productEvidence";
 
 const angles = [
   { name: "Problem / solution", title: (p) => `A smarter way to handle ${p}`, description: (p) => `Looking for a better ${p}? See what to check before choosing one, including practical features, fit, and value.` },
@@ -72,14 +72,15 @@ export default function ProductScout() {
     const evidenceUrl = (form.signal_evidence_url ?? candidate.signal_evidence_url ?? "").trim();
     const regularPrice = regularPriceText === "" ? null : Number(regularPriceText);
     const dealPrice = dealPriceText === "" ? null : Number(dealPriceText);
-    if (!boughtText && !form.amazon_choice && regularPriceText === "" && dealPriceText === "" && !evidenceUrl) {
+    const amazonChoice = form.amazon_choice ?? candidate.amazon_choice ?? false;
+    if (!boughtText && !amazonChoice && regularPriceText === "" && dealPriceText === "" && !evidenceUrl) {
       setError("Enter at least one observed shopping signal before saving.");
       return;
     }
     if ((regularPrice !== null && (!Number.isFinite(regularPrice) || regularPrice < 0)) ||
         (dealPrice !== null && (!Number.isFinite(dealPrice) || dealPrice < 0)) ||
-        (evidenceUrl && !amazonProductAsin(evidenceUrl))) {
-      setError("Prices must be valid non-negative amounts, and an evidence URL must point to an exact Amazon product listing.");
+        (evidenceUrl && !amazonEvidenceMatchesCandidate(evidenceUrl, candidate.asin))) {
+      setError("Prices must be valid non-negative amounts, and an evidence URL must point to this candidate's exact Amazon product listing.");
       return;
     }
     setBusy(candidate.id); setError(""); setNotice("");
