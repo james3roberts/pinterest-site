@@ -20,8 +20,8 @@ class TaskRecoveryTests(unittest.TestCase):
                 return [{"id": "task-stale"}]
             return []
 
-        with patch.object(worker, "datetime", FixedDateTime), \\
-             patch.dict(worker.os.environ, {"STALE_TASK_MINUTES": "20"}), \\
+        with patch.object(worker, "datetime", FixedDateTime), \
+             patch.dict(worker.os.environ, {"STALE_TASK_MINUTES": "20"}), \
              patch.object(worker, "db", side_effect=fake_db):
             worker.recover_stale_tasks()
 
@@ -47,8 +47,8 @@ class TaskRecoveryTests(unittest.TestCase):
             calls.append((method, query))
             return []
 
-        with patch.object(worker, "datetime", FixedDateTime), \\
-             patch.dict(worker.os.environ, {"STALE_TASK_MINUTES": "1"}), \\
+        with patch.object(worker, "datetime", FixedDateTime), \
+             patch.dict(worker.os.environ, {"STALE_TASK_MINUTES": "1"}), \
              patch.object(worker, "db", side_effect=fake_db):
             worker.recover_stale_tasks()
 
@@ -66,7 +66,7 @@ class TaskRecoveryTests(unittest.TestCase):
                 return []
             return []
 
-        with patch.object(worker, "db", side_effect=fake_db), \\
+        with patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "process_product_scout") as process:
             worked = worker.run_once()
 
