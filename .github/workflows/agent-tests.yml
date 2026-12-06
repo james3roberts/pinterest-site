@@ -6,12 +6,20 @@ on:
       - agent-foundation
     paths:
       - "agent/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
       - ".github/workflows/agent-tests.yml"
   pull_request:
     branches:
       - agent-foundation
     paths:
       - "agent/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
       - ".github/workflows/agent-tests.yml"
   workflow_dispatch:
 
@@ -30,3 +38,18 @@ jobs:
           python-version: "3.12"
       - name: Run scoring regression tests
         run: python -m unittest discover -s agent -p 'test_*.py' -v
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci
+      - name: Build Vite application
+        run: npm run build

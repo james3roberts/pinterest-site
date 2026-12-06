@@ -222,10 +222,28 @@ export default function Articles() {
       return;
     }
 
+    let saveNotice = isNew ? "Draft created." : "Article saved.";
+    if (article.status === "published") {
+      const savedArticleId = result.data?.id || id;
+      const publicBase = (import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\\/$/, "");
+      const guideUrl = `${publicBase}/guides/${slug}`;
+      const { error: pinSyncError } = await supabase
+        .from("pinterest_pins")
+        .update({ destination_url: guideUrl })
+        .eq("article_id", savedArticleId)
+        .is("destination_url", null);
+      if (pinSyncError) {
+        console.error("Guide published but linked Pin destination sync failed:", pinSyncError.message);
+        saveNotice = "Article published. Some linked Pin destinations still need attention in Pin Review.";
+      } else {
+        saveNotice = "Article published. Linked Pins with no destination now point to this JRC guide; review each Pin before approval.";
+      }
+    }
+
     setSaving(false);
     navigate("/admin/articles", {
       replace: true,
-      state: { notice: isNew ? "Draft created." : "Article saved." },
+      state: { notice: saveNotice },
     });
   }
 
