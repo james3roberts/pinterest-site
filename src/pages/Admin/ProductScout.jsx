@@ -1,0 +1,154 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { supabase } from "../../lib/supabaseClient";
+
+const angles = [
+  { name: "Problem / solution", title: (p) => `A smarter way to handle ${p}`, description: (p) => `Looking for a better ${p}? See what to check before choosing one, including practical features, fit, and value.` },
+  { name: "Buying checklist", title: (p) => `What to look for before buying ${p}`, description: (p) => `Use this quick buying checklist for ${p}: compare useful features, quality, comfort, and the details that matter most.` },
+  { name: "Use case", title: (p) => `Is ${p} right for your everyday routine?`, description: (p) => `Explore where ${p} may fit into everyday use and which product details are worth checking first.` },
+  { name: "Comparison angle", title: (p) => `How to compare ${p} options`, description: (p) => `Not all ${p} are alike. Compare specifications, customer feedback, included features, and total value before deciding.` },
+  { name: "Gift / discovery", title: (p) => `Considering ${p}? Start with these details`, description: (p) => `A practical product idea to research. Check current availability, verified customer feedback, and delivery details before purchasing.` },
+];
+
+export default function ProductScout() {
+  const [opportunities, setOpportunities] = useState([]);
+  const [candidates, setCandidates] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [forms, setForms] = useState({});
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [opp, cand] = await Promise.all([
+      supabase.from("agent_opportunities").select("id,niche,opportunity_title,score,status").in("status", ["discovered", "approved"]).order("score", { ascending: false }).limit(30),
+      supabase.from("agent_product_candidates").select("*").order("created_at", { ascending: false }).limit(50),
+    ]);
+    if (opp.error) setError(opp.error.message); else setOpportunities(opp.data || []);
+    if (cand.error) setError(cand.error.message); else setCandidates(cand.data || []);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function createLead(opportunity) {
+    setBusy(opportunity.id); setError(""); setNotice("");
+    const search = new URL("https://www.amazon.com/s");
+    search.searchParams.set("k", opportunity.opportunity_title);
+    const { error: insertError } = await supabase.from("agent_product_candidates").insert({
+      opportunity_id: opportunity.id,
+      product_title: opportunity.opportunity_title,
+      marketplace: "amazon.com",
+      amazon_search_url: search.toString(),
+      status: "needs_listing_review",
+      research_notes: "Search lead generated from a JRC market opportunity. Product, rating, reviews, delivery, and affiliate eligibility have not yet been verified.",
+    });
+    if (insertError) setError(insertError.message);
+    else { setNotice("Amazon product search lead created. Open the search and verify an actual listing."); await load(); }
+    setBusy("");
+  }
+
+  function change(id, field, value) {
+    setForms((current) => ({ ...current, [id]: { ...(current[id] || {}), [field]: value } }));
+  }
+
+  async function saveVerification(candidate) {
+    const form = forms[candidate.id] || {};
+    const rating = Number(form.rating ?? candidate.rating);
+    const reviews = Number(form.review_count ?? candidate.review_count);
+    const amazonUrl = (form.amazon_url ?? candidate.amazon_url ?? "").trim();
+    const delivery = (form.delivery_estimate ?? candidate.delivery_estimate ?? "").trim();
+    const priceText = form.price ?? candidate.price ?? "";
+    if (!amazonUrl || !delivery || !Number.isFinite(rating) || rating < 0 || rating > 5 || !Number.isInteger(reviews) || reviews < 0) {
+      setError("Enter the exact product URL, rating, review count, and delivery estimate from the listing before marking it verified.");
+      return;
+    }
+    setBusy(candidate.id); setError(""); setNotice("");
+    const { error: updateError } = await supabase.from("agent_product_candidates").update({
+      amazon_url: amazonUrl,
+      price: priceText === "" ? null : Number(priceText),
+      rating,
+      review_count: reviews,
+      delivery_estimate: delivery,
+      listing_evidence_url: amazonUrl,
+      listing_verified_at: new Date().toISOString(),
+      affiliate_status: form.affiliate_status || candidate.affiliate_status || "unknown",
+      status: "verified",
+    }).eq("id", candidate.id);
+    if (updateError) setError(updateError.message);
+    else { setNotice("Listing details saved as manually verified. Recheck price and delivery before publishing."); await load(); }
+    setBusy("");
+  }
+
+  async function createPinDrafts(candidate) {
+    if (candidate.status !== "verified") {
+      setError("Verify the live listing details before creating Pin drafts.");
+      return;
+    }
+    setBusy(candidate.id); setError(""); setNotice("");
+    const product = candidate.product_title;
+    const rows = angles.map((angle) => ({
+      title: angle.title(product),
+      description: angle.description(product),
+      status: "draft",
+      pin_type: "commercial",
+      opportunity_id: candidate.opportunity_id,
+      destination_url: null,
+      keywords: [product, candidate.brand, "buying guide", "product comparison"].filter(Boolean),
+      creative_angle: angle.name,
+      agent_generated: true,
+    }));
+    const { error: insertError } = await supabase.from("pinterest_pins").insert(rows);
+    if (insertError) setError(insertError.message);
+    else {
+      await supabase.from("agent_product_candidates").update({ status: "pin_drafts_created" }).eq("id", candidate.id);
+      setNotice("Created five distinct commercial Pin drafts. They are drafts only: no affiliate URL and nothing published.");
+      await load();
+    }
+    setBusy("");
+  }
+
+  return (
+    <main className="min-h-screen bg-stone-100">
+      <header className="border-b border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5">
+          <div><Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link><h1 className="mt-1 text-2xl font-bold text-stone-900">Product Scout</h1><p className="mt-1 text-sm text-stone-500">Product leads, listing checks, and five-angle Pin drafts</p></div>
+          <Link to="/admin/agent" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Market Hunter</Link>
+        </div>
+      </header>
+      <div className="mx-auto max-w-7xl space-y-6 px-5 py-8">
+        <section className="rounded-xl border border-amber-200 bg-white p-5">
+          <h2 className="font-bold text-stone-900">Amazon listing verification</h2>
+          <p className="mt-1 text-sm text-stone-600">The agent creates Amazon search leads. It does not scrape Amazon or invent ratings, review counts, prices, or delivery dates. Enter those details from the live listing or an authorized Amazon API. Shipping is destination-specific and can change.</p>
+        </section>
+        {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
+        {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+        <section className="rounded-xl border border-stone-200 bg-white">
+          <div className="border-b border-stone-100 p-5"><h2 className="font-bold">Promising opportunities</h2><p className="text-sm text-stone-500">Turn a market signal into an Amazon product search.</p></div>
+          {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{opportunities.map((opp) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p></div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Create Amazon search lead"}</button></div>)}</div>}
+        </section>
+        <section className="space-y-4">
+          <div><h2 className="text-xl font-bold text-stone-900">Product candidates</h2><p className="text-sm text-stone-500">Complete listing checks before generating Pins.</p></div>
+          {candidates.length === 0 ? <div className="rounded-xl border border-stone-200 bg-white p-6 text-sm text-stone-500">No product candidates yet.</div> : candidates.map((candidate) => {
+            const form = forms[candidate.id] || {};
+            const field = (name, value) => form[name] ?? value ?? "";
+            return <article key={candidate.id} className="rounded-xl border border-stone-200 bg-white p-5">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row"><div><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{candidate.status.replaceAll("_", " ")}</span><h3 className="mt-2 font-bold text-stone-900">{candidate.product_title}</h3><p className="text-xs text-stone-500">Amazon {candidate.marketplace} · {candidate.asin || "ASIN not recorded"}</p></div><a href={candidate.amazon_search_url} target="_blank" rel="noreferrer" className="h-fit rounded-lg border border-orange-200 px-4 py-2 text-sm font-semibold text-orange-700">Open Amazon search ↗</a></div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="text-xs font-semibold text-stone-600">Exact Amazon product URL<input value={field("amazon_url", candidate.amazon_url)} onChange={(e) => change(candidate.id, "amazon_url", e.target.value)} placeholder="https://www.amazon.com/dp/…" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600">Price (USD)<input type="number" min="0" step="0.01" value={field("price", candidate.price)} onChange={(e) => change(candidate.id, "price", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600">Rating (out of 5)<input type="number" min="0" max="5" step="0.1" value={field("rating", candidate.rating)} onChange={(e) => change(candidate.id, "rating", e.target.value)} placeholder="e.g. 4.6" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600">Review count<input type="number" min="0" step="1" value={field("review_count", candidate.review_count)} onChange={(e) => change(candidate.id, "review_count", e.target.value)} placeholder="e.g. 1240" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600">Delivery estimate<input value={field("delivery_estimate", candidate.delivery_estimate)} onChange={(e) => change(candidate.id, "delivery_estimate", e.target.value)} placeholder="Exact estimate shown for your address" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600">Affiliate status<select value={field("affiliate_status", candidate.affiliate_status)} onChange={(e) => change(candidate.id, "affiliate_status", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"><option value="unknown">Unknown / not checked</option><option value="eligible">Eligible / approved</option><option value="ineligible">Ineligible</option><option value="not_approved">JRC not approved yet</option></select></label>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => saveVerification(candidate)} disabled={!!busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === candidate.id ? "Saving…" : "Save verified listing details"}</button><button onClick={() => createPinDrafts(candidate)} disabled={!!busy || candidate.status !== "verified"} className="rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-40">Generate 5 Pin drafts</button></div>
+              {candidate.status === "verified" || candidate.status === "pin_drafts_created" ? <p className="mt-3 text-xs text-stone-500">Verified {candidate.listing_verified_at ? new Date(candidate.listing_verified_at).toLocaleString() : "—"} · Rating {candidate.rating}/5 · {candidate.review_count} reviews · Delivery: {candidate.delivery_estimate} · Affiliate: {candidate.affiliate_status}</p> : null}
+            </article>;
+          })}
+        </section>
+      </div>
+    </main>
+  );
+}
