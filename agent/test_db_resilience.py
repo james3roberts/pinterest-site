@@ -30,7 +30,7 @@ class SupabaseReadRetryTests(unittest.TestCase):
                 raise failure
             return io.BytesIO(b'[{"id":"task-1"}]')
 
-        with patch.object(worker.urllib.request, "urlopen", side_effect=fake_urlopen), \\
+        with patch.object(worker.urllib.request, "urlopen", side_effect=fake_urlopen), \
              patch.object(worker.time, "sleep") as sleep:
             result = worker.db("agent_tasks", "GET", None, "select=id")
 
@@ -43,7 +43,7 @@ class SupabaseReadRetryTests(unittest.TestCase):
             "https://example.supabase.co/rest/v1/agent_tasks",
             400, "Bad Request", {}, None,
         )
-        with patch.object(worker.urllib.request, "urlopen", side_effect=failure) as urlopen, \\
+        with patch.object(worker.urllib.request, "urlopen", side_effect=failure) as urlopen, \
              patch.object(worker.time, "sleep") as sleep:
             with self.assertRaises(urllib.error.HTTPError):
                 worker.db("agent_tasks", "GET")
@@ -54,7 +54,7 @@ class SupabaseReadRetryTests(unittest.TestCase):
         failure = urllib.error.URLError("connection timed out")
         for method in ("POST", "PATCH"):
             with self.subTest(method=method):
-                with patch.object(worker.urllib.request, "urlopen", side_effect=failure) as urlopen, \\
+                with patch.object(worker.urllib.request, "urlopen", side_effect=failure) as urlopen, \
                      patch.object(worker.time, "sleep") as sleep:
                     with self.assertRaises(urllib.error.URLError):
                         worker.db("agent_tasks", method, {"status": "pending"})
@@ -72,8 +72,8 @@ class SupabaseReadRetryTests(unittest.TestCase):
             calls.append(req.get_method())
             raise failure
 
-        with patch.dict(os.environ, {"SUPABASE_GET_RETRIES": "99"}), \\
-             patch.object(worker.urllib.request, "urlopen", side_effect=fail), \\
+        with patch.dict(os.environ, {"SUPABASE_GET_RETRIES": "99"}), \
+             patch.object(worker.urllib.request, "urlopen", side_effect=fail), \
              patch.object(worker.time, "sleep"):
             with self.assertRaises(urllib.error.HTTPError):
                 worker.db("agent_tasks", "GET")
