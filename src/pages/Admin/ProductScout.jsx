@@ -2,6 +2,18 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 
+function amazonProductAsin(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    const hostAllowed = url.protocol === "https:" &&
+      (url.hostname === "amazon.com" || url.hostname.endsWith(".amazon.com"));
+    if (!hostAllowed) return null;
+    const match = url.pathname.match(/\\/(?:dp|gp\\/product|gp\\/aw\\/d)\\/([A-Z0-9]{10})(?:\\/|$)/i)
+      || url.pathname.match(/\\/exec\\/obidos\\/ASIN\\/([A-Z0-9]{10})(?:\\/|$)/i);
+    return match ? match[1].toUpperCase() : null;
+  } catch { return null; }
+}
+
 const angles = [
   { name: "Problem / solution", title: (p) => `A smarter way to handle ${p}`, description: (p) => `Looking for a better ${p}? See what to check before choosing one, including practical features, fit, and value.` },
   { name: "Buying checklist", title: (p) => `What to look for before buying ${p}`, description: (p) => `Use this quick buying checklist for ${p}: compare useful features, quality, comfort, and the details that matter most.` },
@@ -69,16 +81,24 @@ export default function ProductScout() {
     const regularPriceText = form.regular_price ?? candidate.regular_price ?? "";
     const dealPriceText = form.deal_price ?? candidate.deal_price ?? "";
     const evidenceUrl = (form.signal_evidence_url ?? candidate.signal_evidence_url ?? "").trim();
+    const regularPrice = regularPriceText === "" ? null : Number(regularPriceText);
+    const dealPrice = dealPriceText === "" ? null : Number(dealPriceText);
     if (!boughtText && !form.amazon_choice && regularPriceText === "" && dealPriceText === "" && !evidenceUrl) {
       setError("Enter at least one observed shopping signal before saving.");
+      return;
+    }
+    if ((regularPrice !== null && (!Number.isFinite(regularPrice) || regularPrice < 0)) ||
+        (dealPrice !== null && (!Number.isFinite(dealPrice) || dealPrice < 0)) ||
+        (evidenceUrl && !amazonProductAsin(evidenceUrl))) {
+      setError("Prices must be valid non-negative amounts, and an evidence URL must point to an exact Amazon product listing.");
       return;
     }
     setBusy(candidate.id); setError(""); setNotice("");
     const { error: updateError } = await supabase.from("agent_product_candidates").update({
       bought_last_month: boughtText || null,
       amazon_choice: form.amazon_choice ?? candidate.amazon_choice ?? false,
-      regular_price: regularPriceText === "" ? null : Number(regularPriceText),
-      deal_price: dealPriceText === "" ? null : Number(dealPriceText),
+      regular_price: regularPrice,
+      deal_price: dealPrice,
       deal_label: (form.deal_label ?? candidate.deal_label ?? "").trim() || null,
       signal_evidence_url: evidenceUrl || null,
       signals_observed_at: new Date().toISOString(),
@@ -98,11 +118,13 @@ export default function ProductScout() {
     const rating = Number(ratingText);
     const reviews = Number(reviewsText);
     const price = Number(priceText);
-    if (!amazonUrl || priceText === "" || ratingText === "" || reviewsText === "" ||
+    const listingAsin = amazonProductAsin(amazonUrl);
+    if (!listingAsin || (candidate.asin && listingAsin !== String(candidate.asin).toUpperCase()) ||
+        priceText === "" || ratingText === "" || reviewsText === "" ||
         !Number.isFinite(price) || price < 0 ||
         !Number.isFinite(rating) || rating < 0 || rating > 5 ||
         !Number.isInteger(reviews) || reviews < 0) {
-      setError("Enter the exact product URL, current price, star rating, and review count before saving listing observations.");
+      setError("Enter the exact Amazon product URL (with its ASIN), current price, star rating, and review count before saving listing observations. The ASIN must match the candidate when one is recorded.");
       return;
     }
     setBusy(candidate.id); setError(""); setNotice("");
@@ -133,12 +155,9 @@ export default function ProductScout() {
     const imageSource = (form.product_image_source ?? candidate.product_image_source ?? "").trim();
     const priceText = form.price ?? candidate.price ?? "";
     const price = priceText === "" ? null : Number(priceText);
-    let validAmazonUrl = false;
-    try {
-      const parsed = new URL(amazonUrl);
-      validAmazonUrl = parsed.protocol === "https:" &&
-        (parsed.hostname === "amazon.com" || parsed.hostname.endsWith(".amazon.com"));
-    } catch { validAmazonUrl = false; }
+    const listingAsin = amazonProductAsin(amazonUrl);
+    const validAmazonUrl = Boolean(listingAsin) &&
+      (!candidate.asin || listingAsin === String(candidate.asin).toUpperCase());
     const imageProvided = Boolean(productImage || imageSource);
     let validImageUrl = true;
     if (productImage) {
@@ -149,7 +168,7 @@ export default function ProductScout() {
         !Number.isInteger(reviews) || reviews < 0 ||
         (price !== null && (!Number.isFinite(price) || price < 0)) ||
         (imageProvided && (!productImage || !imageSource || !validImageUrl))) {
-      setError("Enter an HTTPS Amazon product URL, rating, review count, and delivery estimate. Price is optional; if you add a product image, include its HTTPS URL and permission/source details.");
+      setError("Enter the exact HTTPS Amazon product URL (with its ASIN), rating, review count, and delivery estimate. The ASIN must match the candidate when one is recorded. Price is optional; if you add a product image, include its HTTPS URL and permission/source details.");
       return;
     }
     setBusy(candidate.id); setError(""); setNotice("");
