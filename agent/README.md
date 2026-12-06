@@ -56,7 +56,7 @@ The repository includes a user-level systemd service. It starts the worker in th
 The user service starts when the Ubuntu user session starts. To have it start at boot even before logging in, enable systemd lingering for your account (one-time system setting):
 ```bash
 sudo loginctl enable-linger "$USER"
-``
+```
 After enabling lingering, the service is managed by the user systemd manager across reboots. The computer must still be powered on, awake, and connected to the internet for scans to run. Tasks queued in Supabase remain pending while the worker is offline.
 
 To manage it:
