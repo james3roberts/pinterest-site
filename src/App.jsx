@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import ProtectedRoute from "./components/ProtectedRoute";
 import SiteLayout from "./components/SiteLayout";
 import Home from "./pages/Home";
+import Privacy from "./pages/Privacy";
 import Guides from "./pages/Guides";
 import Guide from "./pages/Guide";
 import Login from "./pages/Admin/Login";
@@ -19,6 +20,7 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/guides" element={<Guides />} />
         <Route path="/guides/:slug" element={<Guide />} />
+        <Route path="/privacy" element={<Privacy />} />
       </Route>
 
       {/* Private admin area */}
