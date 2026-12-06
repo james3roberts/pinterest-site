@@ -674,7 +674,7 @@ def render_pin_png(title: str, angle: str, variant: int, product_image_url: str 
               font=font("DejaVuSans-Bold.ttf", 24), fill=accent)
 
     # Fit the full title into a measured area. Never silently truncate lines.
-    title_text = re.sub(r"\\s+", " ", str(title or "Shopping Guide")).strip()
+    title_text = re.sub(r"\s+", " ", str(title or "Shopping Guide")).strip()
     title_face = None
     title_lines = []
     for size in range(70, 39, -2):
