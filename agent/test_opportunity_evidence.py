@@ -162,6 +162,54 @@ class OpportunityEvidenceTests(unittest.TestCase):
         self.assertEqual(payload["score_explanation"]["latest_observation_age_days"], 0)
         self.assertEqual(payload["evidence"][0]["first_seen_at"], payload["evidence"][0]["last_seen_at"])
 
+    def test_near_duplicate_topic_updates_existing_opportunity_and_preserves_alias_as_evidence(self):
+        calls = []
+        prior = {
+            "id": "opp-backpack",
+            "opportunity_title": "best hiking backpacks",
+            "evidence": [],
+            "source_urls": [],
+        }
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                if "opportunity_title=eq." in query:
+                    return []
+                if "niche=eq." in query:
+                    return [prior]
+            if table == "agent_research_items" and method == "GET":
+                return []
+            return []
+
+        signal = {
+            "title": "top hiking backpack guide",
+            "source": "Google Trends RSS",
+            "url": "https://example.com/hiking-pack",
+            "summary": "Alternate wording for the same topic",
+        }
+        with patch.object(worker, "db", side_effect=fake_db):
+            with patch.object(worker, "queue_automatic_product_scout"):
+                worker.upsert_opportunity(signal, "run-alias")
+
+        updates = [
+            payload for table, method, payload, _ in calls
+            if table == "agent_opportunities" and method == "PATCH"
+        ]
+        inserts = [
+            payload for table, method, payload, _ in calls
+            if table == "agent_opportunities" and method == "POST"
+        ]
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(inserts, [])
+        self.assertEqual(updates[0]["opportunity_title"], "top hiking backpack guide")
+        self.assertEqual(len(updates[0]["evidence"]), 1)
+        self.assertEqual(updates[0]["evidence"][0]["headline"], "top hiking backpack guide")
+        self.assertIn("id=eq.opp-backpack", next(
+            query for table, method, _, query in calls
+            if table == "agent_opportunities" and method == "PATCH"
+        ))
+
     def test_evidence_history_is_bounded(self):
         prior = {
             "id": "opp-1",
