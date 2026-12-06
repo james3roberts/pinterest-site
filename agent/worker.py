@@ -102,6 +102,7 @@ SEASONAL_WORDS = {"winter", "summer", "spring", "fall", "autumn", "holiday", "ch
 # These words indicate that a trend may be news/event/medical rather than
 # product-oriented. They lower qualification confidence; they never erase data.
 NON_PRODUCT_CONTEXT_WORDS = {"score", "scores", "match", "matches", "prediction", "symptoms", "variant", "news", "election", "football", "basketball", "baseball", "soccer", "hockey", "tennis", "golf", "rugby", "cricket", "volleyball", "wrestling", "nascar", "formula", "racing", "bowl", "playoff", "playoffs", "quarterfinal", "semifinal", "championship", "touchdown", "kickoff", "coach", "stadium", "athletics"}
+NON_PRODUCT_CONTEXT_PHRASES = ("where to watch", "what channel", "live stream", "live streaming", "game today", "calling today")
 
 
 def score_term(term: str) -> tuple[float, str, dict, str | None]:
@@ -111,13 +112,14 @@ def score_term(term: str) -> tuple[float, str, dict, str | None]:
         if words.intersection(terms)
     ]
     context_flags = sorted(words.intersection(NON_PRODUCT_CONTEXT_WORDS))
+    context_phrases = [phrase for phrase in NON_PRODUCT_CONTEXT_PHRASES if phrase in term.lower()]
     commercial = sum(weight for word, weight in COMMERCIAL_WORDS.items() if word in words)
     informational = sum(1 for word in INFORMATION_WORDS if word in words)
     seasonal = bool(words.intersection(SEASONAL_WORDS))
 
     # A signal qualifies only when it has a consumer category and no strong
     # non-product context flag. Every signal is still saved as research evidence.
-    qualified = bool(matched_niches) and not context_flags
+    qualified = bool(matched_niches) and not context_flags and not context_phrases
     score = 0.0
     if qualified:
         score = min(92.0, 30.0 + 10.0 * len(matched_niches) + commercial + min(informational * 2, 8))
@@ -129,11 +131,12 @@ def score_term(term: str) -> tuple[float, str, dict, str | None]:
         "commercial_keyword_points": commercial,
         "informational_keyword_points": min(informational * 2, 8),
         "context_flags": context_flags,
+        "context_phrases": context_phrases,
         "qualification_reason": (
             "Matched a consumer-product category."
             if qualified else (
                 "Possible non-product/news context; retained for review."
-                if context_flags else "No known consumer-product category matched; retained as an unclassified signal."
+                if context_flags or context_phrases else "No known consumer-product category matched; retained as an unclassified signal."
             )
         ),
         "limitations": "A trend mention is not proof of buyer intent, product demand, affiliate availability, or sales.",
