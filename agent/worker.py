@@ -275,52 +275,87 @@ def process_pinterest_trends_scan(task: dict) -> None:
         print(f"[{now()}] Pinterest Trends scan failed: {message}")
 
 def process_product_scout(task: dict) -> None:
-    """Turn an approved market opportunity into a compliant Amazon search lead.
-
-    This intentionally does not scrape Amazon. Ratings, reviews, price, and
-    delivery are verified in the Product Scout dashboard or via an authorized API.
-    """
+    """Create a product-search lead from either a qualified opportunity or raw trend."""
     try:
-        opportunity_id = (task.get("input") or {}).get("opportunity_id")
-        if not opportunity_id:
-            raise ValueError("product_scout task requires input.opportunity_id")
-        rows = db(
-            "agent_opportunities", "GET", None,
-            f"select=id,niche,opportunity_title,score&id=eq.{urllib.parse.quote(str(opportunity_id), safe='')}&limit=1",
-        )
-        if not rows:
-            raise ValueError(f"Opportunity not found: {opportunity_id}")
-        opportunity = rows[0]
-        search = "https://www.amazon.com/s?" + urllib.parse.urlencode({"k": opportunity["opportunity_title"]})
-        created = db("agent_product_candidates", "POST", {
-            "opportunity_id": opportunity["id"],
-            "product_title": opportunity["opportunity_title"],
+        options = task.get("input") or {}
+        opportunity_id = options.get("opportunity_id")
+        research_item_id = options.get("research_item_id")
+        if bool(opportunity_id) == bool(research_item_id):
+            raise ValueError("product_scout task requires exactly one of opportunity_id or research_item_id")
+
+        candidate_payload = {
             "marketplace": "amazon.com",
-            "amazon_search_url": search,
             "status": "needs_listing_review",
-            "research_notes": (
-                f"Generated from {opportunity['niche']} opportunity (signal score "
-                f"{opportunity['score']}). This is a search lead only. Product details, "
-                "ratings, reviews, delivery, and affiliate eligibility are unverified."
-            ),
-        })
+        }
+        if opportunity_id:
+            rows = db(
+                "agent_opportunities", "GET", None,
+                f"select=id,niche,opportunity_title,score&id=eq.{urllib.parse.quote(str(opportunity_id), safe='')}&limit=1",
+            )
+            if not rows:
+                raise ValueError(f"Opportunity not found: {opportunity_id}")
+            opportunity = rows[0]
+            title = opportunity["opportunity_title"]
+            search_query = title
+            candidate_payload.update({
+                "opportunity_id": opportunity["id"],
+                "product_title": title,
+                "research_notes": (
+                    f"Generated from {opportunity['niche']} opportunity (signal score "
+                    f"{opportunity['score']}). This is a search lead only. Product details, "
+                    "ratings, reviews, delivery, and affiliate eligibility are unverified."
+                ),
+            })
+        else:
+            signals = db(
+                "agent_research_items", "GET", None,
+                f"select=id,headline,summary,source_name,source_url,metadata&id=eq.{urllib.parse.quote(str(research_item_id), safe='')}&limit=1",
+            )
+            if not signals:
+                raise ValueError(f"Research signal not found: {research_item_id}")
+            signal = signals[0]
+            title = signal["headline"]
+            metadata = signal.get("metadata") or {}
+            category = metadata.get("category") or "Unclassified"
+            search_query = " ".join(part for part in [title, category if category != "Unclassified" else ""] if part)
+            candidate_payload.update({
+                "research_item_id": signal["id"],
+                "product_title": title,
+                "research_notes": (
+                    f"Exploratory lead from {signal.get('source_name') or 'a research signal'}. "
+                    f"Category: {category}. Source: {signal.get('source_url') or 'not supplied'}. "
+                    f"Signal summary: {signal.get('summary') or 'No summary supplied'}. "
+                    "This is not a qualified opportunity. Investigate specific products, "
+                    "buyer demand, competition, pricing, and an eligible affiliate route before proceeding."
+                ),
+            })
+
+        search = "https://www.amazon.com/s?" + urllib.parse.urlencode({"k": search_query})
+        candidate_payload["amazon_search_url"] = search
+        created = db("agent_product_candidates", "POST", candidate_payload)
         candidate_id = created[0]["id"]
         db("agent_tasks", "PATCH", {
             "status": "completed",
-            "result": {"candidate_id": candidate_id, "amazon_search_url": search, "verification_required": True},
+            "result": {
+                "candidate_id": candidate_id,
+                "amazon_search_url": search,
+                "verification_required": True,
+                "source_type": "opportunity" if opportunity_id else "raw_research_signal",
+            },
             "completed_at": now(),
         }, f"id=eq.{task['id']}")
         log(task["id"], "product_search_lead_created", {
-            "candidate_id": candidate_id, "opportunity_id": opportunity["id"]
+            "candidate_id": candidate_id,
+            "opportunity_id": opportunity_id,
+            "research_item_id": research_item_id,
         })
-        print(f"[{now()}] Product search lead created: {opportunity['opportunity_title']}")
+        print(f"[{now()}] Product search lead created: {title}")
     except Exception as exc:
         db("agent_tasks", "PATCH", {
             "status": "failed", "error_message": str(exc)[:1500], "completed_at": now()
         }, f"id=eq.{task['id']}")
         log(task["id"], "product_scout_failed", {"error": str(exc)[:1500]})
         print(f"[{now()}] Product scout failed: {exc}")
-
 
 def fetch_authorized_product_image(image_url: str):
     """Fetch an HTTPS product image only from explicitly approved hostnames."""
