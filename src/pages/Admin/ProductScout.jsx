@@ -125,6 +125,8 @@ export default function ProductScout() {
       review_count: reviews,
       delivery_estimate: (form.delivery_estimate ?? candidate.delivery_estimate ?? "").trim() || null,
       listing_evidence_url: amazonUrl,
+      listing_verified_at: null,
+      status: "needs_listing_review",
       affiliate_status: safeAffiliateStatus(candidate.affiliate_status),
     }).eq("id", candidate.id);
     if (updateError) setError("Could not save listing observations: " + updateError.message);
@@ -137,8 +139,10 @@ export default function ProductScout() {
 
   async function saveVerification(candidate) {
     const form = forms[candidate.id] || {};
-    const rating = Number(form.rating ?? candidate.rating);
-    const reviews = Number(form.review_count ?? candidate.review_count);
+    const ratingText = form.rating ?? candidate.rating ?? "";
+    const reviewsText = form.review_count ?? candidate.review_count ?? "";
+    const rating = Number(ratingText);
+    const reviews = Number(reviewsText);
     const amazonUrl = (form.amazon_url ?? candidate.amazon_url ?? "").trim();
     const delivery = (form.delivery_estimate ?? candidate.delivery_estimate ?? "").trim();
     const productImage = (form.product_image_url ?? candidate.product_image_url ?? "").trim();
@@ -154,7 +158,8 @@ export default function ProductScout() {
       try { validImageUrl = new URL(productImage).protocol === "https:"; }
       catch { validImageUrl = false; }
     }
-    if (!validAmazonUrl || !delivery || !Number.isFinite(rating) || rating < 0 || rating > 5 ||
+    if (!validAmazonUrl || !delivery || ratingText === "" || reviewsText === "" ||
+        !Number.isFinite(rating) || rating < 0 || rating > 5 ||
         !Number.isInteger(reviews) || reviews < 0 ||
         (price !== null && (!Number.isFinite(price) || price < 0)) ||
         (imageProvided && (!productImage || !imageSource || !validImageUrl))) {
@@ -293,7 +298,7 @@ export default function ProductScout() {
                 <label className="text-xs font-semibold text-stone-600">Affiliate status (approval must be documented separately)<select value={safeAffiliateStatus(field("affiliate_status", candidate.affiliate_status))} onChange={(e) => change(candidate.id, "affiliate_status", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"><option value="unknown">Unknown / not checked</option> <option value="ineligible">Ineligible</option><option value="not_approved">JRC not approved yet</option></select></label>
               </div>
               <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => saveListingObservations(candidate)} disabled={!!busy} className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{busy === candidate.id ? "Saving…" : "Save listing observations"}</button><button onClick={() => saveVerification(candidate)} disabled={!!busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Mark listing details checked</button><button onClick={() => createPinDrafts(candidate)} disabled={!!busy || candidate.status !== "verified"} className="rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-40">Generate 2 Pin drafts</button></div>
-              {candidate.status === "verified" || candidate.status === "pin_drafts_created" ? <p className="mt-3 text-xs text-stone-500">Listing details checked {candidate.listing_verified_at ? new Date(candidate.listing_verified_at).toLocaleString() : "—"} · Rating {candidate.rating}/5 · {candidate.review_count} reviews · Delivery: {candidate.delivery_estimate} · Affiliate approval: {safeAffiliateStatus(candidate.affiliate_status)}. Eligibility stays unknown until an approved program/campaign is documented; no affiliate destination is attached here.</p> : null}
+              {candidate.status === "verified" && candidate.listing_verified_at ? <p className="mt-3 text-xs text-stone-500">Listing details manually checked {new Date(candidate.listing_verified_at).toLocaleString()} · Rating {candidate.rating}/5 · {candidate.review_count} reviews · Delivery: {candidate.delivery_estimate} · Affiliate approval: {safeAffiliateStatus(candidate.affiliate_status)}. Eligibility stays unknown until an approved program/campaign is documented; no affiliate destination is attached here.</p> : candidate.status === "pin_drafts_created" ? <p className="mt-3 text-xs text-amber-700">Pin drafts created, but the exact product listing has not been verified yet. Drafts are generic buying guidance and have no affiliate destination.</p> : null}
             </article>;
           })}
         </section>
