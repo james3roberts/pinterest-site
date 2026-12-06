@@ -32,6 +32,13 @@ class CommercialScoringTests(unittest.TestCase):
         self.assertIsNotNone(niche)
         self.assertEqual(explanation["affiliate_fit_score"], 0)
 
+    def test_sports_merchandise_buying_intent_is_allowed(self):
+        for query in ("best football jerseys", "best gifts for football fans"):
+            with self.subTest(query=query):
+                _, _, explanation, niche = score_term(query)
+                self.assertIsNotNone(niche)
+                self.assertTrue(explanation["qualified"])
+
     def test_watch_alone_is_not_a_fashion_product(self):
         _, _, explanation, niche = score_term("where to watch the game today")
         self.assertIsNone(niche)
