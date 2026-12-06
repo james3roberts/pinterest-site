@@ -17,7 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -610,6 +610,22 @@ def run_once() -> bool:
     return True
 
 
+def ensure_scheduled_market_scan() -> None:
+    """Queue a free Google Trends scan once per configured interval (24h by default)."""
+    hours = max(1, int(os.getenv("AUTO_SCAN_INTERVAL_HOURS", "24")))
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    recent = db("agent_research_runs", "GET", None,
+        "select=id&run_type=eq.market_scan&created_at=gte." + urllib.parse.quote(since, safe=":+") + "&limit=1")
+    pending = db("agent_tasks", "GET", None,
+        "select=id&task_type=eq.market_scan&status=in.(pending,in_progress)&limit=1")
+    if not recent and not pending:
+        db("agent_tasks", "POST", {
+            "task_type": "market_scan",
+            "status": "pending",
+            "input": {"requested_from": "automatic_daily_schedule"},
+        })
+        print(f"[{now()}] Queued scheduled market scan")
+
 def main() -> None:
     load_env()
     missing = [name for name in ("SUPABASE_URL",) if not os.getenv(name)]
@@ -619,8 +635,12 @@ def main() -> None:
         raise SystemExit("Missing required environment variables: " + ", ".join(missing))
     print(f"[{now()}] JRC Market Hunter worker starting")
     recover_stale_tasks()
+    last_schedule_check = 0.0
     while True:
         try:
+            if time.time() - last_schedule_check >= 300:
+                ensure_scheduled_market_scan()
+                last_schedule_check = time.time()
             worked = run_once()
             if not worked:
                 time.sleep(int(os.getenv("POLL_SECONDS", "45")))
