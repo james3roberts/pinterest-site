@@ -8,8 +8,8 @@ function amazonProductAsin(value) {
     const hostAllowed = url.protocol === "https:" &&
       (url.hostname === "amazon.com" || url.hostname.endsWith(".amazon.com"));
     if (!hostAllowed) return null;
-    const match = url.pathname.match(/\\/(?:dp|gp\\/product|gp\\/aw\\/d)\\/([A-Z0-9]{10})(?:\\/|$)/i)
-      || url.pathname.match(/\\/exec\\/obidos\\/ASIN\\/([A-Z0-9]{10})(?:\\/|$)/i);
+    const match = url.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?:\/|$)/i)
+      || url.pathname.match(/\/exec\/obidos\/ASIN\/([A-Z0-9]{10})(?:\/|$)/i);
     return match ? match[1].toUpperCase() : null;
   } catch { return null; }
 }
