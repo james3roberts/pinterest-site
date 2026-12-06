@@ -89,6 +89,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 
 
 from research_scoring import score_term, score_with_evidence
+from opportunity_dedup import find_duplicate_opportunity
 from pinterest_trends import fetch_trending_keywords, to_research_items
 from content_pipeline import build_pin_drafts
 from article_pipeline import build_article_draft
@@ -169,14 +170,22 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
     opportunity_id = None
 
     if niche:
-        # Match the composite unique key so similarly named items in different
-        # categories cannot accidentally update one another.
+        # Prefer exact identity, then cautiously match near-duplicate wording
+        # within the same category. Distinct product types are never merged.
         encoded_title = urllib.parse.quote(title, safe="")
         encoded_niche = urllib.parse.quote(niche, safe="")
         existing = db(
             "agent_opportunities",
-            query=f"select=id,evidence,source_urls&niche=eq.{encoded_niche}&opportunity_title=eq.{encoded_title}&limit=1",
+            query=f"select=id,opportunity_title,evidence,source_urls&niche=eq.{encoded_niche}&opportunity_title=eq.{encoded_title}&limit=1",
         )
+        if not existing:
+            nearby = db(
+                "agent_opportunities", "GET", None,
+                f"select=id,opportunity_title,evidence,source_urls&niche=eq.{encoded_niche}&order=last_seen_at.desc&limit=250",
+            )
+            duplicate = find_duplicate_opportunity(title, nearby or [])
+            if duplicate:
+                existing = [duplicate]
         observed_at = now()
         incoming_evidence = {
             "source": item["source"],
