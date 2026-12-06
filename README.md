@@ -1,34 +1,64 @@
-JRC — Websites for Real Small Businesses
+# JRC Gear Guide
 
-This is the website for JRC (Jim Roberts Construction), a small web-services business based in Colorado Springs.
+Practical gear comparisons and buying guides, with a private admin area
+for managing content. The long-term goal is an affiliate site driven by
+Pinterest traffic, with AI-assisted research and drafting where a human
+approves everything before it is published.
 
-I'm building this business around a simple idea: small businesses shouldn't need a huge budget or a giant agency to get a good website.
+## Tech
 
-I build clean, practical websites that help businesses look professional and make it easy for customers to find them and get in touch.
+- React 19 + Vite
+- Tailwind CSS 3
+- React Router
+- Supabase (auth, Postgres database, row-level security)
+- Tiptap (rich-text article editor)
+- Netlify (hosting)
 
-This repository contains the JRC website and the work I'm doing to build the business.
+## Running locally
 
-What I'm Building
-Starter websites for small businesses
-Larger business websites
-Custom/pro-level websites
-Website maintenance and ongoing support
-Eventually, reusable templates that let me build sites faster
-About the Project
+```bash
+npm install
+npm run dev
+```
 
-I'm a computer science graduate making the transition from construction and equipment work into software and web development. JRC is where I'm putting those skills to work.
+Create a `.env.local` file in the project root (it is git-ignored) with
+the values from your Supabase project settings:
 
-This isn't meant to be a perfect project built in a vacuum. I'm building it, testing it, putting it in front of real people, and improving it as I go.
+```
+VITE_SUPABASE_URL=...
+VITE_SUPABASE_PUBLISHABLE_KEY=...
+```
 
-Tech
-React
-Vite
-Tailwind CSS
-JavaScript
-Git / GitHub
-Netlify
-Status
+Other scripts: `npm run build`, `npm run preview`, `npm run lint`.
 
-🚧 Actively being built
+## Database
 
-The goal is to get JRC live, start working with real small businesses, and keep improving the site and the development process along the way.
+The schema lives in `supabase/migrations/`. Every table has row-level
+security enabled. Admin access is granted by adding a user to the
+`admin_users` table.
+
+## Project layout
+
+```
+src/
+  components/     shared components (ProtectedRoute, Admin/RichTextEditor)
+  context/        AuthContext (Supabase session and admin role)
+  lib/            Supabase client
+  pages/Admin/    Login, Dashboard, Articles
+  App.jsx         routes and the public homepage
+supabase/
+  migrations/     database schema
+```
+
+## Roadmap
+
+1. Finish the website: public article pages, publish flow, legal pages
+2. Content model and approval queue in the admin area
+3. AI-assisted content drafting (human approval required)
+4. Publishing to the site and Pinterest
+5. Analytics and performance tracking
+
+## TODO
+
+- Choose the final domain, then add the sitemap and update robots.txt
+- Add a logo and favicon
