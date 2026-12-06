@@ -54,6 +54,8 @@ export default function ProductScout() {
     const reviews = Number(form.review_count ?? candidate.review_count);
     const amazonUrl = (form.amazon_url ?? candidate.amazon_url ?? "").trim();
     const delivery = (form.delivery_estimate ?? candidate.delivery_estimate ?? "").trim();
+    const productImage = (form.product_image_url ?? candidate.product_image_url ?? "").trim();
+    const imageSource = (form.product_image_source ?? candidate.product_image_source ?? "").trim();
     const priceText = form.price ?? candidate.price ?? "";
     if (!amazonUrl || !delivery || !Number.isFinite(rating) || rating < 0 || rating > 5 || !Number.isInteger(reviews) || reviews < 0) {
       setError("Enter the exact product URL, rating, review count, and delivery estimate from the listing before marking it verified.");
@@ -62,6 +64,8 @@ export default function ProductScout() {
     setBusy(candidate.id); setError(""); setNotice("");
     const { error: updateError } = await supabase.from("agent_product_candidates").update({
       amazon_url: amazonUrl,
+      product_image_url: productImage || null,
+      product_image_source: imageSource || null,
       price: priceText === "" ? null : Number(priceText),
       rating,
       review_count: reviews,
@@ -121,7 +125,7 @@ export default function ProductScout() {
       <div className="mx-auto max-w-7xl space-y-6 px-5 py-8">
         <section className="rounded-xl border border-amber-200 bg-white p-5">
           <h2 className="font-bold text-stone-900">Amazon listing verification</h2>
-          <p className="mt-1 text-sm text-stone-600">The agent creates Amazon search leads. It does not scrape Amazon or invent ratings, review counts, prices, or delivery dates. Enter those details from the live listing or an authorized Amazon API. Shipping is destination-specific and can change.</p>
+          <p className="mt-1 text-sm text-stone-600">The agent creates Amazon search leads. It does not scrape Amazon or invent ratings, review counts, prices, or delivery dates. Product images must come from an authorized API or a manufacturer/source whose terms permit reuse; do not copy Amazon listing images manually. Shipping is destination-specific and can change.</p>
         </section>
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
@@ -138,6 +142,8 @@ export default function ProductScout() {
               <div className="flex flex-col justify-between gap-3 sm:flex-row"><div><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{candidate.status.replaceAll("_", " ")}</span><h3 className="mt-2 font-bold text-stone-900">{candidate.product_title}</h3><p className="text-xs text-stone-500">Amazon {candidate.marketplace} · {candidate.asin || "ASIN not recorded"}</p></div><a href={candidate.amazon_search_url} target="_blank" rel="noreferrer" className="h-fit rounded-lg border border-orange-200 px-4 py-2 text-sm font-semibold text-orange-700">Open Amazon search ↗</a></div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="text-xs font-semibold text-stone-600">Exact Amazon product URL<input value={field("amazon_url", candidate.amazon_url)} onChange={(e) => change(candidate.id, "amazon_url", e.target.value)} placeholder="https://www.amazon.com/dp/…" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Authorized product image URL<input value={field("product_image_url", candidate.product_image_url)} onChange={(e) => change(candidate.id, "product_image_url", e.target.value)} placeholder="HTTPS image URL from an approved source" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600">Image source / permission<input value={field("product_image_source", candidate.product_image_source)} onChange={(e) => change(candidate.id, "product_image_source", e.target.value)} placeholder="Manufacturer media / authorized API" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Price (USD)<input type="number" min="0" step="0.01" value={field("price", candidate.price)} onChange={(e) => change(candidate.id, "price", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Rating (out of 5)<input type="number" min="0" max="5" step="0.1" value={field("rating", candidate.rating)} onChange={(e) => change(candidate.id, "rating", e.target.value)} placeholder="e.g. 4.6" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Review count<input type="number" min="0" step="1" value={field("review_count", candidate.review_count)} onChange={(e) => change(candidate.id, "review_count", e.target.value)} placeholder="e.g. 1240" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
