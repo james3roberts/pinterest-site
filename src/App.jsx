@@ -9,6 +9,7 @@ import Dashboard from "./pages/Admin/Dashboard";
 import Articles from "./pages/Admin/Articles";
 import Agent from "./pages/Admin/Agent";
 import ProductScout from "./pages/Admin/ProductScout";
+import PinReview from "./pages/Admin/PinReview";
 
 function App() {
   return (
@@ -35,6 +36,14 @@ function App() {
         element={
           <ProtectedRoute>
             <Agent />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/pins"
+        element={
+          <ProtectedRoute>
+            <PinReview />
           </ProtectedRoute>
         }
       />
