@@ -668,7 +668,8 @@ def ensure_scheduled_market_scan() -> None:
     hours = max(1, int(os.getenv("AUTO_SCAN_INTERVAL_HOURS", "24")))
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     recent = db("agent_research_runs", "GET", None,
-        "select=id&run_type=eq.market_scan&created_at=gte." + urllib.parse.quote(since, safe=":") + "&limit=1")
+        "select=id&run_type=eq.market_scan&status=eq.completed&created_at=gte."
+        + urllib.parse.quote(since, safe=":") + "&limit=1")
     pending = db("agent_tasks", "GET", None,
         "select=id&task_type=eq.market_scan&status=in.(pending,in_progress)&limit=1")
     if not recent and not pending:
