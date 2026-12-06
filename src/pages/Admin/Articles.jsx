@@ -8,7 +8,7 @@ import { supabase } from "../../lib/supabaseClient";
 import RichTextEditor from "../../components/Admin/RichTextEditor";
 import { useAuth } from "../../context/AuthContext";
 
-const STATUSES = ["draft", "review", "archived"];
+const STATUSES = ["draft", "review", "published", "archived"];
 
 function makeSlug(value) {
   return value
@@ -53,6 +53,7 @@ export default function Articles() {
     status: "draft",
     seo_title: "",
     seo_description: "",
+    published_at: null,
   });
 
   const [slugEdited, setSlugEdited] = useState(false);
@@ -131,6 +132,7 @@ export default function Articles() {
           status: data.status || "draft",
           seo_title: data.seo_title || "",
           seo_description: data.seo_description || "",
+          published_at: data.published_at || null,
         });
         setSlugEdited(true);
       }
@@ -178,6 +180,11 @@ export default function Articles() {
       content: article.content,
       category_id: article.category_id || null,
       status: article.status,
+      // Stamp the first publish date and keep it on later saves.
+      published_at:
+        article.status === "published"
+          ? article.published_at || new Date().toISOString()
+          : article.published_at,
       seo_title: article.seo_title.trim() || null,
       seo_description: article.seo_description.trim() || null,
       updated_by: user.id,
