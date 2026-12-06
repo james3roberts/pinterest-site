@@ -91,7 +91,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 from research_scoring import score_term, score_with_evidence
 from opportunity_dedup import find_duplicate_opportunity
 from pinterest_trends import fetch_trending_keywords, to_research_items
-from content_pipeline import build_pin_drafts
+from content_pipeline import build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt
@@ -631,71 +631,103 @@ def fetch_authorized_product_image(image_url: str):
 
 
 def render_pin_png(title: str, angle: str, variant: int, product_image_url: str = "") -> bytes:
-    """Create an original 2:3 text-led shopping graphic; product photos are optional."""
+    """Create a clean, readable 2:3 editorial shopping graphic with safe text areas."""
     from PIL import Image, ImageDraw, ImageFont
+    from content_pipeline import category_checks
 
     palettes = [
-        ((22, 43, 56), (232, 144, 74), (250, 246, 237)),
-        ((42, 52, 78), (226, 184, 92), (250, 247, 239)),
-        ((37, 67, 62), (224, 133, 102), (249, 246, 237)),
-        ((67, 49, 57), (225, 163, 119), (251, 246, 239)),
-        ((39, 57, 82), (125, 177, 170), (250, 247, 239)),
+        ((31, 43, 53), (190, 104, 72), (247, 244, 237), (255, 255, 255)),
+        ((39, 48, 64), (184, 137, 73), (246, 243, 235), (255, 255, 255)),
+        ((39, 58, 53), (185, 111, 83), (246, 244, 236), (255, 255, 255)),
+        ((55, 45, 49), (178, 119, 92), (248, 244, 238), (255, 255, 255)),
     ]
-    dark, accent, paper = palettes[variant % len(palettes)]
+    ink, accent, paper, white = palettes[variant % len(palettes)]
     image = Image.new("RGB", (1000, 1500), paper)
     draw = ImageDraw.Draw(image)
     font_root = Path("/usr/share/fonts/truetype/dejavu")
+
     def font(name: str, size: int):
         try:
             return ImageFont.truetype(str(font_root / name), size)
         except OSError:
             return ImageFont.load_default()
-    small = font("DejaVuSans-Bold.ttf", 24)
-    kicker = font("DejaVuSans-Bold.ttf", 27)
-    heading = font("DejaVuSans-Bold.ttf", 64)
-    footer = font("DejaVuSans-Bold.ttf", 21)
 
-    draw.rectangle((0, 0, 1000, 290), fill=dark)
-    draw.rectangle((0, 278, 1000, 290), fill=accent)
-    draw.text((72, 52), "JRC GEAR GUIDE", font=small, fill=paper)
-    draw.text((72, 112), angle.upper()[:34], font=kicker, fill=accent)
-    words, lines, current = title.split(), [], ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if draw.textbbox((0, 0), candidate, font=heading)[2] <= 850:
-            current = candidate
-        else:
-            if current: lines.append(current)
-            current = word
-    if current: lines.append(current)
-    y = 180
-    for line in lines[:2]:
-        draw.text((72, y), line, font=heading, fill=paper)
-        y += 72
+    def wrap(text: str, face, max_width: int) -> list[str]:
+        lines, current = [], ""
+        for word in str(text).split():
+            candidate = f"{current} {word}".strip()
+            if draw.textbbox((0, 0), candidate, font=face)[2] <= max_width:
+                current = candidate
+            else:
+                if current:
+                    lines.append(current)
+                current = word
+        if current:
+            lines.append(current)
+        return lines
 
-    draw.rounded_rectangle((62, 330, 938, 1190), radius=32, fill=(255, 255, 255))
-    if product_image_url:
-        product = fetch_authorized_product_image(product_image_url)
-        x = (1000 - product.width) // 2
-        y_photo = 345 + (820 - product.height) // 2
-        image.paste(product, (x, y_photo))
-    else:
-        # Original abstract shopping-guide illustration; it does not depict a real product.
-        draw.ellipse((330, 455, 670, 795), fill=paper, outline=accent, width=12)
-        draw.rounded_rectangle((395, 520, 605, 730), radius=28, fill=dark)
-        draw.line((440, 585, 560, 585), fill=accent, width=13)
-        draw.line((440, 630, 540, 630), fill=paper, width=10)
-        draw.line((440, 675, 520, 675), fill=paper, width=10)
-        draw.ellipse((280, 710, 380, 810), fill=accent)
-        draw.ellipse((620, 710, 720, 810), fill=accent)
-        draw.text((125, 880), "COMPARE WHAT MATTERS", font=kicker, fill=dark)
-        draw.text((125, 940), "Features  |  Fit  |  Value", font=small, fill=dark)
-        draw.text((125, 1010), "Check current details before buying.", font=small, fill=dark)
+    # Editorial masthead and restrained color system; no clip-prone banner.
+    draw.rectangle((0, 0, 1000, 18), fill=accent)
+    draw.text((76, 72), "JRC  /  SHOPPING GUIDE", font=font("DejaVuSans-Bold.ttf", 25), fill=ink)
+    draw.line((76, 120, 924, 120), fill=(211, 205, 194), width=2)
+    draw.text((76, 158), str(angle or "BUYING GUIDE").upper()[:38],
+              font=font("DejaVuSans-Bold.ttf", 24), fill=accent)
 
-    draw.rectangle((0, 1240, 1000, 1500), fill=dark)
-    draw.rectangle((72, 1280, 928, 1288), fill=accent)
-    draw.text((72, 1330), "COMPARE FEATURES  |  CHECK VALUE", font=footer, fill=paper)
-    draw.text((72, 1385), "Independent product research by JRC", font=small, fill=accent)
+    # Fit the full title into a measured area. Never silently truncate lines.
+    title_text = re.sub(r"\\s+", " ", str(title or "Shopping Guide")).strip()
+    title_face = None
+    title_lines = []
+    for size in range(70, 39, -2):
+        candidate_face = font("DejaVuSans-Bold.ttf", size)
+        candidate_lines = wrap(title_text, candidate_face, 840)
+        line_height = size + 18
+        if len(candidate_lines) <= 4 and len(candidate_lines) * line_height <= 360:
+            title_face, title_lines = candidate_face, candidate_lines
+            break
+    if title_face is None:
+        title_face = font("DejaVuSans-Bold.ttf", 40)
+        title_lines = wrap(title_text, title_face, 840)[:5]
+    y = 218
+    title_size = getattr(title_face, "size", 48)
+    for line in title_lines:
+        draw.text((76, y), line, font=title_face, fill=ink)
+        y += title_size + 18
+
+    # A clear content panel with real category-specific buying considerations.
+    panel_top = max(620, y + 42)
+    panel_bottom = 1275
+    draw.rounded_rectangle((60, panel_top, 940, panel_bottom), radius=24,
+                           fill=white, outline=(224, 218, 207), width=2)
+    draw.text((104, panel_top + 38), "WHAT TO COMPARE", font=font("DejaVuSans-Bold.ttf", 25), fill=accent)
+    checks = category_checks(title_text)
+    row_top = panel_top + 100
+    available = panel_bottom - 42 - row_top
+    row_height = min(96, max(76, available // max(1, len(checks))))
+    label_face = font("DejaVuSans.ttf", 27)
+    number_face = font("DejaVuSans-Bold.ttf", 22)
+    for index, label in enumerate(checks[:5], start=1):
+        top = row_top + (index - 1) * row_height
+        if top + row_height > panel_bottom - 20:
+            break
+        draw.rounded_rectangle((104, top + 12, 154, top + 62), radius=14, fill=ink)
+        number = str(index)
+        bbox = draw.textbbox((0, 0), number, font=number_face)
+        draw.text((129 - (bbox[2] - bbox[0]) / 2, top + 22), number, font=number_face, fill=white)
+        label_lines = wrap(label.capitalize(), label_face, 700)
+        label_y = top + 8
+        for label_line in label_lines[:2]:
+            draw.text((184, label_y), label_line, font=label_face, fill=ink)
+            label_y += 34
+        if index < len(checks):
+            draw.line((184, top + row_height - 2, 896, top + row_height - 2),
+                      fill=(232, 227, 218), width=2)
+
+    # Footer is separated from the content panel by a generous fixed safe zone.
+    draw.rectangle((0, 1360, 1000, 1500), fill=ink)
+    draw.rectangle((76, 1360, 924, 1367), fill=accent)
+    draw.text((76, 1400), "Independent shopping research", font=font("DejaVuSans-Bold.ttf", 24), fill=white)
+    draw.text((76, 1442), "Check current listing details before buying", font=font("DejaVuSans.ttf", 20), fill=(230, 225, 215))
+
     output = io.BytesIO()
     image.save(output, format="PNG", optimize=True)
     return output.getvalue()
