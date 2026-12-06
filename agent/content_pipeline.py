@@ -19,9 +19,9 @@ CATEGORY_CHECKS = {
 
 def clean_topic(value: str) -> str:
     """Turn a search phrase into a readable topic without adding product claims."""
-    topic = re.sub(r"\\s+", " ", str(value or "")).strip(" -:|")
-    topic = re.sub(r"^(?:best|top|cheap|affordable)\\s+", "", topic, flags=re.I)
-    topic = re.sub(r"\\s+(?:reviews?|buying guide|comparison)$", "", topic, flags=re.I)
+    topic = re.sub(r"\s+", " ", str(value or "")).strip(" -:|")
+    topic = re.sub(r"^(?:best|top|cheap|affordable)\s+", "", topic, flags=re.I)
+    topic = re.sub(r"\s+(?:reviews?|buying guide|comparison)$", "", topic, flags=re.I)
     return topic[:70].strip() or "Products Worth Comparing"
 
 def category_checks(topic: str) -> tuple[str, ...]:
