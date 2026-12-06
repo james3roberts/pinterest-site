@@ -92,3 +92,11 @@ To manage it:
 - `journalctl --user -u jrc-market-hunter.service -f`
 
 The service reads the existing local `agent/.env`; it does not copy or expose secrets.
+
+
+### Product listing and affiliate evidence guardrails
+- Product listing URLs are parsed for a real Amazon ASIN; generic search URLs and non-Amazon hosts cannot be recorded as exact listing evidence.
+- When a candidate already has an ASIN, manually entered listing evidence must match it.
+- Product listing verification is separate from affiliate approval.
+- The Product Scout UI cannot manually set affiliate status to eligible. Eligibility must come from a separately documented approved affiliate program/campaign before an affiliate destination is attached.
+- Frontend evidence helpers have Node built-in unit tests, run by CI before the Vite build.
