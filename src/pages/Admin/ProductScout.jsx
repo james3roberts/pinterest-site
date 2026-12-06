@@ -127,7 +127,7 @@ export default function ProductScout() {
       listing_evidence_url: amazonUrl,
       listing_verified_at: null,
       status: "needs_listing_review",
-      affiliate_status: safeAffiliateStatus(candidate.affiliate_status),
+      affiliate_status: safeAffiliateStatus(form.affiliate_status ?? candidate.affiliate_status),
     }).eq("id", candidate.id);
     if (updateError) setError("Could not save listing observations: " + updateError.message);
     else {
@@ -178,7 +178,7 @@ export default function ProductScout() {
       delivery_estimate: delivery,
       listing_evidence_url: amazonUrl,
       listing_verified_at: new Date().toISOString(),
-      affiliate_status: safeAffiliateStatus(candidate.affiliate_status),
+      affiliate_status: safeAffiliateStatus(form.affiliate_status ?? candidate.affiliate_status),
       status: "verified",
     }).eq("id", candidate.id);
     if (updateError) setError(updateError.message);
