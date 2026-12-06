@@ -91,6 +91,19 @@ export default function Dashboard() {
             </Link>
 
             <Link
+              to="/admin/pins"
+              className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md"
+            >
+              <h3 className="text-lg font-bold text-stone-900">Pin Review & Approval</h3>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Review generated Pin copy, add images and destinations, and approve drafts without publishing.
+              </p>
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">
+                Open Pin review →
+              </p>
+            </Link>
+
+            <Link
               to="/admin/product-scout"
               className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md"
             >
