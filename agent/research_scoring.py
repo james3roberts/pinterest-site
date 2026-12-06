@@ -43,7 +43,7 @@ NICHE_TERMS = {
         "toolbox", "ladder",
     },
     "Tech & Gaming": {
-        "headphones", "earbuds", "phone", "laptop", "tablet", "monitor",
+        "headphones", "headset", "headsets", "earbuds", "phone", "laptop", "tablet", "monitor",
         "keyboard", "mouse", "gaming", "console", "camera", "charger", "smartwatch",
         "speaker", "projector", "router",
     },
@@ -68,7 +68,7 @@ NICHE_TERMS = {
 # Product nouns are deliberately narrower than category hints. "Winter", "home",
 # "skin", or "gaming" alone do not prove a specific purchasable product.
 PRODUCT_TERMS = {
-    "boots", "shoes", "sneakers", "bed", "beds", "handbag", "purse", "jacket", "coat", "jeans",
+    "boots", "shoes", "sneakers", "jersey", "jerseys", "bed", "beds", "handbag", "purse", "jacket", "coat", "jeans",
     "leggings", "socks", "wallet", "belt", "sunglasses", "dress", "gloves",
     "tent", "sleeping", "cooler", "lantern", "backpack", "snowboard", "skis",
     "shampoo", "serum", "perfume", "mascara", "lipstick", "moisturizer",
@@ -77,7 +77,7 @@ PRODUCT_TERMS = {
     "mixer", "blender", "fryer", "cookware", "pan", "knife", "vacuum",
     "espresso", "toaster", "keurig", "dogbed", "catbed", "dogfood", "catfood",
     "leash", "crate", "litter", "drill", "saw", "hardhat", "vest", "screwdriver",
-    "toolbox", "ladder", "headphones", "earbuds", "phone", "laptop", "tablet",
+    "toolbox", "ladder", "headphones", "headset", "headsets", "earbuds", "phone", "laptop", "tablet",
     "monitor", "keyboard", "mouse", "console", "camera", "charger", "smartwatch",
     "speaker", "projector", "router", "treadmill", "dumbbells", "weights",
     "organizer", "mop", "shelf", "container", "grill", "mower", "trimmer",
@@ -112,7 +112,7 @@ CONTEXT_PHRASES = (
     "game today", "calling today", "box score", "final score", "schedule",
 )
 INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial", "explained"}
-SEASONAL_WORDS = {
+SPORTS_CONTEXT_WORDS = {"football", "basketball", "baseball", "soccer", "hockey", "tennis", "golf", "rugby", "cricket", "volleyball", "wrestling", "nascar", "formula", "racing", "athletics"}\nSEASONAL_WORDS = {
     "winter", "summer", "spring", "fall", "autumn", "holiday", "christmas",
     "halloween", "easter", "valentines", "thanksgiving", "backtoschool",
 }
@@ -159,7 +159,8 @@ def score_term(term: str) -> tuple[float, str, dict, str | None]:
         1,
     )
 
-    blocked = bool(context_flags or context_phrases)
+    sports_context_flags = sorted(words.intersection(SPORTS_CONTEXT_WORDS))
+    blocked = bool(context_flags or context_phrases or (sports_context_flags and buyer_score < 25))
     qualified = bool(
         matched_niches
         and buyer_score >= 25
