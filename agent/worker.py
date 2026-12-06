@@ -8,6 +8,7 @@ can add local Ollama enrichment, affiliate catalog research, and image creation.
 from __future__ import annotations
 
 import json
+import io
 import os
 import re
 import time
@@ -270,10 +271,146 @@ def process_product_scout(task: dict) -> None:
         print(f"[{now()}] Product scout failed: {exc}")
 
 
+def render_pin_png(title: str, angle: str, variant: int) -> bytes:
+    """Create an original 2:3 branded text-led Pin graphic using Pillow."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    palettes = [
+        ((22, 43, 56), (232, 144, 74), (250, 246, 237)),
+        ((42, 52, 78), (226, 184, 92), (250, 247, 239)),
+        ((37, 67, 62), (224, 133, 102), (249, 246, 237)),
+        ((67, 49, 57), (225, 163, 119), (251, 246, 239)),
+        ((39, 57, 82), (125, 177, 170), (250, 247, 239)),
+    ]
+    dark, accent, paper = palettes[variant % len(palettes)]
+    image = Image.new("RGB", (1000, 1500), dark)
+    draw = ImageDraw.Draw(image)
+    # Oversized geometric shapes make each angle visually distinct without
+    # implying a specific product photo or making unsupported product claims.
+    draw.ellipse((650, -160, 1240, 430), fill=accent)
+    draw.ellipse((-260, 1030, 420, 1710), fill=accent)
+    draw.rounded_rectangle((62, 65, 938, 1435), radius=42, fill=paper)
+
+    font_root = Path("/usr/share/fonts/truetype/dejavu")
+    def font(name: str, size: int):
+        path = font_root / name
+        try:
+            return ImageFont.truetype(str(path), size)
+        except OSError:
+            return ImageFont.load_default()
+
+    small = font("DejaVuSans-Bold.ttf", 25)
+    kicker = font("DejaVuSans-Bold.ttf", 31)
+    heading = font("DejaVuSans-Bold.ttf", 70)
+    body = font("DejaVuSans.ttf", 29)
+    footer = font("DejaVuSans-Bold.ttf", 23)
+
+    draw.text((112, 112), "JRC GEAR GUIDE", font=small, fill=dark)
+    draw.rounded_rectangle((112, 190, 888, 198), radius=4, fill=accent)
+    draw.text((112, 255), angle.upper(), font=kicker, fill=dark)
+
+    # Wrap title by measured pixel width, not character count.
+    words = title.split()
+    lines, current = [], ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if draw.textbbox((0, 0), candidate, font=heading)[2] <= 770:
+            current = candidate
+        else:
+            if current:
+                lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    lines = lines[:5]
+    y = 355
+    for line in lines:
+        draw.text((112, y), line, font=heading, fill=dark)
+        y += 88
+
+    # Decorative product-neutral feature panel.
+    panel_top = max(y + 45, 850)
+    panel_top = min(panel_top, 1010)
+    draw.rounded_rectangle((112, panel_top, 888, panel_top + 235), radius=28, fill=dark)
+    draw.ellipse((160, panel_top + 52, 290, panel_top + 182), fill=accent)
+    draw.rounded_rectangle((207, panel_top + 88, 245, panel_top + 148), radius=12, fill=paper)
+    draw.text((330, panel_top + 55), "RESEARCH BEFORE", font=small, fill=paper)
+    draw.text((330, panel_top + 95), "YOU BUY", font=font("DejaVuSans-Bold.ttf", 42), fill=accent)
+    draw.text((112, 1325), "COMPARE FEATURES  |  CHECK VALUE", font=footer, fill=dark)
+    draw.text((112, 1370), "Independent product research by JRC", font=body, fill=dark)
+
+    output = io.BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
+def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
+    base = os.environ["SUPABASE_URL"].rstrip("/")
+    key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant)
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
+    path = f"{candidate_id}/{safe_id}.png"
+    url = f"{base}/storage/v1/object/jrc-pins/{path}"
+    req = urllib.request.Request(url, data=content, headers={
+        "apikey": key,
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "image/png",
+        "x-upsert": "true",
+    }, method="POST")
+    with urllib.request.urlopen(req, timeout=40) as response:
+        response.read()
+    public_url = f"{base}/storage/v1/object/public/jrc-pins/{path}"
+    db("media_assets", "POST", {
+        "bucket": "jrc-pins",
+        "storage_path": path,
+        "public_url": public_url,
+        "alt_text": f"JRC Gear Guide Pin graphic: {pin['title']}",
+        "mime_type": "image/png",
+        "file_size": len(content),
+    })
+    return public_url
+
+
+def process_pin_render(task: dict) -> None:
+    """Render draft Pin graphics locally and upload them to the JRC Storage bucket."""
+    try:
+        candidate_id = (task.get("input") or {}).get("candidate_id")
+        if not candidate_id:
+            raise ValueError("pin_render task requires input.candidate_id")
+        candidates = db(
+            "agent_product_candidates", "GET", None,
+            f"select=id,product_title&id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&limit=1",
+        )
+        if not candidates:
+            raise ValueError(f"Product candidate not found: {candidate_id}")
+        pins = db(
+            "pinterest_pins", "GET", None,
+            f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&status=eq.draft&order=created_at.asc",
+        )
+        rendered = 0
+        for index, pin in enumerate(pins or []):
+            public_url = upload_pin_asset(candidate_id, pin, index)
+            db("pinterest_pins", "PATCH", {"image_url": public_url}, f"id=eq.{pin['id']}")
+            rendered += 1
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "result": {"candidate_id": candidate_id, "graphics_rendered": rendered},
+            "completed_at": now(),
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pin_graphics_rendered", {"candidate_id": candidate_id, "graphics_rendered": rendered})
+        print(f"[{now()}] Rendered {rendered} Pin graphics for {candidates[0]['product_title']}")
+    except Exception as exc:
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": str(exc)[:1500], "completed_at": now()
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pin_render_failed", {"error": str(exc)[:1500]})
+        print(f"[{now()}] Pin rendering failed: {exc}")
+
+
 def run_once() -> bool:
     tasks = db(
         "agent_tasks", "GET", None,
-        "select=*&status=eq.pending&task_type=in.(market_scan,product_scout)&order=created_at.asc&limit=1",
+        "select=*&status=eq.pending&task_type=in.(market_scan,product_scout,pin_render)&order=created_at.asc&limit=1",
     )
     if not tasks:
         return False
@@ -289,6 +426,8 @@ def run_once() -> bool:
         process_scan(task)
     elif task["task_type"] == "product_scout":
         process_product_scout(task)
+    elif task["task_type"] == "pin_render":
+        process_pin_render(task)
     return True
 
 
