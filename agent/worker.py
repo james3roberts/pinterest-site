@@ -670,9 +670,14 @@ def ensure_scheduled_market_scan() -> None:
     recent = db("agent_research_runs", "GET", None,
         "select=id&run_type=eq.market_scan&status=eq.completed&created_at=gte."
         + urllib.parse.quote(since, safe=":") + "&limit=1")
+    # A failed scan should retry, but not every five-minute scheduler tick.
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    recent_failure = db("agent_research_runs", "GET", None,
+        "select=id&run_type=eq.market_scan&status=eq.failed&created_at=gte."
+        + urllib.parse.quote(retry_after, safe=":") + "&limit=1")
     pending = db("agent_tasks", "GET", None,
         "select=id&task_type=eq.market_scan&status=in.(pending,in_progress)&limit=1")
-    if not recent and not pending:
+    if not recent and not recent_failure and not pending:
         db("agent_tasks", "POST", {
             "task_type": "market_scan",
             "status": "pending",
