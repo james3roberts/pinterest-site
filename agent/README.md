@@ -43,7 +43,8 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `python3 -m venv .venv`
    - `source .venv/bin/activate`
    - `pip install -r requirements.txt`
-5. Run `python3 worker.py`.
+5. Run `python3 preflight.py` first. This performs read-only checks of the required database columns and Storage bucket; it does not change data.
+6. If preflight passes, run `python3 worker.py`.
 
 Optional worker settings in `.env`:
 - `POLL_SECONDS` (default `45`; allowed range `5`–`3600`)
@@ -75,7 +76,7 @@ The research-to-draft foundation is considered ready for a controlled Ubuntu val
 - Re-queuing the same topic reuses its candidate, Pins, and guide rather than duplicating them.
 - Listing verification, affiliate approval, and publishing remain separate human-controlled steps.
 
-Automated CI uses mocked database responses; it proves application logic and frontend build, not live Supabase integration. The first Ubuntu validation must confirm the actual schema, RLS/service-key access, and Storage upload behavior before the worker is treated as operational.
+Automated CI uses mocked database responses; it proves application logic and frontend build, not live Supabase integration. Run `python3 preflight.py` on Ubuntu before starting the worker. It validates the required PostgREST schema and Storage bucket using read-only requests. A successful preflight does not upload a file or prove Storage write permission; the first controlled render task must confirm that separately.
 
 ## Current limitations / next build layers
 - Discovery currently relies on Google Trends RSS plus Google autocomplete suggestions. These are free discovery clues, not proof of purchase demand or sales; Pinterest Trends API data is added only after Pinterest approves the app and the official token is configured.

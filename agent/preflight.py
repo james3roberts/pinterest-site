@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Read-only preflight for the JRC Market Hunter Supabase deployment.
+
+This checks required PostgREST columns and the configured Storage bucket.
+It never inserts, updates, deletes, uploads, or prints credentials.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+MIGRATIONS = ROOT.parent / "supabase" / "migrations"
+
+REQUIRED_MIGRATIONS = (
+    "202612060001_agent_market_hunter.sql",
+    "202612060002_product_scout.sql",
+    "202612060003_research_signal_product_scout.sql",
+    "202612060004_amazon_signal_evidence.sql",
+    "202612060005_pin_draft_candidate_status.sql",
+    "202612060006_agent_guide_drafts.sql",
+)
+
+# A zero-row select validates the columns without reading user content.
+REQUIRED_COLUMNS = {
+    "agent_tasks": "id,task_type,status,input,started_at,created_at",
+    "agent_research_runs": "id,run_type,status,metrics,created_at",
+    "agent_opportunities": "id,niche,opportunity_title,score,evidence,source_urls,last_seen_at",
+    "agent_research_items": "id,run_id,opportunity_id,source_name,source_url,headline,summary,metadata,observed_at",
+    "agent_product_candidates": "id,opportunity_id,research_item_id,product_title,status,marketplace,amazon_search_url,affiliate_status",
+    "pinterest_pins": "id,product_candidate_id,opportunity_id,agent_generated,status,image_url,title,creative_angle,article_id,destination_url",
+    "articles": "id,product_candidate_id,opportunity_id,agent_generated,title,slug,status,content",
+    "media_assets": "id,bucket,storage_path,public_url,alt_text,mime_type,file_size",
+    "agent_activity_logs": "id,task_id,actor_type,action,details",
+}
+
+
+def storage_bucket_exists(base_url: str, key: str) -> bool:
+    headers = {"apikey": key}
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/storage/v1/bucket/jrc-pins",
+        headers=headers,
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=20) as response:
+        response.read()
+        return 200 <= response.status < 300
+
+
+def main() -> int:
+    # Reuse the worker's local .env parser without starting the worker.
+    from worker import db, load_env
+
+    load_env()
+    base_url = os.getenv("SUPABASE_URL", "").strip()
+    key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not base_url or not key:
+        print("FAIL configuration: SUPABASE_URL and a server-side Supabase key are required")
+        return 1
+    if not base_url.startswith("https://"):
+        print("FAIL configuration: SUPABASE_URL must use HTTPS")
+        return 1
+
+    failures = 0
+    missing_migrations = [name for name in REQUIRED_MIGRATIONS if not (MIGRATIONS / name).is_file()]
+    if missing_migrations:
+        failures += 1
+        print("FAIL migration files: " + ", ".join(missing_migrations))
+    else:
+        print(f"PASS migration files: all {len(REQUIRED_MIGRATIONS)} agent migrations are present")
+
+    for table, columns in REQUIRED_COLUMNS.items():
+        try:
+            db(table, "GET", None, f"select={columns}&limit=0")
+            print(f"PASS schema access: {table}")
+        except Exception as exc:
+            failures += 1
+            # Error text is bounded and credentials are never included in the URL.
+            print(f"FAIL schema access: {table} ({type(exc).__name__}: {str(exc)[:220]})")
+
+    try:
+        if storage_bucket_exists(base_url, key):
+            print("PASS storage bucket: jrc-pins is reachable")
+        else:
+            failures += 1
+            print("FAIL storage bucket: jrc-pins did not return a success response")
+    except Exception as exc:
+        failures += 1
+        print(f"FAIL storage bucket: {type(exc).__name__}: {str(exc)[:220]}")
+
+    if failures:
+        print(f"Preflight failed: {failures} check(s) need attention. No data was changed.")
+        return 1
+    print("Preflight passed. Checks were read-only; no data or files were changed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
