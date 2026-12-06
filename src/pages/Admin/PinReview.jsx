@@ -56,6 +56,7 @@ export default function PinReview() {
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pin drafts…</p> : pins.length === 0 ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">No Pin drafts yet. Use Product Scout to generate five angles for a verified product.</p> : pins.map((pin) => (
           <article key={pin.id} className="rounded-xl border border-stone-200 bg-white p-5">
             <div className="mb-3 flex flex-wrap items-center gap-2"><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{pin.status}</span><span className="text-xs text-stone-500">{pin.creative_angle || pin.pin_type || "Pin draft"}</span></div>
+            {value(pin, "image_url") && <img src={value(pin, "image_url")} alt={value(pin, "title")} className="mb-4 max-h-96 w-auto rounded-lg border border-stone-200 object-contain" />}
             <div className="grid gap-3 md:grid-cols-2">
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600">Image URL<input value={value(pin, "image_url")} onChange={(e) => change(pin.id, "image_url", e.target.value)} placeholder="Add approved image URL" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
