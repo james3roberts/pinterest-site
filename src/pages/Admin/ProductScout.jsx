@@ -12,6 +12,7 @@ const angles = [
 
 export default function ProductScout() {
   const [opportunities, setOpportunities] = useState([]);
+  const [researchSignals, setResearchSignals] = useState([]);
   const [candidates, setCandidates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -21,11 +22,13 @@ export default function ProductScout() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [opp, cand] = await Promise.all([
+    const [opp, signals, cand] = await Promise.all([
       supabase.from("agent_opportunities").select("id,niche,opportunity_title,score,status").in("status", ["discovered", "approved"]).order("score", { ascending: false }).limit(30),
+      supabase.from("agent_research_items").select("id,headline,summary,source_name,observed_at,metadata").eq("source_name", "Pinterest Trends (manual import)").order("observed_at", { ascending: false }).limit(30),
       supabase.from("agent_product_candidates").select("*").order("created_at", { ascending: false }).limit(50),
     ]);
     if (opp.error) setError(opp.error.message); else setOpportunities(opp.data || []);
+    if (signals.error) setError(signals.error.message); else setResearchSignals(signals.data || []);
     if (cand.error) setError(cand.error.message); else setCandidates(cand.data || []);
     setLoading(false);
   }, []);
@@ -41,6 +44,18 @@ export default function ProductScout() {
     });
     if (insertError) setError(insertError.message);
     else setNotice("Product research queued. The Ubuntu worker will create an Amazon search lead when it picks up the task.");
+    setBusy("");
+  }
+
+  async function createSignalLead(signal) {
+    setBusy(signal.id); setError(""); setNotice("");
+    const { error: insertError } = await supabase.from("agent_tasks").insert({
+      task_type: "product_scout",
+      status: "pending",
+      input: { research_item_id: signal.id, requested_from: "product_scout_dashboard" },
+    });
+    if (insertError) setError(insertError.message);
+    else setNotice("Exploratory product research queued. The worker will create a linked Amazon search lead; this does not qualify the trend as a sales opportunity.");
     setBusy("");
   }
 
@@ -132,6 +147,16 @@ export default function ProductScout() {
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="border-b border-stone-100 p-5"><h2 className="font-bold">Promising opportunities</h2><p className="text-sm text-stone-500">Turn a market signal into an Amazon product search.</p></div>
           {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{opportunities.map((opp) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p></div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Queue Amazon product search"}</button></div>)}</div>}
+        </section>
+        <section className="rounded-xl border border-stone-200 bg-white">
+          <div className="border-b border-stone-100 p-5"><h2 className="font-bold text-stone-900">Pinterest trends to investigate</h2><p className="text-sm text-stone-500">These imported signals are not qualified opportunities. Queue one to create a linked product-search lead and manually investigate whether real products and monetization paths exist.</p></div>
+          {researchSignals.length === 0 ? <p className="p-5 text-sm text-stone-500">No manually imported Pinterest trend signals found. Import trends from Market Hunter first.</p> : <div className="divide-y divide-stone-100">{researchSignals.map((signal) => {
+            const audience = [signal.metadata?.age_group, signal.metadata?.gender].filter(Boolean).join(" · ");
+            return <div key={signal.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+              <div className="min-w-0"><p className="font-semibold text-stone-900">{signal.headline}</p><p className="mt-1 text-xs text-stone-500">{signal.metadata?.category || "Unspecified category"}{signal.metadata?.growth ? " · " + signal.metadata.growth : ""}{signal.metadata?.metric_label ? " · Ranked by " + signal.metadata.metric_label : ""}{audience ? " · " + audience : ""}</p>{signal.summary && <p className="mt-1 text-xs text-stone-500">{signal.summary}</p>}</div>
+              <button onClick={() => createSignalLead(signal)} disabled={!!busy} className="shrink-0 rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-50">{busy === signal.id ? "Queueing…" : "Investigate products"}</button>
+            </div>;
+          })}</div>}
         </section>
         <section className="space-y-4">
           <div><h2 className="text-xl font-bold text-stone-900">Product candidates</h2><p className="text-sm text-stone-500">Complete listing checks before generating Pins.</p></div>
