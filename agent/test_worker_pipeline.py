@@ -192,7 +192,7 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
             if table == "pinterest_pins" and method == "GET":
                 return [{
                     "id": "pin-first",
-                    "title": "Buying checklist: Lunch bags",
+                    "title": "What to Check Before Buying Lunch bags",
                     "image_url": None,
                 }]
             if table == "pinterest_pins" and method == "POST":
@@ -220,7 +220,7 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET":
-                return [{"id": "pin-missing", "title": "Buying checklist: Lunch bags", "image_url": None}]
+                return [{"id": "pin-missing", "title": "What to Check Before Buying Lunch bags", "image_url": None}]
             if table == "agent_tasks" and method == "GET":
                 return [{"id": "render-existing"}]
             return []
