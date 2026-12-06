@@ -72,76 +72,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
         return json.loads(raw) if raw else None
 
 
-# Broad consumer-product categories. These are classification hints, not a
-# gate that discards research. Unmatched signals are retained as raw evidence.
-NICHE_TERMS = {
-    "Outdoor & Seasonal Gear": {"heated", "thermal", "insulated", "winter", "snow", "camping", "hiking", "fishing", "tent", "sleeping", "cooler", "lantern", "backpack", "outdoor", "ski", "snowboard"},
-    "Beauty & Personal Care": {"beauty", "skincare", "skin", "makeup", "cosmetic", "hair", "shampoo", "serum", "fragrance", "perfume", "nail", "mascara", "lipstick", "moisturizer"},
-    "Fashion & Accessories": {"fashion", "clothing", "dress", "coat", "jacket", "boots", "shoes", "sneakers", "handbag", "purse", "jewelry", "watch", "sunglasses", "jeans", "leggings"},
-    "Home & Decor": {"home", "decor", "furniture", "bedding", "mattress", "curtain", "lamp", "rug", "pillow", "patio", "sofa", "couch"},
-    "Kitchen & Appliances": {"kitchen", "coffee", "mixer", "blender", "fryer", "cookware", "pan", "knife", "vacuum", "espresso", "airfryer", "keurig"},
-    "Pets": {"pet", "dog", "puppy", "cat", "kitten", "aquarium", "leash", "crate", "litter", "toy", "puppies", "kittens"},
-    "Tools & Workwear": {"tool", "drill", "saw", "gloves", "workwear", "workboot", "hardhat", "vest", "safety", "heater", "measuring", "screwdriver"},
-    "Tech & Gaming": {"headphones", "earbuds", "phone", "laptop", "tablet", "monitor", "keyboard", "mouse", "gaming", "console", "camera", "charger", "smartwatch"},
-    "Fitness & Outdoors": {"fitness", "workout", "gym", "camping", "hiking", "fishing", "bike", "bicycle", "treadmill", "yoga", "luggage", "travel", "running", "weights"},
-    "Organization & Cleaning": {"organizer", "storage", "cleaning", "mop", "shelf", "shelving", "container", "label", "laundry", "vacuum"},
-    "Toys & Gifts": {"gift", "gifts", "toy", "toys", "boardgame", "puzzle", "craft", "hobby", "lego", "doll"},
-    "Garden & Outdoor Living": {"garden", "gardening", "lawn", "grill", "bbq", "firepit", "planter", "greenhouse", "patio"},
-}
-COMMERCIAL_WORDS = {
-    "gift": 12, "gifts": 12, "best": 8, "review": 10, "buy": 12,
-    "price": 10, "sale": 10, "deal": 10, "compare": 8, "vs": 6,
-    "ideas": 5, "organizer": 8, "storage": 7, "skincare": 8,
-    "vacuum": 8, "coffee": 6, "mixer": 8, "jacket": 9, "boots": 8,
-    "shoes": 8, "headphones": 8, "blender": 8, "luggage": 7, "heated": 9,
-    "thermal": 8, "insulated": 8, "winter": 6, "camping": 7, "hiking": 6,
-    "sale": 10, "discount": 9, "cheap": 7, "affordable": 7, "under": 4,
-}
-INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial", "explained"}
-SEASONAL_WORDS = {"winter", "summer", "spring", "fall", "autumn", "holiday", "christmas", "halloween", "easter", "valentines", "thanksgiving", "backtoschool"}
-# These words indicate that a trend may be news/event/medical rather than
-# product-oriented. They lower qualification confidence; they never erase data.
-NON_PRODUCT_CONTEXT_WORDS = {"score", "scores", "match", "matches", "prediction", "symptoms", "variant", "news", "election", "football", "basketball", "baseball", "soccer", "hockey", "tennis", "golf", "rugby", "cricket", "volleyball", "wrestling", "nascar", "formula", "racing", "bowl", "playoff", "playoffs", "quarterfinal", "semifinal", "championship", "touchdown", "kickoff", "coach", "stadium", "athletics"}
-NON_PRODUCT_CONTEXT_PHRASES = ("where to watch", "what channel", "live stream", "live streaming", "game today", "calling today")
-
-
-def score_term(term: str) -> tuple[float, str, dict, str | None]:
-    words = set(re.findall(r"[a-z0-9]+", term.lower()))
-    matched_niches = [
-        niche for niche, terms in NICHE_TERMS.items()
-        if words.intersection(terms)
-    ]
-    context_flags = sorted(words.intersection(NON_PRODUCT_CONTEXT_WORDS))
-    context_phrases = [phrase for phrase in NON_PRODUCT_CONTEXT_PHRASES if phrase in term.lower()]
-    commercial = sum(weight for word, weight in COMMERCIAL_WORDS.items() if word in words)
-    informational = sum(1 for word in INFORMATION_WORDS if word in words)
-    seasonal = bool(words.intersection(SEASONAL_WORDS))
-
-    # A signal qualifies only when it has a consumer category and no strong
-    # non-product context flag. Every signal is still saved as research evidence.
-    qualified = bool(matched_niches) and not context_flags and not context_phrases
-    score = 0.0
-    if qualified:
-        score = min(92.0, 30.0 + 10.0 * len(matched_niches) + commercial + min(informational * 2, 8))
-    kind = "informational" if informational and not commercial else ("seasonal" if seasonal else "evergreen")
-    explanation = {
-        "method": "category + intent heuristic v0.3",
-        "qualified": qualified,
-        "matched_categories": matched_niches,
-        "commercial_keyword_points": commercial,
-        "informational_keyword_points": min(informational * 2, 8),
-        "context_flags": context_flags,
-        "context_phrases": context_phrases,
-        "qualification_reason": (
-            "Matched a consumer-product category."
-            if qualified else (
-                "Possible non-product/news context; retained for review."
-                if context_flags or context_phrases else "No known consumer-product category matched; retained as an unclassified signal."
-            )
-        ),
-        "limitations": "A trend mention is not proof of buyer intent, product demand, affiliate availability, or sales.",
-    }
-    return score, kind, explanation, (matched_niches[0] if qualified else None)
+from research_scoring import score_term
 
 
 def collect_google_trends() -> list[dict]:
