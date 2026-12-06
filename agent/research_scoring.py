@@ -117,6 +117,33 @@ SEASONAL_WORDS = {
 }
 
 
+
+def score_with_evidence(base_score: float, explanation: dict, evidence: list[dict]) -> tuple[float, dict]:
+    """Adjust the heuristic score modestly for distinct recorded source types.
+
+    Distinct source labels are not proof of independent providers or sales.
+    The evidence component is deliberately capped and remains a small score
+    contribution; affiliate fit is never inferred from trend evidence.
+    """
+    updated = dict(explanation)
+    sources = {
+        str(entry.get("source") or "").strip().casefold()
+        for entry in evidence if isinstance(entry, dict) and str(entry.get("source") or "").strip()
+    }
+    evidence_quality = min(80, 20 + max(0, len(sources) - 1) * 25)
+    prior_quality = float(updated.get("evidence_quality_score", 20))
+    adjusted = round(float(base_score) + (evidence_quality - prior_quality) * 0.10, 1)
+    updated["evidence_quality_score"] = evidence_quality
+    updated["distinct_source_types"] = len(sources)
+    updated["commercial_score"] = adjusted
+    updated["limitations"] = (
+        str(updated.get("limitations") or "")
+        + " Distinct source labels modestly increase evidence quality, but do not establish "
+        "independent providers, search volume, product sales, or affiliate eligibility."
+    ).strip()
+    return adjusted, updated
+
+
 def score_term(term: str) -> tuple[float, str, dict, str | None]:
     """Return (commercial score, opportunity type, explanation, qualified niche)."""
     normalized = re.sub(r"\s+", " ", term.lower()).strip()

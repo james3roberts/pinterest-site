@@ -88,7 +88,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
     raise RuntimeError("Supabase read retry loop exited unexpectedly")
 
 
-from research_scoring import score_term
+from research_scoring import score_term, score_with_evidence
 from pinterest_trends import fetch_trending_keywords, to_research_items
 from content_pipeline import build_pin_drafts
 from article_pipeline import build_article_draft
@@ -218,6 +218,7 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
             evidence = None
             source_urls = None
         if existing:
+            score, why = score_with_evidence(score, why, evidence)
             db("agent_opportunities", "PATCH", {
                 "niche": niche,
                 "opportunity_title": title,

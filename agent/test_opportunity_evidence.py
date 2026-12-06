@@ -31,7 +31,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
             "title": "best backpack",
             "source": "Pinterest Trends API",
             "url": "https://example.com/two",
-            "summary": "Independent second signal",
+            "summary": "Second source-type signal",
         }
         with patch.object(worker, "db", side_effect=fake_db):
             with patch.object(worker, "queue_automatic_product_scout"):
