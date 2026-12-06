@@ -359,6 +359,8 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     candidate_rows = db("agent_product_candidates", "GET", None, f"select=product_image_url&id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&limit=1")
     product_image_url = candidate_rows[0].get("product_image_url") if candidate_rows else ""
+    if not product_image_url:
+        raise ValueError("No authorized product image URL is saved for this candidate; add one before rendering Pins")
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, product_image_url or "")
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
