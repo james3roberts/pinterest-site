@@ -66,30 +66,54 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
         return json.loads(raw) if raw else None
 
 
-COMMERCIAL_WORDS = {
-    "gift": 12, "best": 8, "review": 10, "buy": 12, "price": 10,
-    "sale": 10, "deal": 10, "home": 5, "kitchen": 8, "beauty": 8,
-    "fashion": 8, "pet": 7, "tool": 9, "winter": 7, "jacket": 9,
-    "shoes": 8, "organizer": 8, "storage": 7, "skincare": 8,
-    "vacuum": 8, "coffee": 6, "mixer": 8, "travel": 5,
+# Broad consumer-product categories. A trend must match at least one before
+# it can enter the opportunity radar; general news and sports are filtered out.
+NICHE_TERMS = {
+    "Beauty & Personal Care": {"beauty", "skincare", "skin", "makeup", "cosmetic", "hair", "shampoo", "serum", "fragrance", "perfume", "nail"},
+    "Fashion & Accessories": {"fashion", "clothing", "dress", "coat", "jacket", "boots", "shoes", "sneakers", "handbag", "purse", "jewelry", "watch", "sunglasses"},
+    "Home & Decor": {"home", "decor", "furniture", "bedding", "mattress", "curtain", "lamp", "rug", "pillow", "patio"},
+    "Kitchen & Appliances": {"kitchen", "coffee", "mixer", "blender", "air", "fryer", "cookware", "pan", "knife", "vacuum", "espresso"},
+    "Pets": {"pet", "dog", "puppy", "cat", "kitten", "aquarium", "leash", "crate", "litter", "toy"},
+    "Tools & Workwear": {"tool", "drill", "saw", "gloves", "workwear", "workboot", "hardhat", "vest", "safety", "heater", "measuring"},
+    "Tech & Gaming": {"headphones", "earbuds", "phone", "laptop", "tablet", "monitor", "keyboard", "mouse", "gaming", "console", "camera", "charger"},
+    "Fitness & Outdoors": {"fitness", "workout", "gym", "camping", "hiking", "fishing", "bike", "bicycle", "treadmill", "yoga", "luggage", "travel"},
+    "Organization & Cleaning": {"organizer", "storage", "cleaning", "mop", "shelf", "shelving", "container", "label", "laundry"},
+    "Toys & Gifts": {"gift", "gifts", "toy", "toys", "boardgame", "puzzle", "craft", "hobby"},
+    "Garden & Outdoor Living": {"garden", "gardening", "lawn", "grill", "bbq", "firepit", "planter", "greenhouse"},
 }
-INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial", "meaning"}
+COMMERCIAL_WORDS = {
+    "gift": 12, "gifts": 12, "best": 8, "review": 10, "buy": 12,
+    "price": 10, "sale": 10, "deal": 10, "compare": 8, "vs": 6,
+    "ideas": 5, "organizer": 8, "storage": 7, "skincare": 8,
+    "vacuum": 8, "coffee": 6, "mixer": 8, "jacket": 9, "boots": 8,
+    "shoes": 8, "headphones": 8, "blender": 8, "luggage": 7,
+}
+INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial"}
+CATEGORY_EXCLUSIONS = {"game", "games", "score", "scores", "match", "matches", "live", "news", "prediction", "symptoms", "variant"}
 
 
-def score_term(term: str) -> tuple[float, str, dict]:
+def score_term(term: str) -> tuple[float, str, dict, str | None]:
     words = set(re.findall(r"[a-z0-9]+", term.lower()))
+    matched_niches = [
+        niche for niche, terms in NICHE_TERMS.items()
+        if words.intersection(terms)
+    ]
+    if not matched_niches or words.intersection(CATEGORY_EXCLUSIONS):
+        return 0.0, "evergreen", {"method": "category relevance filter", "qualified": False}, None
+
     commercial = sum(weight for word, weight in COMMERCIAL_WORDS.items() if word in words)
     informational = sum(1 for word in INFORMATION_WORDS if word in words)
-    # This is a transparent relevance heuristic, not a demand or sales forecast.
-    score = min(88.0, 35.0 + commercial + min(informational * 2, 8))
+    # Transparent relevance heuristic, not a demand, sales, or conversion forecast.
+    score = min(88.0, 28.0 + 12.0 * len(matched_niches) + commercial + min(informational * 2, 8))
     kind = "informational" if informational and not commercial else "evergreen"
     explanation = {
-        "method": "keyword relevance heuristic v0.1",
+        "method": "category relevance heuristic v0.2",
+        "matched_categories": matched_niches,
         "commercial_keyword_points": commercial,
         "informational_keyword_points": min(informational * 2, 8),
         "limitations": "A trend mention is not proof of buyer intent, affiliate availability, or sales.",
     }
-    return score, kind, explanation
+    return score, kind, explanation, matched_niches[0]
 
 
 def collect_google_trends() -> list[dict]:
@@ -109,7 +133,9 @@ def collect_google_trends() -> list[dict]:
 
 def upsert_opportunity(item: dict, run_id: str) -> None:
     title = item["title"][:240]
-    score, kind, why = score_term(title)
+    score, kind, why, niche = score_term(title)
+    if not niche:
+        return
     # Keep a stable record and refresh its last-seen timestamp.
     encoded_title = urllib.parse.quote(title, safe="")
     existing = db(
@@ -117,7 +143,7 @@ def upsert_opportunity(item: dict, run_id: str) -> None:
         query=f"select=id,niche,opportunity_title&opportunity_title=eq.{encoded_title}&limit=1",
     )
     row = {
-        "niche": "Emerging trend — needs category research",
+        "niche": niche,
         "opportunity_title": title,
         "opportunity_type": kind,
         "score": score,
@@ -157,8 +183,8 @@ def process_scan(task: dict) -> None:
         db("agent_research_runs", "PATCH", {
             "status": "completed",
             "completed_at": now(),
-            "summary": f"Collected {len(signals)} public trend signals from Google Trends RSS.",
-            "metrics": {"signals_collected": len(signals), "sources_attempted": 1},
+            "summary": f"Collected {len(signals)} Google Trends signals; qualified {sum(1 for signal in signals if score_term(signal['title'])[3])} for consumer-product research.",
+            "metrics": {"signals_collected": len(signals), "qualified_opportunities": sum(1 for signal in signals if score_term(signal['title'])[3]), "filtered_out": sum(1 for signal in signals if not score_term(signal['title'])[3]), "sources_attempted": 1},
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {
             "status": "completed",
