@@ -152,5 +152,80 @@ class ProductScoutPipelineTests(unittest.TestCase):
         self.assertIn("exactly one", failure["error_message"])
 
 
+
+class ProductScoutRecoveryHelperTests(unittest.TestCase):
+    def test_existing_incomplete_pin_batch_queues_one_render_task(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [
+                    {"id": "pin-done", "image_url": "https://assets.example/done.png"},
+                    {"id": "pin-missing", "image_url": None},
+                ]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table == "agent_tasks" and method == "POST":
+                return [{"id": "render-task"}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            count = worker.create_pin_drafts_for_candidate("candidate-9", "Lunch bags", None)
+
+        self.assertEqual(count, 1)
+        render_inserts = [
+            payload for table, method, payload, _ in calls
+            if table == "agent_tasks" and method == "POST"
+        ]
+        self.assertEqual(len(render_inserts), 1)
+        self.assertEqual(render_inserts[0]["task_type"], "pin_render")
+        self.assertEqual(render_inserts[0]["input"]["candidate_id"], "candidate-9")
+        self.assertFalse(any(table == "pinterest_pins" and method == "POST" for table, method, _, _ in calls))
+
+    def test_existing_pending_render_task_prevents_duplicate_render_task(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "pin-missing", "image_url": None}]
+            if table == "agent_tasks" and method == "GET":
+                return [{"id": "render-existing"}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            count = worker.create_pin_drafts_for_candidate("candidate-10", "Lunch bags", None)
+
+        self.assertEqual(count, 1)
+        self.assertFalse(any(
+            table == "agent_tasks" and method == "POST"
+            for table, method, _, _ in calls
+        ))
+
+    def test_existing_guide_is_reused_instead_of_inserted_again(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "articles" and method == "GET":
+                return [{
+                    "id": "article-existing",
+                    "title": "Existing guide",
+                    "slug": "existing-guide",
+                    "status": "draft",
+                }]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            article = worker.create_article_draft_for_candidate("candidate-11", "Lunch bags", None)
+
+        self.assertEqual(article["id"], "article-existing")
+        self.assertFalse(any(
+            table == "articles" and method == "POST"
+            for table, method, _, _ in calls
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
