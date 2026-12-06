@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS public.agent_product_candidates (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.pinterest_pins
+  ADD COLUMN IF NOT EXISTS product_candidate_id UUID
+    REFERENCES public.agent_product_candidates(id) ON DELETE SET NULL;
+
 CREATE INDEX IF NOT EXISTS idx_agent_product_candidates_status
   ON public.agent_product_candidates(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_agent_product_candidates_opportunity
@@ -40,6 +44,23 @@ CREATE POLICY "Admins manage agent product candidates"
   USING (public.is_admin()) WITH CHECK (public.is_admin());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.agent_product_candidates TO authenticated;
 
+DROP TRIGGER IF EXISTS agent_product_candidates_updated_at ON public.agent_product_candidates;
 CREATE TRIGGER agent_product_candidates_updated_at
   BEFORE UPDATE ON public.agent_product_candidates
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- Publicly readable generated Pin assets; writes remain admin/worker-only.
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('jrc-pins', 'jrc-pins', TRUE)
+ON CONFLICT (id) DO UPDATE SET public = TRUE;
+
+DROP POLICY IF EXISTS "Public can view JRC pin assets" ON storage.objects;
+CREATE POLICY "Public can view JRC pin assets"
+  ON storage.objects FOR SELECT
+  USING (bucket_id = 'jrc-pins');
+
+DROP POLICY IF EXISTS "Admins manage JRC pin assets" ON storage.objects;
+CREATE POLICY "Admins manage JRC pin assets"
+  ON storage.objects FOR ALL TO authenticated
+  USING (bucket_id = 'jrc-pins' AND public.is_admin())
+  WITH CHECK (bucket_id = 'jrc-pins' AND public.is_admin());
