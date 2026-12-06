@@ -586,8 +586,8 @@ export default function Articles() {
                     </p>
                   </div>
 
-                  <span className="w-fit shrink-0 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold capitalize text-stone-700">
-                    {item.status}
+                  <span className="w-fit shrink-0 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700">
+                    {item.agent_generated ? "Market Hunter draft · " : ""}{item.status}
                   </span>
                 </Link>
               ))}

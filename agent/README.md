@@ -36,6 +36,7 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060003_research_signal_product_scout.sql`
    - `202612060004_amazon_signal_evidence.sql`
    - `202612060005_pin_draft_candidate_status.sql`
+   - `202612060006_agent_guide_drafts.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
@@ -60,7 +61,8 @@ These constraints are why the research engine separates product discovery from a
 - The worker produces five original, text-led shopping-guide drafts and one editable Tiptap guide draft per newly qualified topic. Guide articles are saved as private drafts and explicitly state that individual listings, prices, ratings, availability, and performance have not been verified. They contain no affiliate links.
 - The initial templates are a production foundation, not finished high-performing creative. Improve topic-specific copy, design variety, and source corroboration using measured Pin performance.
 - Pin drafts remain in draft status. Human approval and an authorized destination are required before any publishing workflow; this worker does not publish to Pinterest.
-- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, destination synchronization after a guide is reviewed and published, analytics feedback, and approval-controlled scheduling/publishing.
+- When an admin deliberately publishes a generated guide, the article manager fills in the linked Pins' empty destination URLs using `VITE_PUBLIC_SITE_URL` (or the current site origin). Existing destinations are preserved. The Pins still require individual review and approval.
+- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, analytics feedback, and approval-controlled scheduling/publishing.
 
 ## Run continuously on Ubuntu with systemd
 
