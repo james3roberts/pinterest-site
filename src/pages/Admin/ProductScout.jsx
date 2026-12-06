@@ -57,8 +57,8 @@ export default function ProductScout() {
     const productImage = (form.product_image_url ?? candidate.product_image_url ?? "").trim();
     const imageSource = (form.product_image_source ?? candidate.product_image_source ?? "").trim();
     const priceText = form.price ?? candidate.price ?? "";
-    if (!amazonUrl || !delivery || !Number.isFinite(rating) || rating < 0 || rating > 5 || !Number.isInteger(reviews) || reviews < 0) {
-      setError("Enter the exact product URL, rating, review count, and delivery estimate from the listing before marking it verified.");
+    if (!amazonUrl || !delivery || !productImage || !imageSource || !Number.isFinite(rating) || rating < 0 || rating > 5 || !Number.isInteger(reviews) || reviews < 0) {
+      setError("Enter the exact product URL, rating, review count, delivery estimate, and an authorized product image URL/source before marking it verified.");
       return;
     }
     setBusy(candidate.id); setError(""); setNotice("");
