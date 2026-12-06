@@ -236,6 +236,12 @@ export default function ProductScout() {
             const field = (name, value) => form[name] ?? value ?? "";
             return <article key={candidate.id} className="rounded-xl border border-stone-200 bg-white p-5">
               <div className="flex flex-col justify-between gap-3 sm:flex-row"><div><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{candidate.status.replaceAll("_", " ")}</span><h3 className="mt-2 font-bold text-stone-900">{candidate.product_title}</h3><p className="text-xs text-stone-500">Amazon {candidate.marketplace} · {candidate.asin || "ASIN not recorded"}</p></div><a href={candidate.amazon_search_url} target="_blank" rel="noreferrer" className="h-fit rounded-lg border border-orange-200 px-4 py-2 text-sm font-semibold text-orange-700">Open Amazon search ↗</a></div>
+              <section className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-4">
+                <h4 className="font-semibold text-stone-800">Discovery provenance</h4>
+                <p className="mt-1 text-xs text-stone-600">Why this candidate was created. A trend or research source is a discovery lead, not proof of product quality or listing details.</p>
+                {candidate.research_item_id && <p className="mt-2 text-xs text-stone-500">Linked research record: <span className="font-mono">{candidate.research_item_id}</span></p>}
+                <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5 text-stone-700">{candidate.research_notes || "No discovery notes were recorded for this candidate."}</p>
+              </section>
               <section className="mt-5 rounded-lg border border-blue-200 bg-blue-50/40 p-4">
                 <h4 className="font-semibold text-stone-800">Observed Amazon shopping signals</h4>
                 <p className="mt-1 text-xs text-stone-600">Record what you see on the live listing. These are research observations, not verified listing fields, and saving them will not unlock Pin generation.</p>
