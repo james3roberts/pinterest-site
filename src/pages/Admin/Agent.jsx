@@ -204,6 +204,8 @@ export default function Agent() {
                 <span>Product fit: <strong>{item.score_explanation.product_fit_score}/100</strong></span>
                 <span>Affiliate route: <strong>{item.score_explanation.affiliate_route_status === "verified" ? "Verified" : "Unverified"}</strong></span>
                 <span>Evidence strength: <strong>{item.score_explanation.evidence_quality_score}/100</strong></span>
+                <span>Freshness: <strong>{item.score_explanation.evidence_freshness_score ?? "—"}/20</strong></span>
+                <span>Latest observation: <strong>{item.score_explanation.latest_observation_age_days == null ? "Unknown" : Math.round(item.score_explanation.latest_observation_age_days) + " days ago"}</strong></span>
                 <span>Recorded sources: <strong>{evidenceSourceLabels(item.evidence).length}</strong>{evidenceSourceLabels(item.evidence).length ? " · " + evidenceSourceLabels(item.evidence).join(", ") : ""}</span>
                 <span>Content: <strong>{item.score_explanation.content_potential_score}/100</strong></span>
               </div>}
