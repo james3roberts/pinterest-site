@@ -32,6 +32,7 @@ The tests cover product-intent qualification, category-only false positives, spo
 1. Apply migrations in order:
    - `202612060001_agent_market_hunter.sql`
    - `202612060002_product_scout.sql`
+   - `202612060003_research_signal_product_scout.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
