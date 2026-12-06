@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""JRC Agent local worker — free, restartable market-signal collector.
+"""JRC Market Hunter worker: free research, original Pin drafts, and local rendering.
 
-This first worker deliberately uses public RSS trend signals and transparent
-heuristics. It does not claim to predict sales or publish Pins. Later modules
-can add local Ollama enrichment, affiliate catalog research, and image creation.
+Research scores are heuristics, not sales forecasts. Product facts and affiliate
+eligibility remain unverified until supported by an authorized source. Publishing
+is deliberately outside this worker and always requires human approval.
 """
 from __future__ import annotations
 
@@ -303,25 +303,31 @@ def process_pinterest_trends_scan(task: dict) -> None:
         print(f"[{now()}] Pinterest Trends scan failed: {message}")
 
 def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> int:
-    """Create five original shopping-guide drafts and queue their graphics."""
+    """Idempotently create five Pin drafts and ensure unrendered drafts have a render task."""
+    candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
     existing = db("pinterest_pins", "GET", None,
-        "select=id&product_candidate_id=eq." + urllib.parse.quote(str(candidate_id), safe="") + "&agent_generated=eq.true&limit=1")
-    if existing:
-        return 0
-    rows = build_pin_drafts(title)
-    for row in rows:
-        row["product_candidate_id"] = candidate_id
-        row["opportunity_id"] = opportunity_id
-    created = db("pinterest_pins", "POST", rows)
-    if created:
-        db("agent_tasks", "POST", {
-            "task_type": "pin_render", "status": "pending",
-            "input": {"candidate_id": candidate_id, "requested_from": "automatic_content_pipeline"},
-        })
-    return len(created or [])
+        "select=id,image_url&product_candidate_id=eq." + candidate_filter + "&agent_generated=eq.true&order=created_at.asc") or []
+    created = []
+    if not existing:
+        rows = build_pin_drafts(title)
+        for row in rows:
+            row["product_candidate_id"] = candidate_id
+            row["opportunity_id"] = opportunity_id
+        created = db("pinterest_pins", "POST", rows) or []
+        existing = created
+    unrendered = [row for row in existing if not row.get("image_url")]
+    if unrendered:
+        pending = db("agent_tasks", "GET", None,
+            "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)&input->>candidate_id=eq." + candidate_filter + "&limit=1")
+        if not pending:
+            db("agent_tasks", "POST", {
+                "task_type": "pin_render", "status": "pending",
+                "input": {"candidate_id": candidate_id, "requested_from": "automatic_content_pipeline"},
+            })
+    return len(created) if created else len(unrendered)
 
 def process_product_scout(task: dict) -> None:
-    """Create a product-search lead from either a qualified opportunity or raw trend."""
+    """Create a linked product topic and automatically produce original Pin drafts."""
     try:
         options = task.get("input") or {}
         opportunity_id = options.get("opportunity_id")
