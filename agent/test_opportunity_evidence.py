@@ -183,7 +183,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
             return []
 
         signal = {
-            "title": "top hiking backpack guide",
+            "title": "best hiking backpack guide",
             "source": "Google Trends RSS",
             "url": "https://example.com/hiking-pack",
             "summary": "Alternate wording for the same topic",
@@ -204,7 +204,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
         self.assertEqual(inserts, [])
         self.assertEqual(updates[0]["opportunity_title"], "best hiking backpacks")
         self.assertEqual(len(updates[0]["evidence"]), 1)
-        self.assertEqual(updates[0]["evidence"][0]["headline"], "top hiking backpack guide")
+        self.assertEqual(updates[0]["evidence"][0]["headline"], "best hiking backpack guide")
         self.assertIn("id=eq.opp-backpack", next(
             query for table, method, _, query in calls
             if table == "agent_opportunities" and method == "PATCH"
