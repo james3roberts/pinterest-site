@@ -176,12 +176,26 @@ def process_scan(task: dict) -> None:
         "run_type": "market_scan",
         "status": "running",
         "started_at": now(),
-        "metrics": {"task_id": task["id"], "sources_attempted": 1},
+        "metrics": {"task_id": task["id"], "sources_attempted": 2},
     })[0]
     try:
-        signals = collect_google_trends()
-        suggestions = collect_google_suggestions()
-        signals.extend(suggestions)
+        source_errors = []
+        signals = []
+        try:
+            signals.extend(collect_google_trends())
+        except Exception as exc:
+            source_errors.append({"source": "Google Trends RSS", "error": str(exc)[:500]})
+        try:
+            signals.extend(collect_google_suggestions())
+        except Exception as exc:
+            source_errors.append({"source": "Google Autocomplete", "error": str(exc)[:500]})
+        deduplicated = {}
+        for signal in signals:
+            key = (str(signal.get("source") or ""), str(signal.get("title") or "").casefold())
+            deduplicated.setdefault(key, signal)
+        signals = list(deduplicated.values())
+        if not signals:
+            raise RuntimeError("All free discovery sources failed or returned no signals: " + json.dumps(source_errors))
         qualified_count = 0
         for signal in signals:
             if upsert_opportunity(signal, run["id"]):
@@ -189,7 +203,7 @@ def process_scan(task: dict) -> None:
         db("agent_research_runs", "PATCH", {
             "status": "completed",
             "completed_at": now(),
-            "summary": f"Saved {len(signals)} raw Google Trends signals; {qualified_count} qualified as consumer-product opportunities.",
+            "summary": f"Saved {len(signals)} unique free-source research signals; {qualified_count} qualified as consumer-product opportunities.",
             "metrics": {
                 "signals_collected": len(signals),
                 "raw_signals_saved": len(signals),
@@ -200,7 +214,7 @@ def process_scan(task: dict) -> None:
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {
             "status": "completed",
-            "result": {"run_id": run["id"], "signals_collected": len(signals)},
+            "result": {"run_id": run["id"], "signals_collected": len(signals), "source_errors": source_errors},
             "completed_at": now(),
         }, f"id=eq.{task['id']}")
         log(task["id"], "market_scan_completed", {"run_id": run["id"], "signals": len(signals)})

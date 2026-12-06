@@ -3,21 +3,21 @@
 The local Python worker is free to run. It uses the Python standard library plus the open-source Pillow image library.
 
 ## Current capabilities
-- Polls Supabase for `market_scan` and `product_scout` tasks.
-- Reads the public Google Trends US RSS feed.
+- Polls Supabase for market scans, Pinterest Trends scans, product research, and Pin-render tasks; queues a free market scan automatically every 24 hours while the worker is online.
+- Reads Google Trends US Trending Now RSS and Google autocomplete expansions from a broad seed set. Autocomplete is treated only as a query-discovery clue, never as search-volume or sales evidence; each source can fail independently.
 - Retains all raw signals while applying a commercial-intent scorer with separate buyer-intent, product-fit, affiliate-fit, evidence-quality, and content-potential dimensions.
 - Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
 - Leaves affiliate-fit at unknown/zero until a real affiliate route is verified; one Google Trends RSS feed is treated as weak evidence, not corroboration.
 - Stores opportunity history, source evidence, run metrics, and task logs.
-- Turns an approved opportunity into an Amazon search lead.
+- Automatically turns up to five newly qualified opportunities per scan into linked product-topic candidates and five distinct original Pin copy drafts each. These are shopping-guide topics, not verified individual product listings.
 - Lets a user queue an imported Pinterest trend as an exploratory product-research lead without promoting it to a qualified opportunity; the candidate keeps a foreign-key link to its originating research signal.
 - Recovers stale in-progress tasks after a restart.
-- The Product Scout dashboard records listing facts checked by the user and can create five distinct commercial Pin drafts for a verified candidate.
+- Generates original 2:3 text-led Pin graphics locally with Pillow. It does not require retailer/manufacturer product photos or image permissions; the artwork is illustrative and does not pretend to depict the actual product.
 - The dashboard separately records manually observed Amazon shopping signals ("bought in past month", Amazon's Choice, regular price, deal price, deal label, evidence URL, and observation time); these observations do not count as verified listing facts or unlock Pin generation.
-- Renders original 2:3 JRC Pin graphics locally with Pillow, placing an authorized product photo in the hero area, and uploads them to the project's Supabase Storage bucket.
+- Uploads finished graphics to the project's Supabase Storage bucket and attaches them to the corresponding Pin drafts. Rendering is idempotent and can recover drafts whose image-render task needs retrying.
 
 ## Important Amazon boundary
-The worker does **not** scrape Amazon pages or invent ratings, review counts, prices, delivery estimates, images, or affiliate eligibility. It creates an Amazon search URL. The dashboard requires the live listing details to be checked and recorded. Shipping estimates depend on delivery address and can change. Official automated product data should be added only through Amazon's authorized Creators API once the Associates account meets Amazon's current access requirements.
+The worker does **not** scrape Amazon pages or invent ratings, review counts, prices, delivery estimates, product-specific features, or affiliate eligibility. It creates a product-topic search lead and general shopping-guide content. Specific listing facts and affiliate destinations remain blank until supported by a permitted source. Amazon product data should be added only through its authorized Creators API when JRC meets Amazon's current access requirements.
 
 ## Scoring tests
 
@@ -35,6 +35,7 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060002_product_scout.sql`
    - `202612060003_research_signal_product_scout.sql`
    - `202612060004_amazon_signal_evidence.sql`
+   - `202612060005_pin_draft_candidate_status.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
@@ -57,13 +58,11 @@ Checked December 2026:
 These constraints are why the research engine separates product discovery from affiliate verification and never treats a product search result as proof that JRC can monetize it.
 
 ## Current limitations / next build layers
-- Commercial scoring is a transparent heuristic, not proof of demand, conversion, or sales. Current discovery still uses one Google Trends RSS feed; qualified records require product and affiliate verification.
-- Product Scout currently creates Amazon search leads from either a qualified opportunity or a manually imported Pinterest trend. Trend-origin leads are explicitly exploratory; human verification is required for Amazon listing data and affiliate eligibility.
-- Pin graphics place a real product photo in the visual hero area. The image URL must come from an authorized API or a source whose reuse terms permit it; configure exact hostnames in `ALLOWED_PRODUCT_IMAGE_HOSTS`. Amazon listing images must not be manually copied outside Amazon's approved image/API terms.
-- Product photos must come from an authorized API or a source whose reuse terms permit it. The worker blocks rendering/upload without a verified image URL.
-- Pin drafts remain in draft status and have no affiliate destination until a compliant link and destination page are available.
-- Next layers: corroborate trends across multiple sources, improve taxonomy and seasonal planning, authorized product-data adapter, image/template generation, JRC guide-page drafting, analytics ingestion, and approval-controlled scheduling/publishing.
-
+- Discovery currently relies on Google Trends RSS plus Google autocomplete suggestions. These are free discovery clues, not proof of purchase demand or sales; Pinterest Trends API data is added only after Pinterest approves the app and the official token is configured.
+- The worker produces five original, text-led shopping-guide drafts per newly qualified topic. Copy is intentionally conservative and leaves listing-specific facts and affiliate destinations blank rather than inventing them.
+- The initial templates are a production foundation, not finished high-performing creative. Improve topic-specific copy, design variety, and source corroboration using measured Pin performance.
+- Pin drafts remain in draft status. Human approval and an authorized destination are required before any publishing workflow; this worker does not publish to Pinterest.
+- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, JRC guide-page generation, analytics feedback, and approval-controlled scheduling/publishing.
 
 ## Run continuously on Ubuntu with systemd
 
