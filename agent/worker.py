@@ -133,6 +133,35 @@ def queue_automatic_product_scout(opportunity_id: str, run_id: str, score: float
         "input": {"opportunity_id": opportunity_id, "run_id": run_id, "requested_from": "automatic_market_hunter"},
     })
 
+def get_or_create_research_run(task: dict, run_type: str, sources_attempted: int) -> dict:
+    """Reuse the run created by this task when recovering an interrupted scan."""
+    task_id = urllib.parse.quote(str(task["id"]), safe="")
+    existing = db(
+        "agent_research_runs", "GET", None,
+        "select=id&run_type=eq." + urllib.parse.quote(run_type, safe="")
+        + "&metrics->>task_id=eq." + task_id + "&limit=1",
+    )
+    if existing:
+        run_id = existing[0]["id"]
+        db("agent_research_runs", "PATCH", {
+            "status": "running",
+            "started_at": now(),
+            "completed_at": None,
+            "error_message": None,
+            "metrics": {"task_id": task["id"], "sources_attempted": sources_attempted},
+        }, f"id=eq.{run_id}")
+        return {"id": run_id}
+    created = db("agent_research_runs", "POST", {
+        "run_type": run_type,
+        "status": "running",
+        "started_at": now(),
+        "metrics": {"task_id": task["id"], "sources_attempted": sources_attempted},
+    })
+    if not created:
+        raise RuntimeError("Research run insert returned no row")
+    return created[0]
+
+
 def upsert_opportunity(item: dict, run_id: str) -> bool:
     """Save every raw signal; create/update an opportunity only when qualified."""
     title = item["title"][:240]
@@ -175,7 +204,13 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
         "category": niche or "Unclassified",
         "record_type": metadata.get("record_type") or "raw_trend_signal",
     })
-    db("agent_research_items", "POST", {
+    research_filter = (
+        "select=id&run_id=eq." + urllib.parse.quote(str(run_id), safe="")
+        + "&source_name=eq." + urllib.parse.quote(str(item["source"]), safe="")
+        + "&headline=eq." + urllib.parse.quote(title, safe="") + "&limit=1"
+    )
+    research_existing = db("agent_research_items", "GET", None, research_filter)
+    research_payload = {
         "run_id": run_id,
         "opportunity_id": opportunity_id,
         "source_name": item["source"],
@@ -183,19 +218,19 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
         "headline": title,
         "summary": item["summary"],
         "metadata": metadata,
-    })
+    }
+    if research_existing:
+        db("agent_research_items", "PATCH", research_payload,
+           f"id=eq.{research_existing[0]['id']}")
+    else:
+        db("agent_research_items", "POST", research_payload)
     if opportunity_id:
         queue_automatic_product_scout(opportunity_id, run_id, score, item.get("source"))
     return bool(niche)
 
 
 def process_scan(task: dict) -> None:
-    run = db("agent_research_runs", "POST", {
-        "run_type": "market_scan",
-        "status": "running",
-        "started_at": now(),
-        "metrics": {"task_id": task["id"], "sources_attempted": 2},
-    })[0]
+    run = get_or_create_research_run(task, "market_scan", 2)
     try:
         source_errors = []
         signals = []
@@ -277,12 +312,7 @@ def recover_stale_tasks() -> None:
 
 def process_pinterest_trends_scan(task: dict) -> None:
     """Collect authorized Pinterest keyword trends and retain all raw signals."""
-    run = db("agent_research_runs", "POST", {
-        "run_type": "pinterest_trends_scan",
-        "status": "running",
-        "started_at": now(),
-        "metrics": {"task_id": task["id"], "sources_attempted": 1},
-    })[0]
+    run = get_or_create_research_run(task, "pinterest_trends_scan", 1)
     try:
         options = task.get("input") or {}
         region = str(options.get("region") or "US")
