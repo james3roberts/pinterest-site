@@ -55,7 +55,6 @@ class PinterestTrendsTests(unittest.TestCase):
         self.assertEqual(item["source"], "Pinterest Trends API")
         self.assertEqual(item["metadata"]["metrics"]["pct_growth_mom"], 100)
         self.assertIn("not absolute", item["metadata"]["measurement_note"])
-        self.assertIn("not absolute", item["metadata"]["measurement_note"])
 
 
 if __name__ == "__main__":
