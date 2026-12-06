@@ -77,7 +77,7 @@ from pinterest_trends import fetch_trending_keywords, to_research_items
 from content_pipeline import build_pin_drafts
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
-from product_evidence import opportunity_source_fields, should_auto_scout
+from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt
 
 
 def collect_google_trends() -> list[dict]:
@@ -638,11 +638,20 @@ def process_pin_render(task: dict) -> None:
         log(task["id"], "pin_graphics_rendered", {"candidate_id": candidate_id, "graphics_rendered": rendered})
         print(f"[{now()}] Rendered {rendered} Pin graphics for {candidates[0]['product_title']}")
     except Exception as exc:
+        error_message = str(exc)[:1500]
+        retry_status, retry_input = next_render_attempt(task.get("input") or {})
         db("agent_tasks", "PATCH", {
-            "status": "failed", "error_message": str(exc)[:1500], "completed_at": now()
+            "status": retry_status,
+            "input": retry_input,
+            "error_message": error_message,
+            "started_at": None,
+            "completed_at": now() if retry_status == "failed" else None,
         }, f"id=eq.{task['id']}")
-        log(task["id"], "pin_render_failed", {"error": str(exc)[:1500]})
-        print(f"[{now()}] Pin rendering failed: {exc}")
+        log(task["id"], "pin_render_retry_queued" if retry_status == "pending" else "pin_render_failed", {
+            "error": error_message,
+            "retry_count": retry_input.get("retry_count", 0),
+        })
+        print(f"[{now()}] Pin rendering {retry_status}: {exc}")
 
 
 def run_once() -> bool:

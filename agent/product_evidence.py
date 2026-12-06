@@ -50,3 +50,16 @@ def should_auto_scout(score: float, source_name: str) -> bool:
     except (TypeError, ValueError):
         return False
     return numeric_score >= 35 and str(source_name or "").strip() in AUTO_SCOUT_SOURCES
+
+
+def next_render_attempt(task_input: dict | None, max_retries: int = 2) -> tuple[str, dict]:
+    """Return a bounded retry state for transient local Pin-render failures."""
+    updated = dict(task_input or {})
+    try:
+        attempts = max(0, int(updated.get("retry_count", 0)))
+    except (TypeError, ValueError):
+        attempts = 0
+    if attempts < max_retries:
+        updated["retry_count"] = attempts + 1
+        return "pending", updated
+    return "failed", updated

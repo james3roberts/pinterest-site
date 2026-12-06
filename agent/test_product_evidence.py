@@ -46,3 +46,23 @@ class AutomaticScoutEvidenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RenderRetryTests(unittest.TestCase):
+    def test_retries_transient_render_failures_twice(self):
+        from product_evidence import next_render_attempt
+
+        status, payload = next_render_attempt({"candidate_id": "candidate-1"})
+        self.assertEqual(status, "pending")
+        self.assertEqual(payload["retry_count"], 1)
+        status, payload = next_render_attempt(payload)
+        self.assertEqual(status, "pending")
+        self.assertEqual(payload["retry_count"], 2)
+
+    def test_stops_after_retry_limit_and_preserves_task_input(self):
+        from product_evidence import next_render_attempt
+
+        original = {"candidate_id": "candidate-1", "retry_count": 2}
+        status, payload = next_render_attempt(original)
+        self.assertEqual(status, "failed")
+        self.assertEqual(payload, original)
