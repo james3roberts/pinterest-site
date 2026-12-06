@@ -75,6 +75,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 from research_scoring import score_term
 from pinterest_trends import fetch_trending_keywords, to_research_items
 from content_pipeline import build_pin_drafts
+from research_sources import collect_google_suggestions
 
 
 def collect_google_trends() -> list[dict]:
@@ -179,6 +180,8 @@ def process_scan(task: dict) -> None:
     })[0]
     try:
         signals = collect_google_trends()
+        suggestions = collect_google_suggestions()
+        signals.extend(suggestions)
         qualified_count = 0
         for signal in signals:
             if upsert_opportunity(signal, run["id"]):
@@ -615,7 +618,7 @@ def ensure_scheduled_market_scan() -> None:
     hours = max(1, int(os.getenv("AUTO_SCAN_INTERVAL_HOURS", "24")))
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     recent = db("agent_research_runs", "GET", None,
-        "select=id&run_type=eq.market_scan&created_at=gte." + urllib.parse.quote(since, safe=":+") + "&limit=1")
+        "select=id&run_type=eq.market_scan&created_at=gte." + urllib.parse.quote(since, safe=":") + "&limit=1")
     pending = db("agent_tasks", "GET", None,
         "select=id&task_type=eq.market_scan&status=in.(pending,in_progress)&limit=1")
     if not recent and not pending:
