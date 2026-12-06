@@ -62,7 +62,7 @@ class PinRenderSelectionTests(unittest.TestCase):
                 return []
             return [{"id": "task-3"}] if method == "PATCH" else []
 
-        with patch.object(worker, "db", side_effect=fake_db), \\
+        with patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "log"):
             worker.process_pin_render(task)
 
@@ -84,8 +84,8 @@ class PinRenderSelectionTests(unittest.TestCase):
                 return [{"id": "pin-2", "title": "Lunch bag checklist", "creative_angle": "Buying checklist"}]
             return [{"id": "task-4"}] if method == "PATCH" else []
 
-        with patch.object(worker, "db", side_effect=fake_db), \\
-             patch.object(worker, "upload_pin_asset", side_effect=RuntimeError("temporary storage error")), \\
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "upload_pin_asset", side_effect=RuntimeError("temporary storage error")), \
              patch.object(worker, "log"):
             worker.process_pin_render(task)
 
