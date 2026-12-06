@@ -74,7 +74,7 @@ class ScanRecoveryTests(unittest.TestCase):
             "url": "https://trends.google.com/trending",
             "summary": "Updated discovery summary",
         }
-        with patch.object(worker, "db", side_effect=fake_db), \\
+        with patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "queue_automatic_product_scout"):
             worker.upsert_opportunity(signal, "run-existing")
 
