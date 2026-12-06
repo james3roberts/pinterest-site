@@ -1,6 +1,6 @@
 # JRC Market Hunter and Product Scout — local worker
 
-The local Python worker is free to run. It uses the Python standard library plus the open-source Pillow image library.
+The local Python worker is free to run. It uses the Python standard library plus the open-source Pillow image library. Startup validates required Supabase configuration, retries stale-task recovery when the network is not ready, and then continues polling with systemd restart protection.
 
 ## Current capabilities
 - Polls Supabase for market scans, Pinterest Trends scans, product research, and Pin-render tasks; queues a free market scan automatically every 24 hours while the worker is online.
@@ -45,6 +45,15 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `pip install -r requirements.txt`
 5. Run `python3 worker.py`.
 
+Optional worker settings in `.env`:
+- `POLL_SECONDS` (default `45`; allowed range `5`–`3600`)
+- `STARTUP_RECOVERY_ATTEMPTS` (default `5`; bounded to `1`–`10`)
+- `AUTO_SCAN_INTERVAL_HOURS` (default `24`; minimum `1`)
+- `STALE_TASK_MINUTES` (default `60`; minimum `5`)
+- `PIN_DRAFTS_PER_CANDIDATE` (default `2`; maximum `5`)
+
+The startup retry handles temporary connectivity delays during boot; it does not replace checking the Supabase schema, Storage permissions, or a live worker run after deployment.
+
 ## External data and affiliate access constraints
 
 Checked December 2026:
@@ -55,6 +64,18 @@ Checked December 2026:
 - **eBay affiliate promotion:** EPN's current Network Agreement permits affiliate links on social sites that allow them, but lists promotion through generative-AI tools as a method requiring prior written approval. Because JRC uses an AI-assisted content workflow, do not promote eBay links until EPN confirms the workflow is approved. See https://partnernetwork.ebay.com/page/network-agreement
 
 These constraints are why the research engine separates product discovery from affiliate verification and never treats a product search result as proof that JRC can monetize it.
+
+## First foundation milestone: completion criteria
+
+The research-to-draft foundation is considered ready for a controlled Ubuntu validation when all of the following are true:
+- The ordered database migrations have been applied successfully.
+- The worker starts with the local secret key and reaches Supabase without repeated connection errors.
+- A queued market scan completes and records source/run metrics.
+- A qualified topic produces one candidate, the configured Pin drafts, original graphics, and one private guide draft.
+- Re-queuing the same topic reuses its candidate, Pins, and guide rather than duplicating them.
+- Listing verification, affiliate approval, and publishing remain separate human-controlled steps.
+
+Automated CI uses mocked database responses; it proves application logic and frontend build, not live Supabase integration. The first Ubuntu validation must confirm the actual schema, RLS/service-key access, and Storage upload behavior before the worker is treated as operational.
 
 ## Current limitations / next build layers
 - Discovery currently relies on Google Trends RSS plus Google autocomplete suggestions. These are free discovery clues, not proof of purchase demand or sales; Pinterest Trends API data is added only after Pinterest approves the app and the official token is configured.

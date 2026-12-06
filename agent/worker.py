@@ -877,7 +877,7 @@ def main() -> None:
                 last_schedule_check = time.time()
             worked = run_once()
             if not worked:
-                time.sleep(int(os.getenv("POLL_SECONDS", "45")))
+                time.sleep(poll_seconds)
         except KeyboardInterrupt:
             print("Stopping worker cleanly.")
             break
