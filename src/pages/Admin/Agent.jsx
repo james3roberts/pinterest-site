@@ -29,6 +29,8 @@ export default function Agent() {
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [pinterestTrendText, setPinterestTrendText] = useState("");
+  const [importingTrends, setImportingTrends] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,6 +62,43 @@ export default function Agent() {
     if (insertError) setError(insertError.message);
     else setNotice("Market scan queued. The Ubuntu worker will pick it up when running.");
     setWorking(false);
+  }
+
+  async function importPinterestTrends() {
+    const rows = pinterestTrendText.split("\\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+      const [headline, growth = "", category = "", dateRange = ""] = line.split("|").map((part) => part.trim());
+      return { headline, growth, category, dateRange };
+    }).filter((row) => row.headline);
+    if (!rows.length) { setError("Paste at least one Pinterest trend, one per line."); return; }
+    setImportingTrends(true); setError(""); setNotice("");
+    const { data: run, error: runError } = await supabase.from("agent_research_runs").insert({
+      run_type: "pinterest_trends_import", status: "running", started_at: new Date().toISOString(),
+      metrics: { source: "Pinterest Trends", imported_count: rows.length, import_method: "manual_business_dashboard" },
+    }).select("id").single();
+    if (runError) { setError(runError.message); setImportingTrends(false); return; }
+    const observedAt = new Date().toISOString();
+    const payload = rows.map((row) => ({
+      run_id: run.id, source_name: "Pinterest Trends (manual import)",
+      source_url: "https://trends.pinterest.com/", headline: row.headline.slice(0, 240),
+      summary: [row.category && "Category: " + row.category, row.growth && "Growth: " + row.growth, row.dateRange && "Date range: " + row.dateRange].filter(Boolean).join(" · "),
+      observed_at: observedAt,
+      metadata: { record_type: "pinterest_trend_discovery", category: row.category || "Unspecified", growth: row.growth || null, date_range: row.dateRange || null, qualified: false, qualification_reason: "Pinterest trend imported as a demand-discovery signal; product fit, buyer intent, competition, and affiliate route still require research." },
+    }));
+    const { error: itemError } = await supabase.from("agent_research_items").insert(payload);
+    if (itemError) {
+      await supabase.from("agent_research_runs").update({ status: "failed", completed_at: new Date().toISOString(), error_message: itemError.message }).eq("id", run.id);
+      setError(itemError.message);
+    } else {
+      await supabase.from("agent_research_runs").update({
+        status: "completed", completed_at: new Date().toISOString(),
+        summary: "Imported " + rows.length + " Pinterest Trends demand-discovery signals.",
+        metrics: { source: "Pinterest Trends", imported_count: rows.length, qualified_opportunities: 0, import_method: "manual_business_dashboard" },
+      }).eq("id", run.id);
+      setPinterestTrendText("");
+      setNotice("Imported " + rows.length + " Pinterest trend signals. They are saved for product research, not incorrectly treated as verified buying opportunities.");
+      await load();
+    }
+    setImportingTrends(false);
   }
 
   async function setOpportunityStatus(id, status) {
@@ -105,6 +144,13 @@ export default function Agent() {
 
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+
+        <section className="rounded-xl border border-stone-200 bg-white p-5">
+          <h2 className="font-bold text-stone-900">Import Pinterest Trends</h2>
+          <p className="mt-1 text-sm text-stone-600">Copy trend rows from your Pinterest Trends dashboard. Use one trend per line: Topic | growth | category | date range. These are saved as discovery evidence, not automatically promoted to sales opportunities.</p>
+          <textarea value={pinterestTrendText} onChange={(event) => setPinterestTrendText(event.target.value)} rows={5} placeholder={"Baby Girl Style | 10,001% MoM | Fashion | 9/10/2026–12/3/2026\nKid-Friendly Christmas Crafts | 2,000% MoM | DIY and Crafts | 9/10/2026–12/3/2026"} className="mt-3 w-full rounded-lg border border-stone-300 p-3 text-sm"/>
+          <button onClick={importPinterestTrends} disabled={importingTrends || !pinterestTrendText.trim()} className="mt-3 rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{importingTrends ? "Importing…" : "Save Pinterest trend signals"}</button>
+        </section>
 
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4"><div><h2 className="font-bold text-stone-900">Opportunity radar</h2><p className="text-xs text-stone-500">Scores are heuristic research signals, not probabilities of sales.</p></div><button onClick={load} className="text-sm font-semibold text-orange-600">Refresh</button></div>
