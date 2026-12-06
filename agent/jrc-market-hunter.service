@@ -1,0 +1,16 @@
+[Unit]
+Description=JRC Market Hunter local research worker
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/JRC/pinterest-site/agent
+ExecStart=/usr/bin/python3 %h/JRC/pinterest-site/agent/worker.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=15
+KillSignal=SIGINT
+TimeoutStopSec=35
+
+[Install]
+WantedBy=default.target
