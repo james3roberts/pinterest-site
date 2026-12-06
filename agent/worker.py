@@ -271,8 +271,29 @@ def process_product_scout(task: dict) -> None:
         print(f"[{now()}] Product scout failed: {exc}")
 
 
-def render_pin_png(title: str, angle: str, variant: int) -> bytes:
-    """Create an original 2:3 branded text-led Pin graphic using Pillow."""
+def fetch_authorized_product_image(image_url: str):
+    """Fetch an HTTPS product image only from explicitly approved hostnames."""
+    from PIL import Image
+
+    parsed = urllib.parse.urlparse(image_url or "")
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("Product image must be an HTTPS URL from an approved source")
+    allowed = {host.strip().lower() for host in os.getenv("ALLOWED_PRODUCT_IMAGE_HOSTS", "").split(",") if host.strip()}
+    hostname = parsed.hostname.lower()
+    if not allowed or hostname not in allowed:
+        raise ValueError(f"Image host {hostname!r} is not approved. Set ALLOWED_PRODUCT_IMAGE_HOSTS to the exact authorized image host after checking its reuse terms.")
+    request = urllib.request.Request(image_url, headers={"User-Agent": "JRC-Gear-Guide/1.0"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        raw = response.read(8 * 1024 * 1024 + 1)
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError("Product image exceeds the 8 MB safety limit")
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    image.thumbnail((780, 820))
+    return image
+
+
+def render_pin_png(title: str, angle: str, variant: int, product_image_url: str = "") -> bytes:
+    """Create a 2:3 JRC Pin with a real, authorized product photo."""
     from PIL import Image, ImageDraw, ImageFont
 
     palettes = [
@@ -283,62 +304,51 @@ def render_pin_png(title: str, angle: str, variant: int) -> bytes:
         ((39, 57, 82), (125, 177, 170), (250, 247, 239)),
     ]
     dark, accent, paper = palettes[variant % len(palettes)]
-    image = Image.new("RGB", (1000, 1500), dark)
+    image = Image.new("RGB", (1000, 1500), paper)
     draw = ImageDraw.Draw(image)
-    # Oversized geometric shapes make each angle visually distinct without
-    # implying a specific product photo or making unsupported product claims.
-    draw.ellipse((650, -160, 1240, 430), fill=accent)
-    draw.ellipse((-260, 1030, 420, 1710), fill=accent)
-    draw.rounded_rectangle((62, 65, 938, 1435), radius=42, fill=paper)
-
     font_root = Path("/usr/share/fonts/truetype/dejavu")
     def font(name: str, size: int):
-        path = font_root / name
         try:
-            return ImageFont.truetype(str(path), size)
+            return ImageFont.truetype(str(font_root / name), size)
         except OSError:
             return ImageFont.load_default()
+    small = font("DejaVuSans-Bold.ttf", 24)
+    kicker = font("DejaVuSans-Bold.ttf", 27)
+    heading = font("DejaVuSans-Bold.ttf", 64)
+    footer = font("DejaVuSans-Bold.ttf", 21)
 
-    small = font("DejaVuSans-Bold.ttf", 25)
-    kicker = font("DejaVuSans-Bold.ttf", 31)
-    heading = font("DejaVuSans-Bold.ttf", 70)
-    body = font("DejaVuSans.ttf", 29)
-    footer = font("DejaVuSans-Bold.ttf", 23)
-
-    draw.text((112, 112), "JRC GEAR GUIDE", font=small, fill=dark)
-    draw.rounded_rectangle((112, 190, 888, 198), radius=4, fill=accent)
-    draw.text((112, 255), angle.upper(), font=kicker, fill=dark)
-
-    # Wrap title by measured pixel width, not character count.
-    words = title.split()
-    lines, current = [], ""
+    draw.rectangle((0, 0, 1000, 290), fill=dark)
+    draw.rectangle((0, 278, 1000, 290), fill=accent)
+    draw.text((72, 52), "JRC GEAR GUIDE", font=small, fill=paper)
+    draw.text((72, 112), angle.upper()[:34], font=kicker, fill=accent)
+    words, lines, current = title.split(), [], ""
     for word in words:
         candidate = f"{current} {word}".strip()
-        if draw.textbbox((0, 0), candidate, font=heading)[2] <= 770:
+        if draw.textbbox((0, 0), candidate, font=heading)[2] <= 850:
             current = candidate
         else:
-            if current:
-                lines.append(current)
+            if current: lines.append(current)
             current = word
-    if current:
-        lines.append(current)
-    lines = lines[:5]
-    y = 355
-    for line in lines:
-        draw.text((112, y), line, font=heading, fill=dark)
-        y += 88
+    if current: lines.append(current)
+    y = 180
+    for line in lines[:2]:
+        draw.text((72, y), line, font=heading, fill=paper)
+        y += 72
 
-    # Decorative product-neutral feature panel.
-    panel_top = max(y + 45, 850)
-    panel_top = min(panel_top, 1010)
-    draw.rounded_rectangle((112, panel_top, 888, panel_top + 235), radius=28, fill=dark)
-    draw.ellipse((160, panel_top + 52, 290, panel_top + 182), fill=accent)
-    draw.rounded_rectangle((207, panel_top + 88, 245, panel_top + 148), radius=12, fill=paper)
-    draw.text((330, panel_top + 55), "RESEARCH BEFORE", font=small, fill=paper)
-    draw.text((330, panel_top + 95), "YOU BUY", font=font("DejaVuSans-Bold.ttf", 42), fill=accent)
-    draw.text((112, 1325), "COMPARE FEATURES  |  CHECK VALUE", font=footer, fill=dark)
-    draw.text((112, 1370), "Independent product research by JRC", font=body, fill=dark)
+    draw.rounded_rectangle((62, 330, 938, 1190), radius=32, fill=(255, 255, 255))
+    if product_image_url:
+        product = fetch_authorized_product_image(product_image_url)
+        x = (1000 - product.width) // 2
+        y_photo = 345 + (820 - product.height) // 2
+        image.paste(product, (x, y_photo))
+    else:
+        draw.text((105, 690), "PRODUCT PHOTO REQUIRED", font=kicker, fill=dark)
+        draw.text((105, 750), "Add an authorized image source", font=small, fill=dark)
 
+    draw.rectangle((0, 1240, 1000, 1500), fill=dark)
+    draw.rectangle((72, 1280, 928, 1288), fill=accent)
+    draw.text((72, 1330), "COMPARE FEATURES  |  CHECK VALUE", font=footer, fill=paper)
+    draw.text((72, 1385), "Independent product research by JRC", font=small, fill=accent)
     output = io.BytesIO()
     image.save(output, format="PNG", optimize=True)
     return output.getvalue()
@@ -347,7 +357,9 @@ def render_pin_png(title: str, angle: str, variant: int) -> bytes:
 def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant)
+    candidate_rows = db("agent_product_candidates", "GET", None, f"select=product_image_url&id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&limit=1")
+    product_image_url = candidate_rows[0].get("product_image_url") if candidate_rows else ""
+    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, product_image_url or "")
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
     url = f"{base}/storage/v1/object/jrc-pins/{path}"
