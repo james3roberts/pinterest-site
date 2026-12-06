@@ -89,6 +89,7 @@ export default function ProductScout() {
       status: "draft",
       pin_type: "commercial",
       opportunity_id: candidate.opportunity_id,
+      product_candidate_id: candidate.id,
       destination_url: null,
       keywords: [product, candidate.brand, "buying guide", "product comparison"].filter(Boolean),
       creative_angle: angle.name,
@@ -98,7 +99,12 @@ export default function ProductScout() {
     if (insertError) setError(insertError.message);
     else {
       await supabase.from("agent_product_candidates").update({ status: "pin_drafts_created" }).eq("id", candidate.id);
-      setNotice("Created five distinct commercial Pin drafts. They are drafts only: no affiliate URL and nothing published.");
+      const { error: renderError } = await supabase.from("agent_tasks").insert({
+        task_type: "pin_render", status: "pending", input: { candidate_id: candidate.id },
+      });
+      setNotice(renderError
+        ? "Created five Pin text drafts, but image rendering could not be queued: " + renderError.message
+        : "Created five distinct Pin drafts and queued five branded graphics. They remain drafts; nothing is published.");
       await load();
     }
     setBusy("");
