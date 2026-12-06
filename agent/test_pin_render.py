@@ -50,6 +50,53 @@ class PinRenderSelectionTests(unittest.TestCase):
         upload.assert_not_called()
         self.assertFalse(any(table == "pinterest_pins" for table, _, _, _ in calls))
 
+    def test_successful_retry_clears_stale_error_and_records_retry_count(self):
+        task = {"id": "task-3", "input": {"candidate_id": "candidate-123", "retry_count": 1}}
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_product_candidates":
+                return [{"id": "candidate-123", "product_title": "Lunch bags"}]
+            if table == "pinterest_pins":
+                return []
+            return [{"id": "task-3"}] if method == "PATCH" else []
+
+        with patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "log"):
+            worker.process_pin_render(task)
+
+        completion = next(payload for table, method, payload, _ in calls
+                          if table == "agent_tasks" and method == "PATCH")
+        self.assertEqual(completion["status"], "completed")
+        self.assertIsNone(completion["error_message"])
+        self.assertEqual(completion["result"]["retry_count"], 1)
+
+    def test_transient_render_failure_requeues_with_bounded_retry_state(self):
+        task = {"id": "task-4", "input": {"candidate_id": "candidate-123"}}
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_product_candidates":
+                return [{"id": "candidate-123", "product_title": "Lunch bags"}]
+            if table == "pinterest_pins":
+                return [{"id": "pin-2", "title": "Lunch bag checklist", "creative_angle": "Buying checklist"}]
+            return [{"id": "task-4"}] if method == "PATCH" else []
+
+        with patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "upload_pin_asset", side_effect=RuntimeError("temporary storage error")), \\
+             patch.object(worker, "log"):
+            worker.process_pin_render(task)
+
+        update = next(payload for table, method, payload, _ in calls
+                      if table == "agent_tasks" and method == "PATCH")
+        self.assertEqual(update["status"], "pending")
+        self.assertEqual(update["input"]["retry_count"], 1)
+        self.assertIsNone(update["started_at"])
+        self.assertIsNone(update["completed_at"])
+        self.assertEqual(update["error_message"], "temporary storage error")
+
 
 if __name__ == "__main__":
     unittest.main()
