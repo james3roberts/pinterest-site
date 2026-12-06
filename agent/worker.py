@@ -69,6 +69,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 # Broad consumer-product categories. A trend must match at least one before
 # it can enter the opportunity radar; general news and sports are filtered out.
 NICHE_TERMS = {
+    "Outdoor & Seasonal Gear": {"heated", "thermal", "insulated", "winter", "snow", "camping", "hiking", "fishing", "tent", "sleeping", "cooler", "lantern", "backpack", "outdoor"},
     "Beauty & Personal Care": {"beauty", "skincare", "skin", "makeup", "cosmetic", "hair", "shampoo", "serum", "fragrance", "perfume", "nail"},
     "Fashion & Accessories": {"fashion", "clothing", "dress", "coat", "jacket", "boots", "shoes", "sneakers", "handbag", "purse", "jewelry", "watch", "sunglasses"},
     "Home & Decor": {"home", "decor", "furniture", "bedding", "mattress", "curtain", "lamp", "rug", "pillow", "patio"},
@@ -86,7 +87,7 @@ COMMERCIAL_WORDS = {
     "price": 10, "sale": 10, "deal": 10, "compare": 8, "vs": 6,
     "ideas": 5, "organizer": 8, "storage": 7, "skincare": 8,
     "vacuum": 8, "coffee": 6, "mixer": 8, "jacket": 9, "boots": 8,
-    "shoes": 8, "headphones": 8, "blender": 8, "luggage": 7,
+    "shoes": 8, "headphones": 8, "blender": 8, "luggage": 7, "heated": 9, "thermal": 8, "insulated": 8, "winter": 6, "camping": 7, "hiking": 6,
 }
 INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial"}
 CATEGORY_EXCLUSIONS = {"game", "games", "score", "scores", "match", "matches", "live", "news", "prediction", "symptoms", "variant"}
