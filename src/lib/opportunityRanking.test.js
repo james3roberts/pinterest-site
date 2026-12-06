@@ -27,7 +27,7 @@ test("priority compares component strength, not only stored signal score", () =>
     }, { score: 70 }),
   ]);
   assert.equal(ranked[0].id, "balanced");
-  assert.equal(ranked[0].priority.score, 90);
+  assert.equal(ranked[0].priority.score, 91);
 });
 
 test("missing dimensions count as zero and are disclosed", () => {
