@@ -5,7 +5,9 @@ The local Python worker is free to run. It uses the Python standard library plus
 ## Current capabilities
 - Polls Supabase for `market_scan` and `product_scout` tasks.
 - Reads the public Google Trends US RSS feed.
-- Filters broad news and sports signals using transparent category and keyword rules.
+- Retains all raw signals while applying a commercial-intent scorer with separate buyer-intent, product-fit, affiliate-fit, evidence-quality, and content-potential dimensions.
+- Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
+- Leaves affiliate-fit at unknown/zero until a real affiliate route is verified; one Google Trends RSS feed is treated as weak evidence, not corroboration.
 - Stores opportunity history, source evidence, run metrics, and task logs.
 - Turns an approved opportunity into an Amazon search lead.
 - Recovers stale in-progress tasks after a restart.
@@ -30,7 +32,7 @@ The worker does **not** scrape Amazon pages or invent ratings, review counts, pr
 No Python packages need installing for the current worker.
 
 ## Current limitations / next build layers
-- Trend relevance is a heuristic, not proof of demand, conversion, or sales.
+- Commercial scoring is a transparent heuristic, not proof of demand, conversion, or sales. Current discovery still uses one Google Trends RSS feed; qualified records require product and affiliate verification.
 - Product Scout currently creates Amazon search leads; human verification is required for Amazon listing data.
 - Pin graphics place a real product photo in the visual hero area. The image URL must come from an authorized API or a source whose reuse terms permit it; configure exact hostnames in `ALLOWED_PRODUCT_IMAGE_HOSTS`. Amazon listing images must not be manually copied outside Amazon's approved image/API terms.
 - Product photos must come from an authorized API or a source whose reuse terms permit it. The worker blocks rendering/upload without a verified image URL.
