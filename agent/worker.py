@@ -75,6 +75,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 from research_scoring import score_term
 from pinterest_trends import fetch_trending_keywords, to_research_items
 from content_pipeline import build_pin_drafts
+from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 
 
@@ -318,6 +319,22 @@ def process_pinterest_trends_scan(task: dict) -> None:
         log(task["id"], "pinterest_trends_scan_failed", {"error": message})
         print(f"[{now()}] Pinterest Trends scan failed: {message}")
 
+def create_article_draft_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
+    """Create one editable, unpublished guide draft for a product-topic candidate."""
+    candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
+    existing = db(
+        "articles", "GET", None,
+        "select=id,title,slug,status&product_candidate_id=eq." + candidate_filter + "&agent_generated=eq.true&limit=1",
+    )
+    if existing:
+        return existing[0]
+    payload = build_article_draft(title, candidate_id, opportunity_id)
+    created = db("articles", "POST", payload)
+    if not created:
+        raise RuntimeError("Article draft insert returned no row")
+    return created[0]
+
+
 def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> int:
     """Idempotently create five Pin drafts and ensure unrendered drafts have a render task."""
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
@@ -412,12 +429,21 @@ def process_product_scout(task: dict) -> None:
             created = db("agent_product_candidates", "POST", candidate_payload)
             candidate_id = created[0]["id"]
         draft_count = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
+        article = create_article_draft_for_candidate(candidate_id, title, opportunity_id)
+        db(
+            "pinterest_pins", "PATCH", {"article_id": article["id"]},
+            "product_candidate_id=eq." + urllib.parse.quote(str(candidate_id), safe="")
+            + "&agent_generated=eq.true&article_id=is.null",
+        )
         if draft_count:
             db("agent_product_candidates", "PATCH", {"status": "pin_drafts_created"}, "id=eq." + str(candidate_id))
         db("agent_tasks", "PATCH", {
             "status": "completed",
             "result": {
                 "candidate_id": candidate_id,
+                "article_id": article["id"],
+                "article_slug": article["slug"],
+                "article_status": article["status"],
                 "amazon_search_url": search,
                 "pin_drafts_created": draft_count,
                 "graphics_queued": bool(draft_count),
@@ -432,6 +458,8 @@ def process_product_scout(task: dict) -> None:
             "opportunity_id": opportunity_id,
             "research_item_id": research_item_id,
             "pin_drafts_created": draft_count,
+            "article_id": article["id"],
+            "article_slug": article["slug"],
         })
         print(f"[{now()}] Product topic processed: {title}; {draft_count} Pin drafts queued")
     except Exception as exc:

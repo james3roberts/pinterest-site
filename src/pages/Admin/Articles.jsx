@@ -54,6 +54,7 @@ export default function Articles() {
     seo_title: "",
     seo_description: "",
     published_at: null,
+    agent_generated: false,
   });
 
   const [slugEdited, setSlugEdited] = useState(false);
@@ -79,7 +80,7 @@ export default function Articles() {
           categoryRequest,
           supabase
             .from("articles")
-            .select("id, title, slug, status, updated_at, category_id")
+            .select("id, title, slug, status, updated_at, category_id, agent_generated")
             .order("updated_at", { ascending: false }),
         ]);
 
@@ -133,6 +134,7 @@ export default function Articles() {
           seo_title: data.seo_title || "",
           seo_description: data.seo_description || "",
           published_at: data.published_at || null,
+          agent_generated: data.agent_generated || false,
         });
         setSlugEdited(true);
       }
@@ -282,9 +284,13 @@ export default function Articles() {
               {isNew ? "Create article" : "Edit article"}
             </h1>
             <p className="mt-2 text-stone-600">
-              Write and save your gear guide. Your changes remain private
-              until we build the publishing workflow.
+              Write and save your gear guide. Drafts remain private until you deliberately publish them.
             </p>
+            {article.agent_generated && (
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                Market Hunter generated this starting draft. Verify every claim, add reliable sources and any approved product links, then publish only when the guide is genuinely useful to readers.
+              </p>
+            )}
           </div>
 
           {error && (
@@ -501,7 +507,7 @@ export default function Articles() {
               Articles
             </h1>
             <p className="mt-2 text-stone-600">
-              Manage your gear guides and buying articles.
+              Manage your gear guides and buying articles, including Market Hunter drafts.
             </p>
           </div>
 

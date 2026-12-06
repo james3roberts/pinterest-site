@@ -13,7 +13,7 @@ export default function PinReview() {
   const load = useCallback(async () => {
     setLoading(true);
     const { data, error: queryError } = await supabase.from("pinterest_pins")
-      .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type")
+      .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id")
       .in("status", ["draft", "ready"]).order("created_at", { ascending: false }).limit(100);
     if (queryError) setError(queryError.message); else setPins(data || []);
     setLoading(false);
@@ -57,6 +57,11 @@ export default function PinReview() {
           <article key={pin.id} className="rounded-xl border border-stone-200 bg-white p-5">
             <div className="mb-3 flex flex-wrap items-center gap-2"><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{pin.status}</span><span className="text-xs text-stone-500">{pin.creative_angle || pin.pin_type || "Pin draft"}</span></div>
             {value(pin, "image_url") && <img src={value(pin, "image_url")} alt={value(pin, "title")} className="mb-4 max-h-96 w-auto rounded-lg border border-stone-200 object-contain" />}
+            {pin.article_id && (
+              <p className="mb-3 text-sm text-stone-600">
+                Linked JRC guide draft: <Link className="font-semibold text-orange-600 underline" to={`/admin/articles/${pin.article_id}`}>Review article before publishing</Link>
+              </p>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600">Image URL<input value={value(pin, "image_url")} onChange={(e) => change(pin.id, "image_url", e.target.value)} placeholder="Generated image URL" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
