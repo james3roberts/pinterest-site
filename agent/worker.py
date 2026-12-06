@@ -212,8 +212,6 @@ def process_scan(task: dict) -> None:
                 "sources_attempted": 2,
                 "sources_succeeded": 2 - len(source_errors),
                 "source_errors": source_errors,
-                "sources_succeeded": 2 - len(source_errors),
-                "source_errors": source_errors,
             },
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {

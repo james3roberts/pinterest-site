@@ -44,8 +44,6 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `pip install -r requirements.txt`
 5. Run `python3 worker.py`.
 
-No Python packages need installing for the current worker.
-
 ## External data and affiliate access constraints
 
 Checked December 2026:
