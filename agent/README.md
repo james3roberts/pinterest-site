@@ -13,6 +13,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Lets a user queue an imported Pinterest trend as an exploratory product-research lead without promoting it to a qualified opportunity; the candidate keeps a foreign-key link to its originating research signal.
 - Recovers stale in-progress tasks after a restart.
 - The Product Scout dashboard records listing facts checked by the user and can create five distinct commercial Pin drafts for a verified candidate.
+- The dashboard separately records manually observed Amazon shopping signals ("bought in past month", Amazon's Choice, regular price, deal price, deal label, evidence URL, and observation time); these observations do not count as verified listing facts or unlock Pin generation.
 - Renders original 2:3 JRC Pin graphics locally with Pillow, placing an authorized product photo in the hero area, and uploads them to the project's Supabase Storage bucket.
 
 ## Important Amazon boundary
@@ -33,6 +34,7 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060001_agent_market_hunter.sql`
    - `202612060002_product_scout.sql`
    - `202612060003_research_signal_product_scout.sql`
+   - `202612060004_amazon_signal_evidence.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
