@@ -103,8 +103,8 @@ class ProductScoutPipelineTests(unittest.TestCase):
                 return [{"id": "candidate-existing"}]
             if table == "pinterest_pins" and method == "GET":
                 return [
-                    {"id": "pin-existing-1", "title": "Buying checklist: insulated lunch bags", "image_url": "https://assets.example/pin-1.png"},
-                    {"id": "pin-existing-2", "title": "Comparison guide: insulated lunch bags", "image_url": "https://assets.example/pin-2.png"},
+                    {"id": "pin-existing-1", "title": "What to Check Before Buying insulated lunch bags", "image_url": "https://assets.example/pin-1.png"},
+                    {"id": "pin-existing-2", "title": "insulated lunch bags: 5 Details Worth Comparing", "image_url": "https://assets.example/pin-2.png"},
                 ]
             if table == "articles" and method == "GET":
                 return [{
@@ -161,8 +161,8 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET":
                 return [
-                    {"id": "pin-done", "title": "Buying checklist: Lunch bags", "image_url": "https://assets.example/done.png"},
-                    {"id": "pin-missing", "title": "Comparison guide: Lunch bags", "image_url": None},
+                    {"id": "pin-done", "title": "What to Check Before Buying Lunch bags", "image_url": "https://assets.example/done.png"},
+                    {"id": "pin-missing", "title": "Lunch bags: 5 Details Worth Comparing", "image_url": None},
                 ]
             if table == "agent_tasks" and method == "GET":
                 return []
