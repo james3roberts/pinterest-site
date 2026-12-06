@@ -32,6 +32,7 @@ No Python packages need installing for the current worker.
 ## Current limitations / next build layers
 - Trend relevance is a heuristic, not proof of demand, conversion, or sales.
 - Product Scout currently creates Amazon search leads; human verification is required for Amazon listing data.
+- Pin graphics place a real product photo in the visual hero area. The image URL must come from an authorized API or a source whose reuse terms permit it; configure exact hostnames in `ALLOWED_PRODUCT_IMAGE_HOSTS`. Amazon listing images must not be manually copied outside Amazon's approved image/API terms.
 - Pin graphics are currently original text-led templates, not product photography. Product photos can be added later through an authorized source or user-provided assets.
 - Pin drafts remain in draft status and have no affiliate destination until a compliant link and destination page are available.
 - Next layers: corroborate trends across multiple sources, improve taxonomy and seasonal planning, authorized product-data adapter, image/template generation, JRC guide-page drafting, analytics ingestion, and approval-controlled scheduling/publishing.
