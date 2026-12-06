@@ -51,13 +51,18 @@ def request(url: str, method: str = "GET", payload: dict | None = None) -> bytes
 
 def db(table: str, method: str = "GET", payload: dict | list | None = None, query: str = ""):
     base = os.environ["SUPABASE_URL"].rstrip("/")
-    key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    # New Supabase secret keys are opaque API keys, not JWTs. Send them
+    # only in the apikey header. Legacy service_role JWTs still use both.
+    key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not key:
+        raise RuntimeError("Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)")
     url = f"{base}/rest/v1/{table}" + (f"?{query}" if query else "")
     headers = {
         "apikey": key,
-        "Authorization": f"Bearer {key}",
         "Prefer": "return=representation",
     }
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(url, data=data, headers={
         **headers, "Content-Type": "application/json"
@@ -356,7 +361,9 @@ def render_pin_png(title: str, angle: str, variant: int, product_image_url: str 
 
 def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     base = os.environ["SUPABASE_URL"].rstrip("/")
-    key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not key:
+        raise RuntimeError("Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)")
     candidate_rows = db("agent_product_candidates", "GET", None, f"select=product_image_url&id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&limit=1")
     product_image_url = candidate_rows[0].get("product_image_url") if candidate_rows else ""
     if not product_image_url:
@@ -365,12 +372,14 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
     url = f"{base}/storage/v1/object/jrc-pins/{path}"
-    req = urllib.request.Request(url, data=content, headers={
+    storage_headers = {
         "apikey": key,
-        "Authorization": f"Bearer {key}",
         "Content-Type": "image/png",
         "x-upsert": "true",
-    }, method="POST")
+    }
+    if not key.startswith("sb_secret_"):
+        storage_headers["Authorization"] = f"Bearer {key}"
+    req = urllib.request.Request(url, data=content, headers=storage_headers, method="POST")
     with urllib.request.urlopen(req, timeout=40) as response:
         response.read()
     public_url = f"{base}/storage/v1/object/public/jrc-pins/{path}"
@@ -456,7 +465,9 @@ def run_once() -> bool:
 
 def main() -> None:
     load_env()
-    missing = [name for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY") if not os.getenv(name)]
+    missing = [name for name in ("SUPABASE_URL",) if not os.getenv(name)]
+    if not (os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")):
+        missing.append("SUPABASE_SECRET_KEY")
     if missing:
         raise SystemExit("Missing required environment variables: " + ", ".join(missing))
     print(f"[{now()}] JRC Market Hunter worker starting")
