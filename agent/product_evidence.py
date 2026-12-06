@@ -30,3 +30,23 @@ def opportunity_source_fields(opportunity: dict, source_signal: dict | None) -> 
         "The linked research record is discovery provenance, not listing verification."
     )
     return fields
+
+
+AUTO_SCOUT_SOURCES = frozenset({
+    "Google Trends RSS",
+    "Pinterest Trends API",
+})
+
+
+def should_auto_scout(score: float, source_name: str) -> bool:
+    """Require a trend source before automatically creating product-topic batches.
+
+    Autocomplete is useful for expanding queries, but is not independent demand
+    evidence. It remains visible as research and can be manually investigated.
+    Unknown sources default to manual review until explicitly assessed.
+    """
+    try:
+        numeric_score = float(score)
+    except (TypeError, ValueError):
+        return False
+    return numeric_score >= 35 and str(source_name or "").strip() in AUTO_SCOUT_SOURCES

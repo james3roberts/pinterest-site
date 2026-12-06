@@ -7,7 +7,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Reads Google Trends US Trending Now RSS and Google autocomplete expansions from a broad seed set. Autocomplete is treated only as a query-discovery clue, never as search-volume or sales evidence; each source can fail independently.
 - Retains all raw signals while applying a commercial-intent scorer with separate buyer-intent, product-fit, affiliate-fit, evidence-quality, and content-potential dimensions.
 - Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
-- Leaves affiliate-fit at unknown/zero until a real affiliate route is verified; one Google Trends RSS feed is treated as weak evidence, not corroboration.
+- Leaves affiliate-fit at unknown/zero until a real affiliate route is verified; one Google Trends RSS feed is treated as weak evidence, not corroboration. Google autocomplete suggestions remain query-discovery clues and cannot independently trigger automatic product batches; unknown sources default to manual review.
 - Stores opportunity history, source evidence, run metrics, and task logs.
 - Automatically turns up to five newly qualified opportunities per scan into linked product-topic candidates, two original Pin copy drafts by default (configurable with PIN_DRAFTS_PER_CANDIDATE), and one editable unpublished JRC guide draft per topic. These are shopping-guide topics, not verified individual product listings.
 - Lets a user queue an imported Pinterest trend as an exploratory product-research lead without promoting it to a qualified opportunity; the candidate keeps a foreign-key link to its originating research signal.

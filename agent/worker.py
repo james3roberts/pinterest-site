@@ -77,7 +77,7 @@ from pinterest_trends import fetch_trending_keywords, to_research_items
 from content_pipeline import build_pin_drafts
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
-from product_evidence import opportunity_source_fields
+from product_evidence import opportunity_source_fields, should_auto_scout
 
 
 def collect_google_trends() -> list[dict]:
@@ -95,9 +95,9 @@ def collect_google_trends() -> list[dict]:
     return items
 
 
-def queue_automatic_product_scout(opportunity_id: str, run_id: str, score: float) -> None:
-    """Queue up to five high-intent opportunities per scan for automatic Pin drafting."""
-    if score < 35:
+def queue_automatic_product_scout(opportunity_id: str, run_id: str, score: float, source_name: str) -> None:
+    """Queue up to five high-intent opportunities from assessed trend sources."""
+    if not should_auto_scout(score, source_name):
         return
     candidate_query = "select=id&opportunity_id=eq." + urllib.parse.quote(str(opportunity_id), safe="") + "&limit=1"
     if db("agent_product_candidates", "GET", None, candidate_query):
@@ -169,7 +169,7 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
         "metadata": metadata,
     })
     if opportunity_id:
-        queue_automatic_product_scout(opportunity_id, run_id, score)
+        queue_automatic_product_scout(opportunity_id, run_id, score, item.get("source"))
     return bool(niche)
 
 

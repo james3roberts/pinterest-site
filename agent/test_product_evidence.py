@@ -1,6 +1,6 @@
 import unittest
 
-from product_evidence import opportunity_source_fields
+from product_evidence import opportunity_source_fields, should_auto_scout
 
 
 class OpportunitySourceFieldsTests(unittest.TestCase):
@@ -28,6 +28,20 @@ class OpportunitySourceFieldsTests(unittest.TestCase):
         self.assertNotIn("research_item_id", fields)
         self.assertIn("search lead only", fields["research_notes"])
         self.assertIn("unverified", fields["research_notes"])
+
+
+class AutomaticScoutEvidenceTests(unittest.TestCase):
+    def test_trend_sources_can_trigger_automatic_scout_at_threshold(self):
+        self.assertTrue(should_auto_scout(35, "Google Trends RSS"))
+        self.assertTrue(should_auto_scout(62.5, "Pinterest Trends API"))
+
+    def test_autocomplete_is_discovery_only_not_an_automatic_scout_trigger(self):
+        self.assertFalse(should_auto_scout(90, "Google Autocomplete Suggestions"))
+
+    def test_unknown_sources_and_low_scores_require_manual_review(self):
+        self.assertFalse(should_auto_scout(80, "Unreviewed New Source"))
+        self.assertFalse(should_auto_scout(34.9, "Google Trends RSS"))
+        self.assertFalse(should_auto_scout("not-a-score", "Google Trends RSS"))
 
 
 if __name__ == "__main__":
