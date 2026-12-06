@@ -27,7 +27,7 @@ class TaskRecoveryTests(unittest.TestCase):
 
         stale_query = next(query for table, method, _, query in calls if method == "GET")
         self.assertIn("status=eq.in_progress", stale_query)
-        self.assertIn("started_at=lt.2026-12-06T15%3A17%3A00%2B00%3A00", stale_query)
+        self.assertIn("started_at=lt.2026-12-06T15:17:00%2B00:00", stale_query)
         update = next(
             (payload, query) for table, method, payload, query in calls
             if method == "PATCH"
@@ -53,7 +53,7 @@ class TaskRecoveryTests(unittest.TestCase):
             worker.recover_stale_tasks()
 
         query = next(query for method, query in calls if method == "GET")
-        self.assertIn("2026-12-06T15%3A32%3A00", query)
+        self.assertIn("2026-12-06T15:32:00", query)
 
     def test_run_once_does_not_process_task_when_conditional_claim_loses_race(self):
         calls = []
