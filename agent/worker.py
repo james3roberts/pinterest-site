@@ -299,6 +299,24 @@ def process_pinterest_trends_scan(task: dict) -> None:
         log(task["id"], "pinterest_trends_scan_failed", {"error": message})
         print(f"[{now()}] Pinterest Trends scan failed: {message}")
 
+def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> int:
+    """Create five original shopping-guide drafts and queue their graphics."""
+    existing = db("pinterest_pins", "GET", None,
+        "select=id&product_candidate_id=eq." + urllib.parse.quote(str(candidate_id), safe="") + "&agent_generated=eq.true&limit=1")
+    if existing:
+        return 0
+    rows = build_pin_drafts(title)
+    for row in rows:
+        row["product_candidate_id"] = candidate_id
+        row["opportunity_id"] = opportunity_id
+    created = db("pinterest_pins", "POST", rows)
+    if created:
+        db("agent_tasks", "POST", {
+            "task_type": "pin_render", "status": "pending",
+            "input": {"candidate_id": candidate_id, "requested_from": "automatic_content_pipeline"},
+        })
+    return len(created or [])
+
 def process_product_scout(task: dict) -> None:
     """Create a product-search lead from either a qualified opportunity or raw trend."""
     try:
@@ -357,24 +375,40 @@ def process_product_scout(task: dict) -> None:
 
         search = "https://www.amazon.com/s?" + urllib.parse.urlencode({"k": search_query})
         candidate_payload["amazon_search_url"] = search
-        created = db("agent_product_candidates", "POST", candidate_payload)
-        candidate_id = created[0]["id"]
+        existing_query = (
+            "select=id&opportunity_id=eq." + urllib.parse.quote(str(opportunity_id), safe="") + "&limit=1"
+        ) if opportunity_id else (
+            "select=id&research_item_id=eq." + urllib.parse.quote(str(research_item_id), safe="") + "&limit=1"
+        )
+        existing_candidate = db("agent_product_candidates", "GET", None, existing_query)
+        if existing_candidate:
+            candidate_id = existing_candidate[0]["id"]
+        else:
+            created = db("agent_product_candidates", "POST", candidate_payload)
+            candidate_id = created[0]["id"]
+        draft_count = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
+        if draft_count:
+            db("agent_product_candidates", "PATCH", {"status": "pin_drafts_created"}, "id=eq." + str(candidate_id))
         db("agent_tasks", "PATCH", {
             "status": "completed",
             "result": {
                 "candidate_id": candidate_id,
                 "amazon_search_url": search,
-                "verification_required": True,
+                "pin_drafts_created": draft_count,
+                "graphics_queued": bool(draft_count),
+                "listing_verification_required_for_product_claims": True,
+                "affiliate_destination_added": False,
                 "source_type": "opportunity" if opportunity_id else "raw_research_signal",
             },
             "completed_at": now(),
-        }, f"id=eq.{task['id']}")
-        log(task["id"], "product_search_lead_created", {
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "automatic_content_batch_created", {
             "candidate_id": candidate_id,
             "opportunity_id": opportunity_id,
             "research_item_id": research_item_id,
+            "pin_drafts_created": draft_count,
         })
-        print(f"[{now()}] Product search lead created: {title}")
+        print(f"[{now()}] Product topic processed: {title}; {draft_count} Pin drafts queued")
     except Exception as exc:
         db("agent_tasks", "PATCH", {
             "status": "failed", "error_message": str(exc)[:1500], "completed_at": now()
