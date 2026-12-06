@@ -161,8 +161,19 @@ export default function ProductScout() {
       return;
     }
     setBusy(candidate.id); setError(""); setNotice("");
+    const existing = await supabase.from("pinterest_pins").select("id").eq("product_candidate_id", candidate.id).eq("agent_generated", true).limit(1);
+    if (existing.error) {
+      setError("Could not check existing Pin drafts: " + existing.error.message);
+      setBusy("");
+      return;
+    }
+    if (existing.data?.length) {
+      setNotice("This candidate already has agent-generated Pin drafts. Open Pin Review to work with the existing batch instead of creating duplicates.");
+      setBusy("");
+      return;
+    }
     const product = candidate.product_title;
-    const rows = angles.map((angle) => ({
+    const rows = angles.slice(0, 2).map((angle) => ({
       title: angle.title(product),
       description: angle.description(product),
       status: "draft",
@@ -182,8 +193,8 @@ export default function ProductScout() {
         task_type: "pin_render", status: "pending", input: { candidate_id: candidate.id },
       });
       setNotice(renderError
-        ? "Created five Pin text drafts, but image rendering could not be queued: " + renderError.message
-        : "Created five distinct Pin drafts and queued five branded graphics. They remain drafts; nothing is published.");
+        ? "Created two Pin text drafts, but image rendering could not be queued: " + renderError.message
+        : "Created two distinct Pin drafts and queued their branded graphics. They remain drafts; nothing is published.");
       await load();
     }
     setBusy("");
@@ -193,7 +204,7 @@ export default function ProductScout() {
     <main className="min-h-screen bg-stone-100">
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5">
-          <div><Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link><h1 className="mt-1 text-2xl font-bold text-stone-900">Product Scout</h1><p className="mt-1 text-sm text-stone-500">Product leads, listing checks, and five-angle Pin drafts</p></div>
+          <div><Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link><h1 className="mt-1 text-2xl font-bold text-stone-900">Product Scout</h1><p className="mt-1 text-sm text-stone-500">Product leads, listing checks, and two-Pin starter batches</p></div>
           <div className="flex gap-2"><Link to="/admin/pins" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Pin Review</Link><Link to="/admin/agent" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Market Hunter</Link></div>
         </div>
       </header>
@@ -249,7 +260,7 @@ export default function ProductScout() {
                 <label className="text-xs font-semibold text-stone-600">Delivery estimate<input value={field("delivery_estimate", candidate.delivery_estimate)} onChange={(e) => change(candidate.id, "delivery_estimate", e.target.value)} placeholder="Exact estimate shown for your address" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Affiliate status<select value={field("affiliate_status", candidate.affiliate_status)} onChange={(e) => change(candidate.id, "affiliate_status", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"><option value="unknown">Unknown / not checked</option><option value="eligible">Eligible / approved</option><option value="ineligible">Ineligible</option><option value="not_approved">JRC not approved yet</option></select></label>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => saveListingObservations(candidate)} disabled={!!busy} className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{busy === candidate.id ? "Saving…" : "Save listing observations"}</button><button onClick={() => saveVerification(candidate)} disabled={!!busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Mark listing verified</button><button onClick={() => createPinDrafts(candidate)} disabled={!!busy || candidate.status !== "verified"} className="rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-40">Generate 5 Pin drafts</button></div>
+              <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => saveListingObservations(candidate)} disabled={!!busy} className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{busy === candidate.id ? "Saving…" : "Save listing observations"}</button><button onClick={() => saveVerification(candidate)} disabled={!!busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Mark listing verified</button><button onClick={() => createPinDrafts(candidate)} disabled={!!busy || candidate.status !== "verified"} className="rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-40">Generate 2 Pin drafts</button></div>
               {candidate.status === "verified" || candidate.status === "pin_drafts_created" ? <p className="mt-3 text-xs text-stone-500">Verified {candidate.listing_verified_at ? new Date(candidate.listing_verified_at).toLocaleString() : "—"} · Rating {candidate.rating}/5 · {candidate.review_count} reviews · Delivery: {candidate.delivery_estimate} · Affiliate: {candidate.affiliate_status}</p> : null}
             </article>;
           })}

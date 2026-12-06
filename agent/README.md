@@ -9,7 +9,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
 - Leaves affiliate-fit at unknown/zero until a real affiliate route is verified; one Google Trends RSS feed is treated as weak evidence, not corroboration.
 - Stores opportunity history, source evidence, run metrics, and task logs.
-- Automatically turns up to five newly qualified opportunities per scan into linked product-topic candidates, five original Pin copy drafts, and one editable unpublished JRC guide draft per topic. These are shopping-guide topics, not verified individual product listings.
+- Automatically turns up to five newly qualified opportunities per scan into linked product-topic candidates, two original Pin copy drafts by default (configurable with PIN_DRAFTS_PER_CANDIDATE), and one editable unpublished JRC guide draft per topic. These are shopping-guide topics, not verified individual product listings.
 - Lets a user queue an imported Pinterest trend as an exploratory product-research lead without promoting it to a qualified opportunity; the candidate keeps a foreign-key link to its originating research signal.
 - Recovers stale in-progress tasks after a restart.
 - Generates original 2:3 text-led Pin graphics locally with Pillow. It does not require retailer/manufacturer product photos or image permissions; the artwork is illustrative and does not pretend to depict the actual product.
@@ -58,7 +58,7 @@ These constraints are why the research engine separates product discovery from a
 
 ## Current limitations / next build layers
 - Discovery currently relies on Google Trends RSS plus Google autocomplete suggestions. These are free discovery clues, not proof of purchase demand or sales; Pinterest Trends API data is added only after Pinterest approves the app and the official token is configured.
-- The worker produces five original, text-led shopping-guide drafts and one editable Tiptap guide draft per newly qualified topic. Guide articles are saved as private drafts and explicitly state that individual listings, prices, ratings, availability, and performance have not been verified. They contain no affiliate links.
+- The worker produces two original, text-led shopping-guide drafts by default (five creative angles remain available; set PIN_DRAFTS_PER_CANDIDATE to increase the batch) and one editable Tiptap guide draft per newly qualified topic. Guide articles are saved as private drafts and explicitly state that individual listings, prices, ratings, availability, and performance have not been verified. They contain no affiliate links.
 - The initial templates are a production foundation, not finished high-performing creative. Improve topic-specific copy, design variety, and source corroboration using measured Pin performance.
 - Pin drafts remain in draft status. Human approval and an authorized destination are required before any publishing workflow; this worker does not publish to Pinterest.
 - When an admin deliberately publishes a generated guide, the article manager fills in the linked Pins' empty destination URLs using `VITE_PUBLIC_SITE_URL` (or the current site origin). Existing destinations are preserved. The Pins still require individual review and approval.
