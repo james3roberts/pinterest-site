@@ -90,6 +90,19 @@ export default function Dashboard() {
               </p>
             </Link>
 
+            <Link
+              to="/admin/agent"
+              className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md"
+            >
+              <h3 className="text-lg font-bold text-stone-900">JRC Market Hunter</h3>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Discover market opportunities, review research signals, and queue agent work.
+              </p>
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">
+                Open Market Hunter →
+              </p>
+            </Link>
+
             {sections.map((section) => (
               <article
                 key={section.title}
