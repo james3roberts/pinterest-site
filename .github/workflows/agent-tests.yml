@@ -1,0 +1,32 @@
+name: Agent scoring tests
+
+on:
+  push:
+    branches:
+      - agent-foundation
+    paths:
+      - "agent/**"
+      - ".github/workflows/agent-tests.yml"
+  pull_request:
+    branches:
+      - agent-foundation
+    paths:
+      - "agent/**"
+      - ".github/workflows/agent-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scoring-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run scoring regression tests
+        run: python -m unittest discover -s agent -p 'test_*.py' -v
