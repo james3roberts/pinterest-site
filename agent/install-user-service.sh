@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_DIR="$HOME/JRC/pinterest-site"
+AGENT_DIR="$REPO_DIR/agent"
+UNIT_SOURCE="$AGENT_DIR/jrc-market-hunter.service"
+UNIT_DIR="$HOME/.config/systemd/user"
+UNIT_TARGET="$UNIT_DIR/jrc-market-hunter.service"
+
+if [[ ! -f "$AGENT_DIR/worker.py" || ! -f "$AGENT_DIR/.env" ]]; then
+  echo "Expected worker.py and agent/.env under $AGENT_DIR"
+  echo "Confirm the repository is at ~/JRC/pinterest-site and the worker secret is configured locally."
+  exit 1
+fi
+
+if ! command -v systemctl >/dev/null 2>&1 || ! systemctl --user show-environment >/dev/null 2>&1; then
+  echo "The systemd user manager is not available in this session."
+  exit 1
+fi
+
+mkdir -p "$UNIT_DIR"
+install -m 0644 "$UNIT_SOURCE" "$UNIT_TARGET"
+systemctl --user daemon-reload
+systemctl --user enable --now jrc-market-hunter.service
+
+echo
+echo "JRC Market Hunter service installed and started."
+echo "Check status:  systemctl --user status jrc-market-hunter.service"
+echo "View logs:     journalctl --user -u jrc-market-hunter.service -f"
+echo "Stop service:  systemctl --user stop jrc-market-hunter.service"
+echo "Disable:       systemctl --user disable --now jrc-market-hunter.service"
