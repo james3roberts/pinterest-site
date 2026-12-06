@@ -26,6 +26,8 @@ the values from your Supabase project settings:
 ```
 VITE_SUPABASE_URL=...
 VITE_SUPABASE_PUBLISHABLE_KEY=...
+# Set after choosing the canonical public domain; required for automatic Pin destination linking.
+VITE_PUBLIC_SITE_URL=https://your-final-domain.example
 ```
 
 Other scripts: `npm run build`, `npm run preview`, `npm run lint`.
