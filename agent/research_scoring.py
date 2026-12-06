@@ -112,7 +112,8 @@ CONTEXT_PHRASES = (
     "game today", "calling today", "box score", "final score", "schedule",
 )
 INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial", "explained"}
-SPORTS_CONTEXT_WORDS = {"football", "basketball", "baseball", "soccer", "hockey", "tennis", "golf", "rugby", "cricket", "volleyball", "wrestling", "nascar", "formula", "racing", "athletics"}\nSEASONAL_WORDS = {
+SPORTS_CONTEXT_WORDS = {"football", "basketball", "baseball", "soccer", "hockey", "tennis", "golf", "rugby", "cricket", "volleyball", "wrestling", "nascar", "formula", "racing", "athletics"}
+SEASONAL_WORDS = {
     "winter", "summer", "spring", "fall", "autumn", "holiday", "christmas",
     "halloween", "easter", "valentines", "thanksgiving", "backtoschool",
 }
