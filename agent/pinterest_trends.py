@@ -95,8 +95,8 @@ def fetch_trending_keywords(
     trend_type = trend_type.strip().lower()
     if not region or not region.isalpha() or len(region) != 2:
         raise ValueError("region must be a two-letter country code, e.g. US")
-    if trend_type not in {"growing", "popular"}:
-        raise ValueError("trend_type must be 'growing' or 'popular'")
+    if not trend_type or not trend_type.replace("_", "").isalnum():
+        raise ValueError("trend_type must be a valid endpoint path segment")
     if not 1 <= int(limit) <= 50:
         raise ValueError("limit must be between 1 and 50")
 
