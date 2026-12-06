@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import { rankOpportunities } from "../../lib/opportunityRanking";
 import { amazonProductAsin, amazonEvidenceMatchesCandidate, safeAffiliateStatus } from "../../lib/productEvidence";
 
 const angles = [
@@ -40,6 +41,8 @@ export default function ProductScout() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const rankedOpportunities = rankOpportunities(opportunities);
 
   async function createLead(opportunity) {
     setBusy(opportunity.id); setError(""); setNotice("");
@@ -254,7 +257,7 @@ export default function ProductScout() {
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="border-b border-stone-100 p-5"><h2 className="font-bold">Promising opportunities</h2><p className="text-sm text-stone-500">Turn a market signal into an Amazon product search.</p></div>
-          {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{opportunities.map((opp) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p>
+          {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{rankedOpportunities.map((opp, index) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs font-semibold text-orange-700">Priority #{index + 1} · {opp.priority.score}/100</p><p className="text-xs text-stone-500">{opp.priority.rationale}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p>
 <p className="mt-1 text-xs text-stone-500">Buyer intent {opp.score_explanation?.buyer_intent_score ?? "—"}/100 · Product fit {opp.score_explanation?.product_fit_score ?? "—"}/100 · Evidence {opp.score_explanation?.evidence_quality_score ?? "—"}/100 · Affiliate route: unverified</p>
 <p className="text-xs text-stone-500">Evidence freshness: {opp.score_explanation?.evidence_freshness_score ?? "—"}/20 · Latest observation: {opp.score_explanation?.latest_observation_age_days == null ? "unknown" : Math.round(opp.score_explanation.latest_observation_age_days) + " days ago"}</p>
 <p className="text-xs text-stone-400">Recorded sources: {evidenceSourceLabels(opp.evidence).length || 0}{evidenceSourceLabels(opp.evidence).length ? " · " + evidenceSourceLabels(opp.evidence).join(", ") : ""}</p>

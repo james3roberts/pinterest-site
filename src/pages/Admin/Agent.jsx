@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import { rankOpportunities } from "../../lib/opportunityRanking";
 
 const statusStyles = {
   discovered: "bg-sky-100 text-sky-800",
@@ -154,6 +155,7 @@ export default function Agent() {
   const discovered = opportunities.filter((item) => item.status === "discovered").length;
   const approved = opportunities.filter((item) => item.status === "approved").length;
   const latestRun = runs[0];
+  const rankedOpportunities = rankOpportunities(opportunities);
 
   return (
     <main className="min-h-screen bg-stone-100">
@@ -198,7 +200,7 @@ export default function Agent() {
 
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4"><div><h2 className="font-bold text-stone-900">Opportunity radar</h2><p className="text-xs text-stone-500">Scores are heuristic research signals, not probabilities of sales.</p></div><button onClick={load} className="text-sm font-semibold text-orange-600">Refresh</button></div>
-          {loading ? <p className="p-6 text-sm text-stone-500">Loading opportunities...</p> : opportunities.length === 0 ? <div className="p-8 text-center"><p className="font-semibold text-stone-800">No research saved yet</p><p className="mt-1 text-sm text-stone-500">No signals have qualified as product opportunities yet. Check the raw research feed below for everything collected.</p></div> : <div className="divide-y divide-stone-100">{opportunities.map((item) => <article key={item.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusStyles[item.status] || statusStyles.archived}`}>{item.status}</span><span className="text-xs uppercase tracking-wide text-stone-400">{item.opportunity_type}</span></div><h3 className="mt-2 font-bold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-600">{item.niche}</p>
+          {loading ? <p className="p-6 text-sm text-stone-500">Loading opportunities...</p> : opportunities.length === 0 ? <div className="p-8 text-center"><p className="font-semibold text-stone-800">No research saved yet</p><p className="mt-1 text-sm text-stone-500">No signals have qualified as product opportunities yet. Check the raw research feed below for everything collected.</p></div> : <div className="divide-y divide-stone-100">{rankedOpportunities.map((item, index) => <article key={item.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusStyles[item.status] || statusStyles.archived}`}>{item.status}</span><span className="text-xs uppercase tracking-wide text-stone-400">{item.opportunity_type}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Priority #{index + 1} · {item.priority.score}/100</span></div><h3 className="mt-2 font-bold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-600">{item.niche}</p>
               {item.score_explanation?.buyer_intent_score !== undefined && <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
                 <span>Buyer intent: <strong>{item.score_explanation.buyer_intent_score}/100</strong></span>
                 <span>Product fit: <strong>{item.score_explanation.product_fit_score}/100</strong></span>
@@ -209,7 +211,7 @@ export default function Agent() {
                 <span>Recorded sources: <strong>{evidenceSourceLabels(item.evidence).length}</strong>{evidenceSourceLabels(item.evidence).length ? " · " + evidenceSourceLabels(item.evidence).join(", ") : ""}</span>
                 <span>Content: <strong>{item.score_explanation.content_potential_score}/100</strong></span>
               </div>}
-              {item.score_explanation?.qualification_reason && <p className="mt-2 max-w-3xl text-xs text-stone-500">{item.score_explanation.qualification_reason}</p>}<p className="mt-2 text-xs text-stone-400">Last observed {new Date(item.last_seen_at).toLocaleString()}</p></div><div className="flex items-center justify-between gap-4 sm:justify-end"><Score value={item.score}/>{item.status === "discovered" && <div className="flex gap-2"><button onClick={() => setOpportunityStatus(item.id, "approved")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approve</button><button onClick={() => setOpportunityStatus(item.id, "rejected")} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-600">Dismiss</button></div>}</div></article>)}</div>}
+              {item.score_explanation?.qualification_reason && <p className="mt-2 max-w-3xl text-xs text-stone-500">{item.score_explanation.qualification_reason}</p>}<p className="mt-1 text-xs text-stone-500">{item.priority.rationale} Monetization route: {item.priority.affiliateVerified ? "verified" : "not verified"}.</p><p className="mt-2 text-xs text-stone-400">Last observed {new Date(item.last_seen_at).toLocaleString()}</p></div><div className="flex items-center justify-between gap-4 sm:justify-end"><Score value={item.score}/>{item.status === "discovered" && <div className="flex gap-2"><button onClick={() => setOpportunityStatus(item.id, "approved")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approve</button><button onClick={() => setOpportunityStatus(item.id, "rejected")} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-600">Dismiss</button></div>}</div></article>)}</div>}
         </section>
 
         <section className="rounded-xl border border-stone-200 bg-white">
