@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS public.agent_product_candidates (
   amazon_search_url TEXT NOT NULL,
   amazon_url TEXT,
   asin TEXT,
+  product_image_url TEXT,
+  product_image_source TEXT,
   price NUMERIC(10,2),
   currency TEXT NOT NULL DEFAULT 'USD',
   rating NUMERIC(3,2) CHECK (rating IS NULL OR (rating >= 0 AND rating <= 5)),
