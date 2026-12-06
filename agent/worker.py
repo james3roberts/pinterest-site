@@ -360,14 +360,23 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     with urllib.request.urlopen(req, timeout=40) as response:
         response.read()
     public_url = f"{base}/storage/v1/object/public/jrc-pins/{path}"
-    db("media_assets", "POST", {
+    media_query = (
+        "select=id&bucket=eq.jrc-pins&storage_path=eq."
+        + urllib.parse.quote(path, safe="") + "&limit=1"
+    )
+    existing_media = db("media_assets", "GET", None, media_query)
+    media_payload = {
         "bucket": "jrc-pins",
         "storage_path": path,
         "public_url": public_url,
         "alt_text": f"JRC Gear Guide Pin graphic: {pin['title']}",
         "mime_type": "image/png",
         "file_size": len(content),
-    })
+    }
+    if existing_media:
+        db("media_assets", "PATCH", media_payload, f"id=eq.{existing_media[0]['id']}")
+    else:
+        db("media_assets", "POST", media_payload)
     return public_url
 
 
