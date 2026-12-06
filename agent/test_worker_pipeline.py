@@ -103,8 +103,8 @@ class ProductScoutPipelineTests(unittest.TestCase):
                 return [{"id": "candidate-existing"}]
             if table == "pinterest_pins" and method == "GET":
                 return [
-                    {"id": "pin-existing-1", "image_url": "https://assets.example/pin-1.png"},
-                    {"id": "pin-existing-2", "image_url": "https://assets.example/pin-2.png"},
+                    {"id": "pin-existing-1", "title": "Buying checklist: insulated lunch bags", "image_url": "https://assets.example/pin-1.png"},
+                    {"id": "pin-existing-2", "title": "Comparison guide: insulated lunch bags", "image_url": "https://assets.example/pin-2.png"},
                 ]
             if table == "articles" and method == "GET":
                 return [{
@@ -161,8 +161,8 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET":
                 return [
-                    {"id": "pin-done", "image_url": "https://assets.example/done.png"},
-                    {"id": "pin-missing", "image_url": None},
+                    {"id": "pin-done", "title": "Buying checklist: Lunch bags", "image_url": "https://assets.example/done.png"},
+                    {"id": "pin-missing", "title": "Comparison guide: Lunch bags", "image_url": None},
                 ]
             if table == "agent_tasks" and method == "GET":
                 return []
@@ -173,7 +173,8 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         with patch.object(worker, "db", side_effect=fake_db):
             count = worker.create_pin_drafts_for_candidate("candidate-9", "Lunch bags", None)
 
-        self.assertEqual(count, 1)
+        self.assertEqual(count["present"], 2)
+        self.assertEqual(count["unrendered"], 1)
         render_inserts = [
             payload for table, method, payload, _ in calls
             if table == "agent_tasks" and method == "POST"
@@ -183,13 +184,43 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         self.assertEqual(render_inserts[0]["input"]["candidate_id"], "candidate-9")
         self.assertFalse(any(table == "pinterest_pins" and method == "POST" for table, method, _, _ in calls))
 
+    def test_partial_pin_batch_is_topped_up_without_duplicate_existing_draft(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{
+                    "id": "pin-first",
+                    "title": "Buying checklist: Lunch bags",
+                    "image_url": None,
+                }]
+            if table == "pinterest_pins" and method == "POST":
+                return [{"id": "pin-second", "title": payload[0]["title"], "image_url": None}]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table == "agent_tasks" and method == "POST":
+                return [{"id": "render-task"}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            state = worker.create_pin_drafts_for_candidate("candidate-partial", "Lunch bags", None)
+
+        inserts = [payload for table, method, payload, _ in calls
+                   if table == "pinterest_pins" and method == "POST"]
+        self.assertEqual(len(inserts), 1)
+        self.assertEqual(len(inserts[0]), 1)
+        self.assertEqual(state["created"], 1)
+        self.assertEqual(state["present"], 2)
+        self.assertEqual(state["unrendered"], 2)
+
     def test_existing_pending_render_task_prevents_duplicate_render_task(self):
         calls = []
 
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET":
-                return [{"id": "pin-missing", "image_url": None}]
+                return [{"id": "pin-missing", "title": "Buying checklist: Lunch bags", "image_url": None}]
             if table == "agent_tasks" and method == "GET":
                 return [{"id": "render-existing"}]
             return []
@@ -197,7 +228,8 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         with patch.object(worker, "db", side_effect=fake_db):
             count = worker.create_pin_drafts_for_candidate("candidate-10", "Lunch bags", None)
 
-        self.assertEqual(count, 1)
+        self.assertEqual(count["present"], 1)
+        self.assertEqual(count["unrendered"], 1)
         self.assertFalse(any(
             table == "agent_tasks" and method == "POST"
             for table, method, _, _ in calls

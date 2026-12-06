@@ -450,22 +450,30 @@ def create_article_draft_for_candidate(candidate_id: str, title: str, opportunit
     return created[0]
 
 
-def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> int:
-    """Idempotently create the configured Pin batch and queue missing graphics only."""
+def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
+    """Idempotently complete the configured Pin batch and queue missing graphics."""
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
     existing = db("pinterest_pins", "GET", None,
-        "select=id,image_url&product_candidate_id=eq." + candidate_filter + "&agent_generated=eq.true&order=created_at.asc") or []
+        "select=id,title,image_url&product_candidate_id=eq." + candidate_filter
+        + "&agent_generated=eq.true&order=created_at.asc") or []
+    pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "2")
+    expected = build_pin_drafts(title, max_drafts=pin_limit)
+    # A task may have stopped after inserting only part of its batch. Match
+    # deterministic draft titles and add only the missing variants.
+    known_titles = {
+        str(row.get("title") or "").strip().casefold()
+        for row in existing if str(row.get("title") or "").strip()
+    }
+    missing = [row for row in expected if row["title"].strip().casefold() not in known_titles]
     created = []
-    if not existing:
-        # Keep early batches small; the limit is configurable without a code change.
-        pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "2")
-        rows = build_pin_drafts(title, max_drafts=pin_limit)
-        for row in rows:
+    if missing:
+        for row in missing:
             row["product_candidate_id"] = candidate_id
             row["opportunity_id"] = opportunity_id
-        created = db("pinterest_pins", "POST", rows) or []
-        existing = created
+        created = db("pinterest_pins", "POST", missing) or []
+        existing.extend(created)
     unrendered = [row for row in existing if not row.get("image_url")]
+    render_task_queued = False
     if unrendered:
         pending = db("agent_tasks", "GET", None,
             "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)&input->>candidate_id=eq." + candidate_filter + "&limit=1")
@@ -474,7 +482,13 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
                 "task_type": "pin_render", "status": "pending",
                 "input": {"candidate_id": candidate_id, "requested_from": "automatic_content_pipeline"},
             })
-    return len(created) if created else len(unrendered)
+            render_task_queued = True
+    return {
+        "created": len(created),
+        "present": len(existing),
+        "unrendered": len(unrendered),
+        "render_task_queued": render_task_queued,
+    }
 
 def process_product_scout(task: dict) -> None:
     """Create a linked product topic and automatically produce original Pin drafts."""
@@ -548,14 +562,14 @@ def process_product_scout(task: dict) -> None:
         else:
             created = db("agent_product_candidates", "POST", candidate_payload)
             candidate_id = created[0]["id"]
-        draft_count = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
+        pin_state = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
         article = create_article_draft_for_candidate(candidate_id, title, opportunity_id)
         db(
             "pinterest_pins", "PATCH", {"article_id": article["id"]},
             "product_candidate_id=eq." + urllib.parse.quote(str(candidate_id), safe="")
             + "&agent_generated=eq.true&article_id=is.null",
         )
-        if draft_count:
+        if pin_state["present"]:
             db("agent_product_candidates", "PATCH", {"status": "pin_drafts_created"}, "id=eq." + str(candidate_id))
         db("agent_tasks", "PATCH", {
             "status": "completed",
@@ -565,8 +579,10 @@ def process_product_scout(task: dict) -> None:
                 "article_slug": article["slug"],
                 "article_status": article["status"],
                 "amazon_search_url": search,
-                "pin_drafts_created": draft_count,
-                "graphics_queued": bool(draft_count),
+                "pin_drafts_created": pin_state["created"],
+                "pin_drafts_present": pin_state["present"],
+                "pin_graphics_pending": pin_state["unrendered"],
+                "graphics_queued": pin_state["render_task_queued"],
                 "listing_verification_required_for_product_claims": True,
                 "affiliate_destination_added": False,
                 "source_type": "opportunity" if opportunity_id else "raw_research_signal",
@@ -577,11 +593,13 @@ def process_product_scout(task: dict) -> None:
             "candidate_id": candidate_id,
             "opportunity_id": opportunity_id,
             "research_item_id": research_item_id,
-            "pin_drafts_created": draft_count,
+            "pin_drafts_created": pin_state["created"],
+            "pin_drafts_present": pin_state["present"],
+            "pin_graphics_pending": pin_state["unrendered"],
             "article_id": article["id"],
             "article_slug": article["slug"],
         })
-        print(f"[{now()}] Product topic processed: {title}; {draft_count} Pin drafts queued")
+        print(f"[{now()}] Product topic processed: {title}; {pin_state['present']} Pin drafts present, {pin_state['unrendered']} graphics pending")
     except Exception as exc:
         db("agent_tasks", "PATCH", {
             "status": "failed", "error_message": str(exc)[:1500], "completed_at": now()
