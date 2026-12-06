@@ -21,12 +21,18 @@ class ScheduledMarketScanTests(unittest.TestCase):
         return calls
 
     def test_completed_scan_suppresses_new_daily_scan(self):
-        responses = {
-            ("agent_research_runs", "select=id&run_type=eq.market_scan&status=eq.completed&created_at=gte." + "unused"): [{"id": "done"}],
-        }
-        calls = self.run_scheduler(responses)
-        # Match by query semantics rather than the current timestamp.
-        self.assertEqual(sum(1 for _, method, _, _ in calls if method == "POST"), 0)
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_research_runs" and "status=eq.completed" in query:
+                return [{"id": "done"}]
+            return []
+
+        with patch.dict(os.environ, {"AUTO_SCAN_INTERVAL_HOURS": "24"}):
+            with patch.object(worker, "db", side_effect=fake_db):
+                worker.ensure_scheduled_market_scan()
+        self.assertFalse(any(method == "POST" for _, method, _, _ in calls))
 
     def test_recent_failure_obeys_retry_cooldown(self):
         calls = []
