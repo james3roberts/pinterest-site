@@ -12,7 +12,6 @@ approves everything before it is published.
 - React Router
 - Supabase (auth, Postgres database, row-level security)
 - Tiptap (rich-text article editor)
-- Netlify (hosting)
 
 ## Running locally
 
