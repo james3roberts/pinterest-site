@@ -221,31 +221,29 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
                 source_urls.append(item["url"])
             source_urls = source_urls[-50:]
         else:
-            created = db("agent_opportunities", "POST", {
-                "niche": niche,
-                "opportunity_title": title,
-                "opportunity_type": kind,
-                "score": score,
-                "score_explanation": why,
-                "evidence": [incoming_evidence],
-                "source_urls": [item["url"]] if item["url"] else [],
-                "last_seen_at": observed_at,
-            })
-            opportunity_id = created[0]["id"]
-            evidence = None
-            source_urls = None
+            opportunity_id = None
+            evidence = [incoming_evidence]
+            source_urls = [item["url"]] if item["url"] else []
+
+        # Score against the complete evidence set on both first discovery and
+        # later scans. Previously first-discovery evidence stayed at the base
+        # score until a subsequent scan happened.
+        score, why = score_with_evidence(score, why, evidence)
+        opportunity_payload = {
+            "niche": niche,
+            "opportunity_title": title,
+            "opportunity_type": kind,
+            "score": score,
+            "score_explanation": why,
+            "evidence": evidence,
+            "source_urls": source_urls,
+            "last_seen_at": observed_at,
+        }
         if existing:
-            score, why = score_with_evidence(score, why, evidence)
-            db("agent_opportunities", "PATCH", {
-                "niche": niche,
-                "opportunity_title": title,
-                "opportunity_type": kind,
-                "score": score,
-                "score_explanation": why,
-                "evidence": evidence,
-                "source_urls": source_urls,
-                "last_seen_at": observed_at,
-            }, f"id=eq.{opportunity_id}")
+            db("agent_opportunities", "PATCH", opportunity_payload, f"id=eq.{opportunity_id}")
+        else:
+            created = db("agent_opportunities", "POST", opportunity_payload)
+            opportunity_id = created[0]["id"]
 
     # Nullable opportunity_id is intentional: it preserves trends that have
     # not yet matched a known product category for future niche discovery.

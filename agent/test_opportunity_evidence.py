@@ -131,6 +131,37 @@ class OpportunityEvidenceTests(unittest.TestCase):
         self.assertGreater(entry["last_seen_at"], first_seen)
         self.assertEqual(entry["observed_at"], entry["last_seen_at"])
 
+    def test_first_discovery_is_scored_with_its_initial_evidence(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return []
+            if table == "agent_opportunities" and method == "POST":
+                return [{"id": "opp-new"}]
+            if table == "agent_research_items" and method == "GET":
+                return []
+            return []
+
+        signal = {
+            "title": "best backpack",
+            "source": "Google Trends RSS",
+            "url": "https://example.com/new",
+            "summary": "Initial signal",
+        }
+        with patch.object(worker, "db", side_effect=fake_db):
+            with patch.object(worker, "queue_automatic_product_scout"):
+                worker.upsert_opportunity(signal, "run-new")
+
+        payload = next(
+            payload for table, method, payload, _ in calls
+            if table == "agent_opportunities" and method == "POST"
+        )
+        self.assertEqual(payload["score_explanation"]["evidence_freshness_score"], 20)
+        self.assertEqual(payload["score_explanation"]["latest_observation_age_days"], 0)
+        self.assertEqual(payload["evidence"][0]["first_seen_at"], payload["evidence"][0]["last_seen_at"])
+
     def test_evidence_history_is_bounded(self):
         prior = {
             "id": "opp-1",
