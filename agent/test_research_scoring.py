@@ -31,6 +31,7 @@ class CommercialScoringTests(unittest.TestCase):
         _, _, explanation, niche = score_term("gift ideas for dog lovers")
         self.assertIsNotNone(niche)
         self.assertEqual(explanation["affiliate_fit_score"], 0)
+        self.assertEqual(explanation["affiliate_route_status"], "unverified")
 
     def test_sports_merchandise_buying_intent_is_allowed(self):
         for query in ("best football jerseys", "best gifts for football fans"):

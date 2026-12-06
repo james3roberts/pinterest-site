@@ -197,7 +197,7 @@ export default function Agent() {
               {item.score_explanation?.buyer_intent_score !== undefined && <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
                 <span>Buyer intent: <strong>{item.score_explanation.buyer_intent_score}/100</strong></span>
                 <span>Product fit: <strong>{item.score_explanation.product_fit_score}/100</strong></span>
-                <span>Affiliate fit: <strong>{item.score_explanation.affiliate_fit_score}/100</strong></span>
+                <span>Affiliate route: <strong>{item.score_explanation.affiliate_route_status === "verified" ? "Verified" : "Unverified"}</strong></span>
                 <span>Evidence: <strong>{item.score_explanation.evidence_quality_score}/100</strong></span>
                 <span>Content: <strong>{item.score_explanation.content_potential_score}/100</strong></span>
               </div>}

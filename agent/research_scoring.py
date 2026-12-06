@@ -216,6 +216,7 @@ def score_term(term: str) -> tuple[float, str, dict, str | None]:
         "buyer_intent_score": buyer_score,
         "product_fit_score": product_fit,
         "affiliate_fit_score": affiliate_fit,
+        "affiliate_route_status": "unverified",
         "evidence_quality_score": evidence_quality,
         "content_potential_score": content_potential,
         "commercial_score": commercial_score,

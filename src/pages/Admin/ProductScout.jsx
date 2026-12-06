@@ -24,7 +24,7 @@ export default function ProductScout() {
   const load = useCallback(async () => {
     setLoading(true);
     const [opp, signals, cand] = await Promise.all([
-      supabase.from("agent_opportunities").select("id,niche,opportunity_title,score,status").in("status", ["discovered", "approved"]).order("score", { ascending: false }).limit(30),
+      supabase.from("agent_opportunities").select("id,niche,opportunity_title,score,status,score_explanation,evidence").in("status", ["discovered", "approved"]).order("score", { ascending: false }).limit(30),
       supabase.from("agent_research_items").select("id,headline,summary,source_name,observed_at,metadata").eq("source_name", "Pinterest Trends (manual import)").order("observed_at", { ascending: false }).limit(30),
       supabase.from("agent_product_candidates").select("*").order("created_at", { ascending: false }).limit(50),
     ]);
@@ -249,7 +249,9 @@ export default function ProductScout() {
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="border-b border-stone-100 p-5"><h2 className="font-bold">Promising opportunities</h2><p className="text-sm text-stone-500">Turn a market signal into an Amazon product search.</p></div>
-          {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{opportunities.map((opp) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p></div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Queue Amazon product search"}</button></div>)}</div>}
+          {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{opportunities.map((opp) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p>
+<p className="mt-1 text-xs text-stone-500">Buyer intent {opp.score_explanation?.buyer_intent_score ?? "—"}/100 · Product fit {opp.score_explanation?.product_fit_score ?? "—"}/100 · Evidence {opp.score_explanation?.evidence_quality_score ?? "—"}/100 · Affiliate route: unverified</p>
+<p className="text-xs text-stone-400">{opp.score_explanation?.qualification_reason || "Research signal only; product and affiliate checks are still required."}</p></div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Queue Amazon product search"}</button></div>)}</div>}
         </section>
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="border-b border-stone-100 p-5"><h2 className="font-bold text-stone-900">Pinterest trends to investigate</h2><p className="text-sm text-stone-500">These imported signals are not qualified opportunities. Queue one to create a linked product-search lead and manually investigate whether real products and monetization paths exist.</p></div>
