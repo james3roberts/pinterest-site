@@ -51,5 +51,7 @@ jobs:
           cache: "npm"
       - name: Install dependencies
         run: npm ci
+      - name: Run frontend utility tests
+        run: npm run test:unit
       - name: Build Vite application
         run: npm run build

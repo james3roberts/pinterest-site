@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-
-function amazonProductAsin(value) {
-  try {
-    const url = new URL(String(value || "").trim());
-    const hostAllowed = url.protocol === "https:" &&
-      (url.hostname === "amazon.com" || url.hostname.endsWith(".amazon.com"));
-    if (!hostAllowed) return null;
-    const match = url.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})(?:\/|$)/i)
-      || url.pathname.match(/\/exec\/obidos\/ASIN\/([A-Z0-9]{10})(?:\/|$)/i);
-    return match ? match[1].toUpperCase() : null;
-  } catch { return null; }
-}
+import { amazonProductAsin, safeAffiliateStatus } from "../../lib/productEvidence";
 
 const angles = [
   { name: "Problem / solution", title: (p) => `A smarter way to handle ${p}`, description: (p) => `Looking for a better ${p}? See what to check before choosing one, including practical features, fit, and value.` },
@@ -135,7 +124,7 @@ export default function ProductScout() {
       review_count: reviews,
       delivery_estimate: (form.delivery_estimate ?? candidate.delivery_estimate ?? "").trim() || null,
       listing_evidence_url: amazonUrl,
-      affiliate_status: form.affiliate_status || candidate.affiliate_status || "unknown",
+      affiliate_status: safeAffiliateStatus(candidate.affiliate_status),
     }).eq("id", candidate.id);
     if (updateError) setError("Could not save listing observations: " + updateError.message);
     else {
@@ -182,7 +171,7 @@ export default function ProductScout() {
       delivery_estimate: delivery,
       listing_evidence_url: amazonUrl,
       listing_verified_at: new Date().toISOString(),
-      affiliate_status: form.affiliate_status || candidate.affiliate_status || "unknown",
+      affiliate_status: safeAffiliateStatus(candidate.affiliate_status),
       status: "verified",
     }).eq("id", candidate.id);
     if (updateError) setError(updateError.message);
@@ -299,7 +288,7 @@ export default function ProductScout() {
                 <label className="text-xs font-semibold text-stone-600">Rating (out of 5)<input type="number" min="0" max="5" step="0.1" value={field("rating", candidate.rating)} onChange={(e) => change(candidate.id, "rating", e.target.value)} placeholder="e.g. 4.6" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Review count<input type="number" min="0" step="1" value={field("review_count", candidate.review_count)} onChange={(e) => change(candidate.id, "review_count", e.target.value)} placeholder="e.g. 1240" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Delivery estimate<input value={field("delivery_estimate", candidate.delivery_estimate)} onChange={(e) => change(candidate.id, "delivery_estimate", e.target.value)} placeholder="Exact estimate shown for your address" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
-                <label className="text-xs font-semibold text-stone-600">Affiliate status<select value={field("affiliate_status", candidate.affiliate_status)} onChange={(e) => change(candidate.id, "affiliate_status", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"><option value="unknown">Unknown / not checked</option><option value="eligible">Eligible / approved</option><option value="ineligible">Ineligible</option><option value="not_approved">JRC not approved yet</option></select></label>
+                <label className="text-xs font-semibold text-stone-600">Affiliate status<select value={safeAffiliateStatus(field("affiliate_status", candidate.affiliate_status))} onChange={(e) => change(candidate.id, "affiliate_status", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"><option value="unknown">Unknown / not checked</option> <option value="ineligible">Ineligible</option><option value="not_approved">JRC not approved yet</option></select></label>
               </div>
               <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => saveListingObservations(candidate)} disabled={!!busy} className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{busy === candidate.id ? "Saving…" : "Save listing observations"}</button><button onClick={() => saveVerification(candidate)} disabled={!!busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Mark listing details checked</button><button onClick={() => createPinDrafts(candidate)} disabled={!!busy || candidate.status !== "verified"} className="rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-40">Generate 2 Pin drafts</button></div>
               {candidate.status === "verified" || candidate.status === "pin_drafts_created" ? <p className="mt-3 text-xs text-stone-500">Listing details checked {candidate.listing_verified_at ? new Date(candidate.listing_verified_at).toLocaleString() : "—"} · Rating {candidate.rating}/5 · {candidate.review_count} reviews · Delivery: {candidate.delivery_estimate} · Affiliate approval: {candidate.affiliate_status}. No affiliate destination is attached here.</p> : null}
