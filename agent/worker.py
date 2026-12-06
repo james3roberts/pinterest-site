@@ -343,7 +343,9 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
         "select=id,image_url&product_candidate_id=eq." + candidate_filter + "&agent_generated=eq.true&order=created_at.asc") or []
     created = []
     if not existing:
-        rows = build_pin_drafts(title)
+        # Keep early batches small; the limit is configurable without a code change.
+        pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "2")
+        rows = build_pin_drafts(title, max_drafts=pin_limit)
         for row in rows:
             row["product_candidate_id"] = candidate_id
             row["opportunity_id"] = opportunity_id

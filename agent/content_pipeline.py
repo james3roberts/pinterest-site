@@ -46,7 +46,12 @@ def category_checks(topic: str) -> tuple[str, ...]:
         return CATEGORY_CHECKS["gifts"]
     return CATEGORY_CHECKS["general"]
 
-def build_pin_drafts(product_title: str) -> list[dict]:
+def build_pin_drafts(product_title: str, max_drafts: int = 2) -> list[dict]:
+    """Build a small, configurable set of distinct, source-honest shopping Pins.
+
+    Five creative angles are available, but the default batch is two. This keeps
+    early review/storage volume low while allowing the target to be raised later.
+    """
     topic = clean_topic(product_title)
     checks = category_checks(topic)
     checklist = "; ".join(checks[:3])
@@ -62,9 +67,13 @@ def build_pin_drafts(product_title: str) -> list[dict]:
         ("Decision guide", f"A Smarter Way to Compare {topic}",
          f"Make a short list before buying {topic}: {checks[0]}, {checks[1]}, and {checks[4]}. Verify measurements, specifications, and seller policies on the live listing."),
     ]
+    try:
+        limit = max(1, min(len(rows), int(max_drafts)))
+    except (TypeError, ValueError):
+        limit = 2
     return [{
         "title": title[:100], "description": description[:500],
         "creative_angle": angle, "pin_type": "commercial", "status": "draft",
         "destination_url": None, "keywords": [topic, "buying guide", "product comparison"],
         "agent_generated": True,
-    } for angle, title, description in rows]
+    } for angle, title, description in rows[:limit]]
