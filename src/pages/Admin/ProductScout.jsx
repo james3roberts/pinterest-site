@@ -89,6 +89,40 @@ export default function ProductScout() {
     setBusy("");
   }
 
+  async function saveListingObservations(candidate) {
+    const form = forms[candidate.id] || {};
+    const ratingText = form.rating ?? candidate.rating ?? "";
+    const reviewsText = form.review_count ?? candidate.review_count ?? "";
+    const priceText = form.price ?? candidate.price ?? "";
+    const amazonUrl = (form.amazon_url ?? candidate.amazon_url ?? "").trim();
+    const rating = Number(ratingText);
+    const reviews = Number(reviewsText);
+    const price = Number(priceText);
+    if (!amazonUrl || priceText === "" || ratingText === "" || reviewsText === "" ||
+        !Number.isFinite(price) || price < 0 ||
+        !Number.isFinite(rating) || rating < 0 || rating > 5 ||
+        !Number.isInteger(reviews) || reviews < 0) {
+      setError("Enter the exact product URL, current price, star rating, and review count before saving listing observations.");
+      return;
+    }
+    setBusy(candidate.id); setError(""); setNotice("");
+    const { error: updateError } = await supabase.from("agent_product_candidates").update({
+      amazon_url: amazonUrl,
+      price,
+      rating,
+      review_count: reviews,
+      delivery_estimate: (form.delivery_estimate ?? candidate.delivery_estimate ?? "").trim() || null,
+      listing_evidence_url: amazonUrl,
+      affiliate_status: form.affiliate_status || candidate.affiliate_status || "unknown",
+    }).eq("id", candidate.id);
+    if (updateError) setError("Could not save listing observations: " + updateError.message);
+    else {
+      setNotice("Listing observations saved. The candidate remains unverified until delivery and authorized image permission are recorded.");
+      await load();
+    }
+    setBusy("");
+  }
+
   async function saveVerification(candidate) {
     const form = forms[candidate.id] || {};
     const rating = Number(form.rating ?? candidate.rating);
@@ -215,7 +249,7 @@ export default function ProductScout() {
                 <label className="text-xs font-semibold text-stone-600">Delivery estimate<input value={field("delivery_estimate", candidate.delivery_estimate)} onChange={(e) => change(candidate.id, "delivery_estimate", e.target.value)} placeholder="Exact estimate shown for your address" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Affiliate status<select value={field("affiliate_status", candidate.affiliate_status)} onChange={(e) => change(candidate.id, "affiliate_status", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"><option value="unknown">Unknown / not checked</option><option value="eligible">Eligible / approved</option><option value="ineligible">Ineligible</option><option value="not_approved">JRC not approved yet</option></select></label>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => saveVerification(candidate)} disabled={!!busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === candidate.id ? "Saving…" : "Save verified listing details"}</button><button onClick={() => createPinDrafts(candidate)} disabled={!!busy || candidate.status !== "verified"} className="rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-40">Generate 5 Pin drafts</button></div>
+              <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => saveListingObservations(candidate)} disabled={!!busy} className="rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{busy === candidate.id ? "Saving…" : "Save listing observations"}</button><button onClick={() => saveVerification(candidate)} disabled={!!busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Mark listing verified</button><button onClick={() => createPinDrafts(candidate)} disabled={!!busy || candidate.status !== "verified"} className="rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-40">Generate 5 Pin drafts</button></div>
               {candidate.status === "verified" || candidate.status === "pin_drafts_created" ? <p className="mt-3 text-xs text-stone-500">Verified {candidate.listing_verified_at ? new Date(candidate.listing_verified_at).toLocaleString() : "—"} · Rating {candidate.rating}/5 · {candidate.review_count} reviews · Delivery: {candidate.delivery_estimate} · Affiliate: {candidate.affiliate_status}</p> : null}
             </article>;
           })}
