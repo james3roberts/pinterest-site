@@ -64,6 +64,20 @@ export default function Agent() {
     setWorking(false);
   }
 
+  async function queuePinterestScan() {
+    setWorking(true);
+    setNotice("");
+    setError("");
+    const { error: insertError } = await supabase.from("agent_tasks").insert({
+      task_type: "pinterest_trends_scan",
+      status: "pending",
+      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50 },
+    });
+    if (insertError) setError(insertError.message);
+    else setNotice("Pinterest Trends API scan queued. It requires an approved API access token in the Ubuntu worker's private agent/.env file.");
+    setWorking(false);
+  }
+
   async function importPinterestTrends() {
     const rows = pinterestTrendText.split("\\n").map((line) => line.trim()).filter(Boolean).map((line) => {
       const [headline, growth = "", category = "", dateRange = ""] = line.split("|").map((part) => part.trim());
@@ -139,7 +153,10 @@ export default function Agent() {
           <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Queue a scan from your phone. The local Ubuntu worker performs the research and writes findings to Supabase. No computer-side login is required once its service is configured.</p>
             {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
           </div>
-          <button onClick={queueScan} disabled={working} className="shrink-0 rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Queue market scan"}</button>
+          <div className="flex shrink-0 flex-col gap-2">
+            <button onClick={queueScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Queue market scan"}</button>
+            <button onClick={queuePinterestScan} disabled={working} className="rounded-lg border border-stone-300 px-5 py-3 text-sm font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-50">Queue Pinterest Trends API scan</button>
+          </div>
         </section>
 
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
