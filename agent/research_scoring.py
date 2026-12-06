@@ -101,9 +101,7 @@ BUYER_PHRASES = {
 }
 CONTEXT_WORDS = {
     "score", "scores", "match", "matches", "prediction", "symptoms", "variant",
-    "news", "election", "football", "basketball", "baseball", "soccer", "hockey",
-    "tennis", "golf", "rugby", "cricket", "volleyball", "wrestling", "nascar",
-    "formula", "racing", "bowl", "playoff", "playoffs", "quarterfinal",
+    "news", "election", "bowl", "playoff", "playoffs", "quarterfinal",
     "semifinal", "championship", "touchdown", "kickoff", "coach", "stadium",
     "athletics", "injury", "trade", "roster", "standings",
 }
