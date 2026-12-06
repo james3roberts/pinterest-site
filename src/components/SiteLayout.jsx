@@ -37,6 +37,10 @@ export default function SiteLayout() {
             commission at no additional cost to you.
           </p>
 
+          <div className="mt-6 flex gap-5 text-xs text-stone-400">
+            <Link to="/privacy" className="hover:text-white">Privacy Policy</Link>
+          </div>
+
           <p className="mt-8 text-xs text-stone-500">
             © {new Date().getFullYear()} JRC. All rights reserved.
           </p>
