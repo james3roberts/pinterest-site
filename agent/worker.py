@@ -841,6 +841,22 @@ def ensure_scheduled_market_scan() -> None:
         })
         print(f"[{now()}] Queued scheduled market scan")
 
+def startup_recovery_with_retry(max_attempts: int | None = None) -> bool:
+    """Retry the initial Supabase recovery if the network is not ready at boot."""
+    attempts = max_attempts or max(1, min(10, int(os.getenv("STARTUP_RECOVERY_ATTEMPTS", "5"))))
+    for attempt in range(attempts):
+        try:
+            recover_stale_tasks()
+            return True
+        except Exception as exc:
+            if attempt + 1 >= attempts:
+                raise
+            delay = min(60, 5 * (2 ** attempt))
+            print(f"[{now()}] Startup recovery unavailable ({exc}); retrying in {delay}s")
+            time.sleep(delay)
+    return False
+
+
 def main() -> None:
     load_env()
     missing = [name for name in ("SUPABASE_URL",) if not os.getenv(name)]
@@ -848,8 +864,11 @@ def main() -> None:
         missing.append("SUPABASE_SECRET_KEY")
     if missing:
         raise SystemExit("Missing required environment variables: " + ", ".join(missing))
+    poll_seconds = int(os.getenv("POLL_SECONDS", "45"))
+    if poll_seconds < 5 or poll_seconds > 3600:
+        raise SystemExit("POLL_SECONDS must be between 5 and 3600")
     print(f"[{now()}] JRC Market Hunter worker starting")
-    recover_stale_tasks()
+    startup_recovery_with_retry()
     last_schedule_check = 0.0
     while True:
         try:

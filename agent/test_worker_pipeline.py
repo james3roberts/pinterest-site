@@ -147,7 +147,7 @@ class ProductScoutPipelineTests(unittest.TestCase):
             if table == "agent_research_items" and method == "GET":
                 return []
             if table == "agent_product_candidates" and method == "GET":
-                return [{"id": "candidate-verified", "status": "listing_verified"}]
+                return [{"id": "candidate-verified", "status": "verified"}]
             if table == "pinterest_pins" and method == "GET":
                 return [
                     {"id": "pin-1", "title": "What to Check Before Buying insulated lunch bags",
