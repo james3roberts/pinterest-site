@@ -109,7 +109,7 @@ export default function ProductScout() {
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5">
           <div><Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link><h1 className="mt-1 text-2xl font-bold text-stone-900">Product Scout</h1><p className="mt-1 text-sm text-stone-500">Product leads, listing checks, and five-angle Pin drafts</p></div>
-          <Link to="/admin/agent" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Market Hunter</Link>
+          <div className="flex gap-2"><Link to="/admin/pins" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Pin Review</Link><Link to="/admin/agent" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Market Hunter</Link></div>
         </div>
       </header>
       <div className="mx-auto max-w-7xl space-y-6 px-5 py-8">
