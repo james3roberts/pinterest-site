@@ -34,18 +34,13 @@ export default function ProductScout() {
 
   async function createLead(opportunity) {
     setBusy(opportunity.id); setError(""); setNotice("");
-    const search = new URL("https://www.amazon.com/s");
-    search.searchParams.set("k", opportunity.opportunity_title);
-    const { error: insertError } = await supabase.from("agent_product_candidates").insert({
-      opportunity_id: opportunity.id,
-      product_title: opportunity.opportunity_title,
-      marketplace: "amazon.com",
-      amazon_search_url: search.toString(),
-      status: "needs_listing_review",
-      research_notes: "Search lead generated from a JRC market opportunity. Product, rating, reviews, delivery, and affiliate eligibility have not yet been verified.",
+    const { error: insertError } = await supabase.from("agent_tasks").insert({
+      task_type: "product_scout",
+      status: "pending",
+      input: { opportunity_id: opportunity.id, requested_from: "product_scout_dashboard" },
     });
     if (insertError) setError(insertError.message);
-    else { setNotice("Amazon product search lead created. Open the search and verify an actual listing."); await load(); }
+    else setNotice("Product research queued. The Ubuntu worker will create an Amazon search lead when it picks up the task.");
     setBusy("");
   }
 
@@ -126,7 +121,7 @@ export default function ProductScout() {
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="border-b border-stone-100 p-5"><h2 className="font-bold">Promising opportunities</h2><p className="text-sm text-stone-500">Turn a market signal into an Amazon product search.</p></div>
-          {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{opportunities.map((opp) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p></div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Create Amazon search lead"}</button></div>)}</div>}
+          {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{opportunities.map((opp) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p></div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Queue Amazon product search"}</button></div>)}</div>}
         </section>
         <section className="space-y-4">
           <div><h2 className="text-xl font-bold text-stone-900">Product candidates</h2><p className="text-sm text-stone-500">Complete listing checks before generating Pins.</p></div>
