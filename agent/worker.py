@@ -77,6 +77,7 @@ from pinterest_trends import fetch_trending_keywords, to_research_items
 from content_pipeline import build_pin_drafts
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
+from product_evidence import opportunity_source_fields
 
 
 def collect_google_trends() -> list[dict]:
@@ -382,14 +383,17 @@ def process_product_scout(task: dict) -> None:
             opportunity = rows[0]
             title = opportunity["opportunity_title"]
             search_query = title
+            source_rows = db(
+                "agent_research_items", "GET", None,
+                "select=id,source_name,source_url,headline,summary,observed_at,metadata"
+                "&opportunity_id=eq." + urllib.parse.quote(str(opportunity["id"]), safe="")
+                + "&order=observed_at.desc&limit=1",
+            )
+            source_signal = source_rows[0] if source_rows else None
             candidate_payload.update({
                 "opportunity_id": opportunity["id"],
                 "product_title": title,
-                "research_notes": (
-                    f"Generated from {opportunity['niche']} opportunity (signal score "
-                    f"{opportunity['score']}). This is a search lead only. Product details, "
-                    "ratings, reviews, delivery, and affiliate eligibility are unverified."
-                ),
+                **opportunity_source_fields(opportunity, source_signal),
             })
         else:
             signals = db(
