@@ -67,9 +67,25 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
     req = urllib.request.Request(url, data=data, headers={
         **headers, "Content-Type": "application/json"
     }, method=method)
-    with urllib.request.urlopen(req, timeout=25) as response:
-        raw = response.read()
-        return json.loads(raw) if raw else None
+
+    # Retry only reads. Replaying POST/PATCH after a timeout can duplicate a
+    # successful insert or make a conditional task claim appear to be lost.
+    attempts = max(1, min(4, int(os.getenv("SUPABASE_GET_RETRIES", "2")) + 1)) if method == "GET" else 1
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=25) as response:
+                raw = response.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as exc:
+            retryable = exc.code in (408, 429, 500, 502, 503, 504)
+            if not retryable or attempt + 1 >= attempts:
+                raise
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt + 1 >= attempts:
+                raise
+        delay = min(8, 2 ** attempt)
+        time.sleep(delay)
+    raise RuntimeError("Supabase read retry loop exited unexpectedly")
 
 
 from research_scoring import score_term
