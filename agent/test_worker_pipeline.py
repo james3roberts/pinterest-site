@@ -59,7 +59,7 @@ class ProductScoutPipelineTests(unittest.TestCase):
             return []
 
         task = {"id": "task-1", "input": {"opportunity_id": "opportunity-1"}}
-        with patch.object(worker, "db", side_effect=fake_db), \\
+        with patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "log"):
             worker.process_product_scout(task)
 
@@ -91,7 +91,7 @@ class ProductScoutPipelineTests(unittest.TestCase):
             calls.append((table, method, payload, query))
             return []
 
-        with patch.object(worker, "db", side_effect=fake_db), \\
+        with patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "log"):
             worker.process_product_scout({"id": "task-2", "input": {}})
 
