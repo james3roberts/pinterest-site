@@ -41,6 +41,17 @@ The tests cover product-intent qualification, category-only false positives, spo
 
 No Python packages need installing for the current worker.
 
+## External data and affiliate access constraints
+
+Checked December 2026:
+
+- **Google Trends API:** Google's official API remains an alpha with access limited to selected testers. Until JRC is accepted, the worker uses the public Trending Now RSS feed; it does not have reliable programmatic access to arbitrary keyword history or related-query data. See https://developers.google.com/search/apis/trends
+- **Amazon product data:** The Creators API requires final acceptance into Amazon Associates and at least 10 qualifying sales in the previous 30 days before API access. Until eligible, Product Scout must continue using search leads and manually verified listing details. See https://affiliate-program.amazon.com/creatorsapi/docs/
+- **eBay product data:** eBay's Developer Program advertises a free tier and Browse API search, making it a possible additional product-data adapter. Production access and permitted use must be checked before integration. See https://developer.ebay.com/
+- **eBay affiliate promotion:** EPN's current Network Agreement permits affiliate links on social sites that allow them, but lists promotion through generative-AI tools as a method requiring prior written approval. Because JRC uses an AI-assisted content workflow, do not promote eBay links until EPN confirms the workflow is approved. See https://partnernetwork.ebay.com/page/network-agreement
+
+These constraints are why the research engine separates product discovery from affiliate verification and never treats a product search result as proof that JRC can monetize it.
+
 ## Current limitations / next build layers
 - Commercial scoring is a transparent heuristic, not proof of demand, conversion, or sales. Current discovery still uses one Google Trends RSS feed; qualified records require product and affiliate verification.
 - Product Scout currently creates Amazon search leads; human verification is required for Amazon listing data.
