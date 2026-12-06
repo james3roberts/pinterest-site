@@ -6,6 +6,7 @@ and a recognizable consumer product/category. All signals remain stored as raw r
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import re
 
 NICHE_TERMS = {
@@ -118,28 +119,56 @@ SEASONAL_WORDS = {
 
 
 
-def score_with_evidence(base_score: float, explanation: dict, evidence: list[dict]) -> tuple[float, dict]:
-    """Adjust the heuristic score modestly for distinct recorded source types.
+def score_with_evidence(
+    base_score: float,
+    explanation: dict,
+    evidence: list[dict],
+    observed_now: datetime | None = None,
+) -> tuple[float, dict]:
+    """Adjust the heuristic using source diversity and recency of observations.
 
-    Distinct source labels are not proof of independent providers or sales.
-    The evidence component is deliberately capped and remains a small score
-    contribution; affiliate fit is never inferred from trend evidence.
+    Recency means when JRC last observed a signal, not search volume or sales.
+    Source labels are not proof of independent providers.
     """
     updated = dict(explanation)
     sources = {
         str(entry.get("source") or "").strip().casefold()
         for entry in evidence if isinstance(entry, dict) and str(entry.get("source") or "").strip()
     }
-    evidence_quality = min(80, 20 + max(0, len(sources) - 1) * 25)
+    diversity_score = min(80, 20 + max(0, len(sources) - 1) * 25)
+    reference_time = observed_now or datetime.now(timezone.utc)
+    observed_dates = []
+    for entry in evidence:
+        if not isinstance(entry, dict):
+            continue
+        raw_date = entry.get("last_seen_at") or entry.get("observed_at") or entry.get("first_seen_at")
+        if not raw_date:
+            continue
+        try:
+            parsed = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            if parsed <= reference_time:
+                observed_dates.append(parsed.astimezone(timezone.utc))
+        except (TypeError, ValueError):
+            continue
+    freshness_score = 0
+    latest_age_days = None
+    if observed_dates:
+        latest_age_days = max(0, (reference_time - max(observed_dates)).total_seconds() / 86400)
+        freshness_score = 20 if latest_age_days <= 7 else 12 if latest_age_days <= 30 else 5 if latest_age_days <= 90 else 0
+    evidence_quality = min(100, diversity_score + freshness_score)
     prior_quality = float(updated.get("evidence_quality_score", 20))
     adjusted = round(float(base_score) + (evidence_quality - prior_quality) * 0.10, 1)
     updated["evidence_quality_score"] = evidence_quality
     updated["distinct_source_types"] = len(sources)
+    updated["evidence_freshness_score"] = freshness_score
+    updated["latest_observation_age_days"] = round(latest_age_days, 1) if latest_age_days is not None else None
     updated["commercial_score"] = adjusted
     updated["limitations"] = (
         str(updated.get("limitations") or "")
-        + " Distinct source labels modestly increase evidence quality, but do not establish "
-        "independent providers, search volume, product sales, or affiliate eligibility."
+        + " Evidence freshness measures time since JRC last observed a signal, not current demand, "
+        "search volume, product sales, independent-provider validation, or affiliate eligibility."
     ).strip()
     return adjusted, updated
 

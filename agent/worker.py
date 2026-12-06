@@ -184,6 +184,8 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
             "summary": item["summary"],
             "source_url": item["url"],
             "observed_at": observed_at,
+            "first_seen_at": observed_at,
+            "last_seen_at": observed_at,
         }
         if existing:
             opportunity_id = existing[0]["id"]
@@ -198,6 +200,21 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
             }
             if evidence_key not in known_evidence:
                 evidence.append(incoming_evidence)
+            else:
+                # Refresh last-seen time while preserving original discovery time.
+                for entry in evidence:
+                    if not isinstance(entry, dict):
+                        continue
+                    existing_key = (
+                        str(entry.get("source") or ""),
+                        str(entry.get("source_url") or entry.get("url") or ""),
+                        str(entry.get("headline") or "").casefold(),
+                    )
+                    if existing_key == evidence_key:
+                        entry.setdefault("first_seen_at", entry.get("observed_at") or observed_at)
+                        entry["last_seen_at"] = observed_at
+                        entry["observed_at"] = observed_at
+                        break
             evidence = evidence[-30:]
             source_urls = list(existing[0].get("source_urls") or [])
             if item["url"] and item["url"] not in source_urls:
