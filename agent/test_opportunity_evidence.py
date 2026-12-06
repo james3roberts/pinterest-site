@@ -11,7 +11,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
             "id": "opp-1",
             "evidence": [{
                 "source": "Google Trends RSS",
-                "headline": "best backpacks",
+                "headline": "best backpack",
                 "summary": "Earlier signal",
                 "source_url": "https://example.com/one",
                 "observed_at": "2026-12-01T00:00:00+00:00",
@@ -28,7 +28,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
             return []
 
         signal = {
-            "title": "best backpacks",
+            "title": "best backpack",
             "source": "Pinterest Trends API",
             "url": "https://example.com/two",
             "summary": "Independent second signal",
@@ -53,7 +53,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
             "id": "opp-1",
             "evidence": [{
                 "source": "Google Trends RSS",
-                "headline": "best backpacks",
+                "headline": "best backpack",
                 "summary": "Earlier signal",
                 "source_url": "https://example.com/one",
                 "observed_at": "2026-12-01T00:00:00+00:00",
@@ -71,7 +71,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
             return []
 
         signal = {
-            "title": "best backpacks",
+            "title": "best backpack",
             "source": "Google Trends RSS",
             "url": "https://example.com/one",
             "summary": "Updated summary",
@@ -107,7 +107,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
             return []
 
         signal = {
-            "title": "best backpacks",
+            "title": "best backpack",
             "source": "Pinterest Trends API",
             "url": "https://example.com/new",
             "summary": "New signal",
