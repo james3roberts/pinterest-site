@@ -556,12 +556,14 @@ def process_product_scout(task: dict) -> None:
         ) if opportunity_id else (
             "select=id&research_item_id=eq." + urllib.parse.quote(str(research_item_id), safe="") + "&limit=1"
         )
-        existing_candidate = db("agent_product_candidates", "GET", None, existing_query)
+        existing_candidate = db("agent_product_candidates", "GET", None, existing_query.replace("select=id", "select=id,status"))
         if existing_candidate:
             candidate_id = existing_candidate[0]["id"]
+            candidate_status = existing_candidate[0].get("status") or "needs_listing_review"
         else:
             created = db("agent_product_candidates", "POST", candidate_payload)
             candidate_id = created[0]["id"]
+            candidate_status = candidate_payload["status"]
         pin_state = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
         article = create_article_draft_for_candidate(candidate_id, title, opportunity_id)
         db(
@@ -569,7 +571,7 @@ def process_product_scout(task: dict) -> None:
             "product_candidate_id=eq." + urllib.parse.quote(str(candidate_id), safe="")
             + "&agent_generated=eq.true&article_id=is.null",
         )
-        if pin_state["present"]:
+        if pin_state["present"] and candidate_status == "needs_listing_review":
             db("agent_product_candidates", "PATCH", {"status": "pin_drafts_created"}, "id=eq." + str(candidate_id))
         db("agent_tasks", "PATCH", {
             "status": "completed",

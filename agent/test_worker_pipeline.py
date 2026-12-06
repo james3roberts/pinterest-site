@@ -134,6 +134,41 @@ class ProductScoutPipelineTests(unittest.TestCase):
             for table, method, payload, _ in calls
         ))
 
+    def test_retry_does_not_downgrade_verified_candidate_status(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "opportunity-1", "niche": "Kitchen",
+                    "opportunity_title": "insulated lunch bags", "score": 52,
+                }]
+            if table == "agent_research_items" and method == "GET":
+                return []
+            if table == "agent_product_candidates" and method == "GET":
+                return [{"id": "candidate-verified", "status": "listing_verified"}]
+            if table == "pinterest_pins" and method == "GET":
+                return [
+                    {"id": "pin-1", "title": "What to Check Before Buying insulated lunch bags",
+                     "image_url": "https://assets.example/one.png"},
+                    {"id": "pin-2", "title": "insulated lunch bags: 5 Details Worth Comparing",
+                     "image_url": "https://assets.example/two.png"},
+                ]
+            if table == "articles" and method == "GET":
+                return [{"id": "article-1", "title": "Guide", "slug": "guide", "status": "draft"}]
+            return []
+
+        task = {"id": "task-verified-retry", "input": {"opportunity_id": "opportunity-1"}}
+        with patch.object(worker, "db", side_effect=fake_db), patch.object(worker, "log"):
+            worker.process_product_scout(task)
+
+        candidate_updates = [
+            payload for table, method, payload, _ in calls
+            if table == "agent_product_candidates" and method == "PATCH"
+        ]
+        self.assertFalse(any("status" in payload for payload in candidate_updates))
+
     def test_invalid_task_input_fails_without_creating_content(self):
         calls = []
 
