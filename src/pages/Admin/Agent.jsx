@@ -79,9 +79,15 @@ export default function Agent() {
   }
 
   async function importPinterestTrends() {
-    const rows = pinterestTrendText.split("\\n").map((line) => line.trim()).filter(Boolean).map((line) => {
-      const [headline, growth = "", category = "", dateRange = ""] = line.split("|").map((part) => part.trim());
-      return { headline, growth, category, dateRange };
+    const rows = pinterestTrendText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+      const [headline, growth = "", category = "", metric = "", age = "", gender = "", dateRange = "", notes = ""] =
+        line.split("|").map((part) => part.trim());
+      const metricKey = metric.toLowerCase().replace(/[ -]+/g, "_");
+      const metricType = ({
+        outbound_click: "outbound_clicks", outbound_clicks: "outbound_clicks", clicks: "outbound_clicks",
+        save: "saves", saves: "saves", engagement: "engagement", interest: "interest", searches: "interest",
+      })[metricKey] || (metric ? "other" : "not_recorded");
+      return { headline, growth, category, metric, metricType, age, gender, dateRange, notes };
     }).filter((row) => row.headline);
     if (!rows.length) { setError("Paste at least one Pinterest trend, one per line."); return; }
     setImportingTrends(true); setError(""); setNotice("");
@@ -94,9 +100,25 @@ export default function Agent() {
     const payload = rows.map((row) => ({
       run_id: run.id, source_name: "Pinterest Trends (manual import)",
       source_url: "https://trends.pinterest.com/", headline: row.headline.slice(0, 240),
-      summary: [row.category && "Category: " + row.category, row.growth && "Growth: " + row.growth, row.dateRange && "Date range: " + row.dateRange].filter(Boolean).join(" · "),
+      summary: [
+        row.category && "Category: " + row.category,
+        row.growth && "Growth: " + row.growth,
+        row.metric && "Ranked by: " + row.metric,
+        (row.age || row.gender) && "Audience: " + [row.age, row.gender].filter(Boolean).join(" / "),
+        row.dateRange && "Date range: " + row.dateRange,
+        row.notes && "Notes: " + row.notes,
+      ].filter(Boolean).join(" · "),
       observed_at: observedAt,
-      metadata: { record_type: "pinterest_trend_discovery", category: row.category || "Unspecified", growth: row.growth || null, date_range: row.dateRange || null, qualified: false, qualification_reason: "Pinterest trend imported as a demand-discovery signal; product fit, buyer intent, competition, and affiliate route still require research." },
+      metadata: {
+        record_type: "pinterest_trend_discovery", platform: "Pinterest Trends",
+        category: row.category || "Unspecified", growth: row.growth || null,
+        metric_type: row.metricType, metric_label: row.metric || null,
+        audience: { age: row.age || null, gender: row.gender || null },
+        age_group: row.age || null, gender: row.gender || null,
+        date_range: row.dateRange || null, collected_at: observedAt,
+        notes: row.notes || null, qualified: false,
+        qualification_reason: "Pinterest trend imported as demand-discovery evidence; product fit, buyer intent, competition, product availability, and affiliate route still require verification.",
+      },
     }));
     const { error: itemError } = await supabase.from("agent_research_items").insert(payload);
     if (itemError) {
@@ -164,8 +186,8 @@ export default function Agent() {
 
         <section className="rounded-xl border border-stone-200 bg-white p-5">
           <h2 className="font-bold text-stone-900">Import Pinterest Trends</h2>
-          <p className="mt-1 text-sm text-stone-600">Copy trend rows from your Pinterest Trends dashboard. Use one trend per line: Topic | growth | category | date range. These are saved as discovery evidence, not automatically promoted to sales opportunities.</p>
-          <textarea value={pinterestTrendText} onChange={(event) => setPinterestTrendText(event.target.value)} rows={5} placeholder={"Baby Girl Style | 10,001% MoM | Fashion | 9/10/2026–12/3/2026\nKid-Friendly Christmas Crafts | 2,000% MoM | DIY and Crafts | 9/10/2026–12/3/2026"} className="mt-3 w-full rounded-lg border border-stone-300 p-3 text-sm"/>
+          <p className="mt-1 text-sm text-stone-600">Paste one trend per line: Topic | growth | category | ranked-by metric | age | gender | date range | notes. Metric can be outbound clicks, saves, engagement, or interest. Age and gender are optional. Older 4-column rows still work. Imported trends remain discovery evidence until product demand and affiliate paths are checked.</p>
+          <textarea value={pinterestTrendText} onChange={(event) => setPinterestTrendText(event.target.value)} rows={6} placeholder={"Insulated Lunch Bags | +42% | Kitchen & Dining | outbound clicks | 25-34 | Women | Last 90 days | Rising in US\nTravel Jewelry Organizer | +31% | Fashion | saves | All ages | All genders | Last 30 days"} className="mt-3 w-full rounded-lg border border-stone-300 p-3 text-sm"/>
           <button onClick={importPinterestTrends} disabled={importingTrends || !pinterestTrendText.trim()} className="mt-3 rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{importingTrends ? "Importing…" : "Save Pinterest trend signals"}</button>
         </section>
 
@@ -193,6 +215,8 @@ export default function Agent() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2 py-1 text-xs font-semibold ${qualified ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-600"}`}>{qualified ? "Potential opportunity" : "Raw signal"}</span>
                 <span className="text-xs text-stone-400">{item.metadata?.category || "Unclassified"}</span>
+                {item.metadata?.metric_label && <span className="text-xs font-medium text-orange-700">Ranked by {item.metadata.metric_label}</span>}
+                {(item.metadata?.age_group || item.metadata?.gender) && <span className="text-xs text-stone-400">{[item.metadata?.age_group, item.metadata?.gender].filter(Boolean).join(" · ")}</span>}
                 <span className="text-xs text-stone-400">{item.source_name}</span>
               </div>
               <h3 className="mt-2 font-semibold text-stone-900">{item.headline}</h3>
