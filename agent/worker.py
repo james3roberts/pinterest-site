@@ -72,31 +72,36 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
         return json.loads(raw) if raw else None
 
 
-# Broad consumer-product categories. A trend must match at least one before
-# it can enter the opportunity radar; general news and sports are filtered out.
+# Broad consumer-product categories. These are classification hints, not a
+# gate that discards research. Unmatched signals are retained as raw evidence.
 NICHE_TERMS = {
-    "Outdoor & Seasonal Gear": {"heated", "thermal", "insulated", "winter", "snow", "camping", "hiking", "fishing", "tent", "sleeping", "cooler", "lantern", "backpack", "outdoor"},
-    "Beauty & Personal Care": {"beauty", "skincare", "skin", "makeup", "cosmetic", "hair", "shampoo", "serum", "fragrance", "perfume", "nail"},
-    "Fashion & Accessories": {"fashion", "clothing", "dress", "coat", "jacket", "boots", "shoes", "sneakers", "handbag", "purse", "jewelry", "watch", "sunglasses"},
-    "Home & Decor": {"home", "decor", "furniture", "bedding", "mattress", "curtain", "lamp", "rug", "pillow", "patio"},
-    "Kitchen & Appliances": {"kitchen", "coffee", "mixer", "blender", "air", "fryer", "cookware", "pan", "knife", "vacuum", "espresso"},
-    "Pets": {"pet", "dog", "puppy", "cat", "kitten", "aquarium", "leash", "crate", "litter", "toy"},
-    "Tools & Workwear": {"tool", "drill", "saw", "gloves", "workwear", "workboot", "hardhat", "vest", "safety", "heater", "measuring"},
-    "Tech & Gaming": {"headphones", "earbuds", "phone", "laptop", "tablet", "monitor", "keyboard", "mouse", "gaming", "console", "camera", "charger"},
-    "Fitness & Outdoors": {"fitness", "workout", "gym", "camping", "hiking", "fishing", "bike", "bicycle", "treadmill", "yoga", "luggage", "travel"},
-    "Organization & Cleaning": {"organizer", "storage", "cleaning", "mop", "shelf", "shelving", "container", "label", "laundry"},
-    "Toys & Gifts": {"gift", "gifts", "toy", "toys", "boardgame", "puzzle", "craft", "hobby"},
-    "Garden & Outdoor Living": {"garden", "gardening", "lawn", "grill", "bbq", "firepit", "planter", "greenhouse"},
+    "Outdoor & Seasonal Gear": {"heated", "thermal", "insulated", "winter", "snow", "camping", "hiking", "fishing", "tent", "sleeping", "cooler", "lantern", "backpack", "outdoor", "ski", "snowboard"},
+    "Beauty & Personal Care": {"beauty", "skincare", "skin", "makeup", "cosmetic", "hair", "shampoo", "serum", "fragrance", "perfume", "nail", "mascara", "lipstick", "moisturizer"},
+    "Fashion & Accessories": {"fashion", "clothing", "dress", "coat", "jacket", "boots", "shoes", "sneakers", "handbag", "purse", "jewelry", "watch", "sunglasses", "jeans", "leggings"},
+    "Home & Decor": {"home", "decor", "furniture", "bedding", "mattress", "curtain", "lamp", "rug", "pillow", "patio", "sofa", "couch"},
+    "Kitchen & Appliances": {"kitchen", "coffee", "mixer", "blender", "fryer", "cookware", "pan", "knife", "vacuum", "espresso", "airfryer", "keurig"},
+    "Pets": {"pet", "dog", "puppy", "cat", "kitten", "aquarium", "leash", "crate", "litter", "toy", "puppies", "kittens"},
+    "Tools & Workwear": {"tool", "drill", "saw", "gloves", "workwear", "workboot", "hardhat", "vest", "safety", "heater", "measuring", "screwdriver"},
+    "Tech & Gaming": {"headphones", "earbuds", "phone", "laptop", "tablet", "monitor", "keyboard", "mouse", "gaming", "game", "console", "camera", "charger", "smartwatch"},
+    "Fitness & Outdoors": {"fitness", "workout", "gym", "camping", "hiking", "fishing", "bike", "bicycle", "treadmill", "yoga", "luggage", "travel", "running", "weights"},
+    "Organization & Cleaning": {"organizer", "storage", "cleaning", "mop", "shelf", "shelving", "container", "label", "laundry", "vacuum"},
+    "Toys & Gifts": {"gift", "gifts", "toy", "toys", "boardgame", "puzzle", "craft", "hobby", "lego", "doll"},
+    "Garden & Outdoor Living": {"garden", "gardening", "lawn", "grill", "bbq", "firepit", "planter", "greenhouse", "patio"},
 }
 COMMERCIAL_WORDS = {
     "gift": 12, "gifts": 12, "best": 8, "review": 10, "buy": 12,
     "price": 10, "sale": 10, "deal": 10, "compare": 8, "vs": 6,
     "ideas": 5, "organizer": 8, "storage": 7, "skincare": 8,
     "vacuum": 8, "coffee": 6, "mixer": 8, "jacket": 9, "boots": 8,
-    "shoes": 8, "headphones": 8, "blender": 8, "luggage": 7, "heated": 9, "thermal": 8, "insulated": 8, "winter": 6, "camping": 7, "hiking": 6,
+    "shoes": 8, "headphones": 8, "blender": 8, "luggage": 7, "heated": 9,
+    "thermal": 8, "insulated": 8, "winter": 6, "camping": 7, "hiking": 6,
+    "sale": 10, "discount": 9, "cheap": 7, "affordable": 7, "under": 4,
 }
-INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial"}
-CATEGORY_EXCLUSIONS = {"game", "games", "score", "scores", "match", "matches", "live", "news", "prediction", "symptoms", "variant"}
+INFORMATION_WORDS = {"how", "why", "ideas", "tips", "guide", "tutorial", "explained"}
+SEASONAL_WORDS = {"winter", "summer", "spring", "fall", "autumn", "holiday", "christmas", "halloween", "easter", "valentines", "thanksgiving", "backtoschool"}
+# These words indicate that a trend may be news/event/medical rather than
+# product-oriented. They lower qualification confidence; they never erase data.
+NON_PRODUCT_CONTEXT_WORDS = {"score", "scores", "match", "matches", "prediction", "symptoms", "variant", "news", "election"}
 
 
 def score_term(term: str) -> tuple[float, str, dict, str | None]:
@@ -105,22 +110,35 @@ def score_term(term: str) -> tuple[float, str, dict, str | None]:
         niche for niche, terms in NICHE_TERMS.items()
         if words.intersection(terms)
     ]
-    if not matched_niches or words.intersection(CATEGORY_EXCLUSIONS):
-        return 0.0, "evergreen", {"method": "category relevance filter", "qualified": False}, None
-
+    context_flags = sorted(words.intersection(NON_PRODUCT_CONTEXT_WORDS))
     commercial = sum(weight for word, weight in COMMERCIAL_WORDS.items() if word in words)
     informational = sum(1 for word in INFORMATION_WORDS if word in words)
-    # Transparent relevance heuristic, not a demand, sales, or conversion forecast.
-    score = min(88.0, 28.0 + 12.0 * len(matched_niches) + commercial + min(informational * 2, 8))
-    kind = "informational" if informational and not commercial else "evergreen"
+    seasonal = bool(words.intersection(SEASONAL_WORDS))
+
+    # A signal qualifies only when it has a consumer category and no strong
+    # non-product context flag. Every signal is still saved as research evidence.
+    qualified = bool(matched_niches) and not context_flags
+    score = 0.0
+    if qualified:
+        score = min(92.0, 30.0 + 10.0 * len(matched_niches) + commercial + min(informational * 2, 8))
+    kind = "informational" if informational and not commercial else ("seasonal" if seasonal else "evergreen")
     explanation = {
-        "method": "category relevance heuristic v0.2",
+        "method": "category + intent heuristic v0.3",
+        "qualified": qualified,
         "matched_categories": matched_niches,
         "commercial_keyword_points": commercial,
         "informational_keyword_points": min(informational * 2, 8),
-        "limitations": "A trend mention is not proof of buyer intent, affiliate availability, or sales.",
+        "context_flags": context_flags,
+        "qualification_reason": (
+            "Matched a consumer-product category."
+            if qualified else (
+                "Possible non-product/news context; retained for review."
+                if context_flags else "No known consumer-product category matched; retained as an unclassified signal."
+            )
+        ),
+        "limitations": "A trend mention is not proof of buyer intent, product demand, affiliate availability, or sales.",
     }
-    return score, kind, explanation, matched_niches[0]
+    return score, kind, explanation, (matched_niches[0] if qualified else None)
 
 
 def collect_google_trends() -> list[dict]:
@@ -138,33 +156,40 @@ def collect_google_trends() -> list[dict]:
     return items
 
 
-def upsert_opportunity(item: dict, run_id: str) -> None:
+def upsert_opportunity(item: dict, run_id: str) -> bool:
+    """Save every raw signal; create/update an opportunity only when qualified."""
     title = item["title"][:240]
     score, kind, why, niche = score_term(title)
-    if not niche:
-        return
-    # Keep a stable record and refresh its last-seen timestamp.
-    encoded_title = urllib.parse.quote(title, safe="")
-    existing = db(
-        "agent_opportunities",
-        query=f"select=id,niche,opportunity_title&opportunity_title=eq.{encoded_title}&limit=1",
-    )
-    row = {
-        "niche": niche,
-        "opportunity_title": title,
-        "opportunity_type": kind,
-        "score": score,
-        "score_explanation": why,
-        "evidence": [{"source": item["source"], "headline": title, "summary": item["summary"], "observed_at": now()}],
-        "source_urls": [item["url"]],
-        "last_seen_at": now(),
-    }
-    if existing:
-        db("agent_opportunities", "PATCH", row, f"id=eq.{existing[0]['id']}")
-        opportunity_id = existing[0]["id"]
-    else:
-        created = db("agent_opportunities", "POST", row)
-        opportunity_id = created[0]["id"]
+    opportunity_id = None
+
+    if niche:
+        # Match the composite unique key so similarly named items in different
+        # categories cannot accidentally update one another.
+        encoded_title = urllib.parse.quote(title, safe="")
+        encoded_niche = urllib.parse.quote(niche, safe="")
+        existing = db(
+            "agent_opportunities",
+            query=f"select=id&niche=eq.{encoded_niche}&opportunity_title=eq.{encoded_title}&limit=1",
+        )
+        row = {
+            "niche": niche,
+            "opportunity_title": title,
+            "opportunity_type": kind,
+            "score": score,
+            "score_explanation": why,
+            "evidence": [{"source": item["source"], "headline": title, "summary": item["summary"], "observed_at": now()}],
+            "source_urls": [item["url"]],
+            "last_seen_at": now(),
+        }
+        if existing:
+            opportunity_id = existing[0]["id"]
+            db("agent_opportunities", "PATCH", row, f"id=eq.{opportunity_id}")
+        else:
+            created = db("agent_opportunities", "POST", row)
+            opportunity_id = created[0]["id"]
+
+    # Nullable opportunity_id is intentional: it preserves trends that have
+    # not yet matched a known product category for future niche discovery.
     db("agent_research_items", "POST", {
         "run_id": run_id,
         "opportunity_id": opportunity_id,
@@ -172,8 +197,15 @@ def upsert_opportunity(item: dict, run_id: str) -> None:
         "source_url": item["url"],
         "headline": title,
         "summary": item["summary"],
-        "metadata": {"score_explanation": why},
+        "metadata": {
+            "score_explanation": why,
+            "qualified": bool(niche),
+            "signal_score": score,
+            "category": niche or "Unclassified",
+            "record_type": "raw_trend_signal",
+        },
     })
+    return bool(niche)
 
 
 def process_scan(task: dict) -> None:
@@ -185,13 +217,21 @@ def process_scan(task: dict) -> None:
     })[0]
     try:
         signals = collect_google_trends()
+        qualified_count = 0
         for signal in signals:
-            upsert_opportunity(signal, run["id"])
+            if upsert_opportunity(signal, run["id"]):
+                qualified_count += 1
         db("agent_research_runs", "PATCH", {
             "status": "completed",
             "completed_at": now(),
-            "summary": f"Collected {len(signals)} Google Trends signals; qualified {sum(1 for signal in signals if score_term(signal['title'])[3])} for consumer-product research.",
-            "metrics": {"signals_collected": len(signals), "qualified_opportunities": sum(1 for signal in signals if score_term(signal['title'])[3]), "filtered_out": sum(1 for signal in signals if not score_term(signal['title'])[3]), "sources_attempted": 1},
+            "summary": f"Saved {len(signals)} raw Google Trends signals; {qualified_count} qualified as consumer-product opportunities.",
+            "metrics": {
+                "signals_collected": len(signals),
+                "raw_signals_saved": len(signals),
+                "qualified_opportunities": qualified_count,
+                "unclassified_or_context_flagged": len(signals) - qualified_count,
+                "sources_attempted": 1,
+            },
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {
             "status": "completed",
