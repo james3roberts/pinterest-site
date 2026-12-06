@@ -10,6 +10,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Leaves affiliate-fit at unknown/zero until a real affiliate route is verified; one Google Trends RSS feed is treated as weak evidence, not corroboration.
 - Stores opportunity history, source evidence, run metrics, and task logs.
 - Turns an approved opportunity into an Amazon search lead.
+- Lets a user queue an imported Pinterest trend as an exploratory product-research lead without promoting it to a qualified opportunity; the candidate keeps a foreign-key link to its originating research signal.
 - Recovers stale in-progress tasks after a restart.
 - The Product Scout dashboard records listing facts checked by the user and can create five distinct commercial Pin drafts for a verified candidate.
 - Renders original 2:3 JRC Pin graphics locally with Pillow, placing an authorized product photo in the hero area, and uploads them to the project's Supabase Storage bucket.
@@ -54,7 +55,7 @@ These constraints are why the research engine separates product discovery from a
 
 ## Current limitations / next build layers
 - Commercial scoring is a transparent heuristic, not proof of demand, conversion, or sales. Current discovery still uses one Google Trends RSS feed; qualified records require product and affiliate verification.
-- Product Scout currently creates Amazon search leads; human verification is required for Amazon listing data.
+- Product Scout currently creates Amazon search leads from either a qualified opportunity or a manually imported Pinterest trend. Trend-origin leads are explicitly exploratory; human verification is required for Amazon listing data and affiliate eligibility.
 - Pin graphics place a real product photo in the visual hero area. The image URL must come from an authorized API or a source whose reuse terms permit it; configure exact hostnames in `ALLOWED_PRODUCT_IMAGE_HOSTS`. Amazon listing images must not be manually copied outside Amazon's approved image/API terms.
 - Product photos must come from an authorized API or a source whose reuse terms permit it. The worker blocks rendering/upload without a verified image URL.
 - Pin drafts remain in draft status and have no affiliate destination until a compliant link and destination page are available.
