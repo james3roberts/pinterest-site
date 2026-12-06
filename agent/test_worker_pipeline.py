@@ -84,6 +84,56 @@ class ProductScoutPipelineTests(unittest.TestCase):
             for table, method, payload, _ in calls
         ))
 
+
+    def test_retry_reuses_existing_candidate_pins_and_guide_without_duplicate_inserts(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "opportunity-1",
+                    "niche": "Kitchen",
+                    "opportunity_title": "insulated lunch bags",
+                    "score": 52,
+                }]
+            if table == "agent_research_items" and method == "GET":
+                return []
+            if table == "agent_product_candidates" and method == "GET":
+                return [{"id": "candidate-existing"}]
+            if table == "pinterest_pins" and method == "GET":
+                return [
+                    {"id": "pin-existing-1", "image_url": "https://assets.example/pin-1.png"},
+                    {"id": "pin-existing-2", "image_url": "https://assets.example/pin-2.png"},
+                ]
+            if table == "articles" and method == "GET":
+                return [{
+                    "id": "article-existing",
+                    "title": "Existing guide",
+                    "slug": "existing-guide",
+                    "status": "draft",
+                }]
+            if table == "agent_tasks" and method == "PATCH":
+                return [{"id": "task-retry"}]
+            return []
+
+        task = {"id": "task-retry", "input": {"opportunity_id": "opportunity-1"}}
+        with patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "log"):
+            worker.process_product_scout(task)
+
+        inserts = [(table, payload) for table, method, payload, _ in calls if method == "POST"]
+        self.assertEqual(inserts, [])
+        self.assertTrue(any(
+            table == "agent_tasks" and method == "PATCH" and payload["status"] == "completed"
+            for table, method, payload, _ in calls
+        ))
+        self.assertTrue(any(
+            table == "pinterest_pins" and method == "PATCH"
+            and payload == {"article_id": "article-existing"}
+            for table, method, payload, _ in calls
+        ))
+
     def test_invalid_task_input_fails_without_creating_content(self):
         calls = []
 
