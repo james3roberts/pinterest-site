@@ -175,24 +175,59 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
         encoded_niche = urllib.parse.quote(niche, safe="")
         existing = db(
             "agent_opportunities",
-            query=f"select=id&niche=eq.{encoded_niche}&opportunity_title=eq.{encoded_title}&limit=1",
+            query=f"select=id,evidence,source_urls&niche=eq.{encoded_niche}&opportunity_title=eq.{encoded_title}&limit=1",
         )
-        row = {
-            "niche": niche,
-            "opportunity_title": title,
-            "opportunity_type": kind,
-            "score": score,
-            "score_explanation": why,
-            "evidence": [{"source": item["source"], "headline": title, "summary": item["summary"], "observed_at": now()}],
-            "source_urls": [item["url"]],
-            "last_seen_at": now(),
+        observed_at = now()
+        incoming_evidence = {
+            "source": item["source"],
+            "headline": title,
+            "summary": item["summary"],
+            "source_url": item["url"],
+            "observed_at": observed_at,
         }
         if existing:
             opportunity_id = existing[0]["id"]
-            db("agent_opportunities", "PATCH", row, f"id=eq.{opportunity_id}")
+            # Preserve independent discovery signals across scans. Deduplicate
+            # by source + URL + headline, and cap history to keep rows bounded.
+            evidence = list(existing[0].get("evidence") or [])
+            evidence_key = (incoming_evidence["source"], incoming_evidence["source_url"], title.casefold())
+            known_evidence = {
+                (str(entry.get("source") or ""), str(entry.get("source_url") or entry.get("url") or ""),
+                 str(entry.get("headline") or "").casefold())
+                for entry in evidence if isinstance(entry, dict)
+            }
+            if evidence_key not in known_evidence:
+                evidence.append(incoming_evidence)
+            evidence = evidence[-30:]
+            source_urls = list(existing[0].get("source_urls") or [])
+            if item["url"] and item["url"] not in source_urls:
+                source_urls.append(item["url"])
+            source_urls = source_urls[-50:]
         else:
-            created = db("agent_opportunities", "POST", row)
+            created = db("agent_opportunities", "POST", {
+                "niche": niche,
+                "opportunity_title": title,
+                "opportunity_type": kind,
+                "score": score,
+                "score_explanation": why,
+                "evidence": [incoming_evidence],
+                "source_urls": [item["url"]] if item["url"] else [],
+                "last_seen_at": observed_at,
+            })
             opportunity_id = created[0]["id"]
+            evidence = None
+            source_urls = None
+        if existing:
+            db("agent_opportunities", "PATCH", {
+                "niche": niche,
+                "opportunity_title": title,
+                "opportunity_type": kind,
+                "score": score,
+                "score_explanation": why,
+                "evidence": evidence,
+                "source_urls": source_urls,
+                "last_seen_at": observed_at,
+            }, f"id=eq.{opportunity_id}")
 
     # Nullable opportunity_id is intentional: it preserves trends that have
     # not yet matched a known product category for future niche discovery.
