@@ -632,7 +632,12 @@ def process_pin_render(task: dict) -> None:
             rendered += 1
         db("agent_tasks", "PATCH", {
             "status": "completed",
-            "result": {"candidate_id": candidate_id, "graphics_rendered": rendered},
+            "result": {
+                "candidate_id": candidate_id,
+                "graphics_rendered": rendered,
+                "retry_count": (task.get("input") or {}).get("retry_count", 0),
+            },
+            "error_message": None,
             "completed_at": now(),
         }, f"id=eq.{task['id']}")
         log(task["id"], "pin_graphics_rendered", {"candidate_id": candidate_id, "graphics_rendered": rendered})
