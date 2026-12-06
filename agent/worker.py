@@ -238,9 +238,10 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
         # later scans. Previously first-discovery evidence stayed at the base
         # score until a subsequent scan happened.
         score, why = score_with_evidence(score, why, evidence)
+        canonical_title = (existing[0].get("opportunity_title") if existing else None) or title
         opportunity_payload = {
             "niche": niche,
-            "opportunity_title": title,
+            "opportunity_title": canonical_title,
             "opportunity_type": kind,
             "score": score,
             "score_explanation": why,

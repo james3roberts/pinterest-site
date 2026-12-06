@@ -202,7 +202,7 @@ class OpportunityEvidenceTests(unittest.TestCase):
         ]
         self.assertEqual(len(updates), 1)
         self.assertEqual(inserts, [])
-        self.assertEqual(updates[0]["opportunity_title"], "top hiking backpack guide")
+        self.assertEqual(updates[0]["opportunity_title"], "best hiking backpacks")
         self.assertEqual(len(updates[0]["evidence"]), 1)
         self.assertEqual(updates[0]["evidence"][0]["headline"], "top hiking backpack guide")
         self.assertIn("id=eq.opp-backpack", next(
