@@ -119,6 +119,7 @@ export default function ProductScout() {
     setBusy(candidate.id); setError(""); setNotice("");
     const { error: updateError } = await supabase.from("agent_product_candidates").update({
       amazon_url: amazonUrl,
+      asin: listingAsin,
       price,
       rating,
       review_count: reviews,
@@ -163,6 +164,7 @@ export default function ProductScout() {
     setBusy(candidate.id); setError(""); setNotice("");
     const { error: updateError } = await supabase.from("agent_product_candidates").update({
       amazon_url: amazonUrl,
+      asin: listingAsin,
       product_image_url: productImage || null,
       product_image_source: imageSource || null,
       price,
