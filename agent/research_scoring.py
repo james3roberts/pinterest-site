@@ -21,7 +21,7 @@ NICHE_TERMS = {
     },
     "Fashion & Accessories": {
         "fashion", "clothing", "dress", "coat", "jacket", "boots", "shoes",
-        "sneakers", "handbag", "purse", "jewelry", "sunglasses", "jeans", "leggings",
+        "sneakers", "jersey", "jerseys", "handbag", "purse", "jewelry", "sunglasses", "jeans", "leggings",
         "backpack", "wallet", "belt", "socks",
     },
     "Home & Decor": {
