@@ -358,7 +358,7 @@ export default function Articles() {
                 required
               />
               <p className="mt-2 break-all text-xs text-stone-500">
-                Your article URL will use: /articles/{makeSlug(article.slug)}
+                Your article URL will use: /guides/{makeSlug(article.slug)}
               </p>
             </div>
 
@@ -582,7 +582,7 @@ export default function Articles() {
                       {item.title}
                     </h2>
                     <p className="mt-1 break-all text-sm text-stone-500">
-                      /articles/{item.slug}
+                      /guides/{item.slug}
                     </p>
                     <p className="mt-2 text-xs text-stone-500">
                       {categoryName(item.category_id)} · Updated{" "}
