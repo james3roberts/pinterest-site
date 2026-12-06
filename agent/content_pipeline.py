@@ -1,47 +1,70 @@
-"""Deterministic, source-honest Pin copy for the zero-cost JRC pipeline.
-
-These are shopping-guide creatives, not claims about a specific product listing.
-Unknown facts stay unknown; the agent never invents prices, ratings, or features.
+"""Source-honest, category-aware Pin copy for the free JRC content pipeline.
+Drafts are shopping guides, not claims about an individual listing.
 """
 from __future__ import annotations
-
 import re
 
-
-ANGLES = (
-    ("Buying checklist", "What to Check Before Buying {topic}",
-     "Use this practical checklist to compare {topic}. Look at fit, materials, useful features, care, warranty, and total cost before choosing."),
-    ("Comparison guide", "{topic}: Features Worth Comparing",
-     "Comparing {topic}? Start with the features that matter for your needs. Check specifications and current details directly with the seller."),
-    ("Problem / solution", "Find the Right {topic} for Your Needs",
-     "The right choice depends on how you plan to use it. Compare options for comfort, everyday use, durability, and value before buying."),
-    ("Shopping tips", "Shopping for {topic}? Start Here",
-     "A simple starting point for researching {topic}. Compare several options, read current product information, and check return policies before ordering."),
-    ("Decision guide", "How to Choose {topic}",
-     "Narrow down your choices with a few practical questions: what do you need, which features matter, and what fits your budget? Verify details before purchase."),
-)
-
+CATEGORY_CHECKS = {
+    "bags": ("capacity and dimensions", "compartment layout", "materials and insulation", "cleaning and care", "carrying comfort"),
+    "footwear": ("fit and available widths", "cushioning and support", "traction for the intended surface", "materials and breathability", "care and expected use"),
+    "pets": ("pet size and sleeping style", "support and shape", "cover removal and cleaning", "materials and durability", "available sizes"),
+    "beauty": ("skin or hair type suitability", "ingredient and material lists", "fragrance and sensitivity preferences", "routine compatibility", "package size and cost per use"),
+    "kitchen": ("capacity and dimensions", "controls and ease of use", "cleanup requirements", "counter or storage space", "included accessories and warranty"),
+    "tools": ("intended task and workload", "power source and compatibility", "weight and ergonomics", "included accessories", "warranty and replacement parts"),
+    "tech": ("device compatibility", "connectivity and setup", "battery or power needs", "comfort and everyday use", "warranty and support"),
+    "home": ("dimensions and available space", "materials and construction", "installation or setup", "cleaning and maintenance", "storage and everyday use"),
+    "gifts": ("recipient interests", "how it will be used", "personalization options", "budget and value", "shipping and return timing"),
+    "general": ("fit for your needs", "materials and construction", "useful features", "care and maintenance", "total cost and warranty"),
+}
 
 def clean_topic(value: str) -> str:
     """Turn a search phrase into a readable topic without adding product claims."""
-    topic = re.sub(r"\s+", " ", str(value or "")).strip(" -:|")
-    topic = re.sub(r"^(?:best|top|cheap|affordable)\s+", "", topic, flags=re.I)
-    topic = re.sub(r"\s+(?:reviews?|buying guide|comparison)$", "", topic, flags=re.I)
-    return topic[:90].strip() or "Products Worth Comparing"
+    topic = re.sub(r"\\s+", " ", str(value or "")).strip(" -:|")
+    topic = re.sub(r"^(?:best|top|cheap|affordable)\\s+", "", topic, flags=re.I)
+    topic = re.sub(r"\\s+(?:reviews?|buying guide|comparison)$", "", topic, flags=re.I)
+    return topic[:70].strip() or "Products Worth Comparing"
 
+def category_checks(topic: str) -> tuple[str, ...]:
+    value = topic.casefold()
+    if any(term in value for term in ("lunch bag", "cooler bag", "backpack", "luggage", "travel bag", "handbag")):
+        return CATEGORY_CHECKS["bags"]
+    if any(term in value for term in ("shoe", "shoes", "boot", "boots", "sneaker")):
+        return CATEGORY_CHECKS["footwear"]
+    if any(term in value for term in ("dog", "cat", "pet", "puppy", "kitten")):
+        return CATEGORY_CHECKS["pets"]
+    if any(term in value for term in ("skincare", "skin care", "makeup", "serum", "shampoo", "hair", "beauty")):
+        return CATEGORY_CHECKS["beauty"]
+    if any(term in value for term in ("kitchen", "blender", "air fryer", "cookware", "coffee maker", "mixer")):
+        return CATEGORY_CHECKS["kitchen"]
+    if any(term in value for term in ("tool", "drill", "saw", "work glove", "workwear", "toolbox")):
+        return CATEGORY_CHECKS["tools"]
+    if any(term in value for term in ("headphone", "earbud", "phone", "laptop", "keyboard", "monitor", "gaming")):
+        return CATEGORY_CHECKS["tech"]
+    if any(term in value for term in ("home", "storage", "organizer", "shelf", "lamp", "bedding", "furniture")):
+        return CATEGORY_CHECKS["home"]
+    if any(term in value for term in ("gift", "gifts", "present", "stocking")):
+        return CATEGORY_CHECKS["gifts"]
+    return CATEGORY_CHECKS["general"]
 
 def build_pin_drafts(product_title: str) -> list[dict]:
     topic = clean_topic(product_title)
-    rows = []
-    for angle, title, description in ANGLES:
-        rows.append({
-            "title": title.format(topic=topic),
-            "description": description.format(topic=topic),
-            "creative_angle": angle,
-            "pin_type": "commercial",
-            "status": "draft",
-            "destination_url": None,
-            "keywords": [topic, "buying guide", "product comparison"],
-            "agent_generated": True,
-        })
-    return rows
+    checks = category_checks(topic)
+    checklist = "; ".join(checks[:3])
+    rows = [
+        ("Buying checklist", f"What to Check Before Buying {topic}",
+         f"Use this {topic} checklist to compare {checks[0]}, {checks[1]}, and {checks[2]}. Check the exact product details and return policy before choosing."),
+        ("Feature comparison", f"{topic}: 5 Details Worth Comparing",
+         f"Comparing {topic}? Look at {checklist}. Compare current specifications from the seller rather than relying on assumptions."),
+        ("Fit and use", f"How to Choose {topic} for Everyday Use",
+         f"Start with how you plan to use {topic}. Compare {checks[0]}, {checks[2]}, and {checks[3]} to narrow down options that fit your needs."),
+        ("Value guide", f"Shopping for {topic}? Compare More Than Price",
+         f"Before choosing {topic}, consider {checks[1]}, {checks[3]}, and {checks[4]}. Check current prices and included features directly with the retailer."),
+        ("Decision guide", f"A Smarter Way to Compare {topic}",
+         f"Make a short list before buying {topic}: {checks[0]}, {checks[1]}, and {checks[4]}. Verify measurements, specifications, and seller policies on the live listing."),
+    ]
+    return [{
+        "title": title[:100], "description": description[:500],
+        "creative_angle": angle, "pin_type": "commercial", "status": "draft",
+        "destination_url": None, "keywords": [topic, "buying guide", "product comparison"],
+        "agent_generated": True,
+    } for angle, title, description in rows]

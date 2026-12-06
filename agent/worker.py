@@ -209,7 +209,9 @@ def process_scan(task: dict) -> None:
                 "raw_signals_saved": len(signals),
                 "qualified_opportunities": qualified_count,
                 "unclassified_or_context_flagged": len(signals) - qualified_count,
-                "sources_attempted": 1,
+                "sources_attempted": 2,
+                "sources_succeeded": 2 - len(source_errors),
+                "source_errors": source_errors,
             },
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {
@@ -217,7 +219,7 @@ def process_scan(task: dict) -> None:
             "result": {"run_id": run["id"], "signals_collected": len(signals), "source_errors": source_errors},
             "completed_at": now(),
         }, f"id=eq.{task['id']}")
-        log(task["id"], "market_scan_completed", {"run_id": run["id"], "signals": len(signals)})
+        log(task["id"], "market_scan_completed", {"run_id": run["id"], "signals": len(signals), "source_errors": source_errors})
         print(f"[{now()}] Scan complete: {len(signals)} signals")
     except Exception as exc:
         db("agent_research_runs", "PATCH", {
