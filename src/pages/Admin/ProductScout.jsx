@@ -63,6 +63,32 @@ export default function ProductScout() {
     setForms((current) => ({ ...current, [id]: { ...(current[id] || {}), [field]: value } }));
   }
 
+  async function saveObservedSignals(candidate) {
+    const form = forms[candidate.id] || {};
+    const boughtText = (form.bought_last_month ?? candidate.bought_last_month ?? "").trim();
+    const regularPriceText = form.regular_price ?? candidate.regular_price ?? "";
+    const dealPriceText = form.deal_price ?? candidate.deal_price ?? "";
+    const evidenceUrl = (form.signal_evidence_url ?? candidate.signal_evidence_url ?? "").trim();
+    if (!boughtText && !form.amazon_choice && regularPriceText === "" && dealPriceText === "" && !evidenceUrl) {
+      setError("Enter at least one observed shopping signal before saving.");
+      return;
+    }
+    setBusy(candidate.id); setError(""); setNotice("");
+    const { error: updateError } = await supabase.from("agent_product_candidates").update({
+      bought_last_month: boughtText || null,
+      amazon_choice: form.amazon_choice ?? candidate.amazon_choice ?? false,
+      regular_price: regularPriceText === "" ? null : Number(regularPriceText),
+      deal_price: dealPriceText === "" ? null : Number(dealPriceText),
+      deal_label: (form.deal_label ?? candidate.deal_label ?? "").trim() || null,
+      signal_evidence_url: evidenceUrl || null,
+      signals_observed_at: new Date().toISOString(),
+      signal_evidence_note: "Manually observed by JRC on the Amazon listing; not independently verified by the agent.",
+    }).eq("id", candidate.id);
+    if (updateError) setError(updateError.message);
+    else { setNotice("Observed Amazon shopping signals saved separately. Listing verification status was not changed."); await load(); }
+    setBusy("");
+  }
+
   async function saveVerification(candidate) {
     const form = forms[candidate.id] || {};
     const rating = Number(form.rating ?? candidate.rating);
@@ -165,11 +191,25 @@ export default function ProductScout() {
             const field = (name, value) => form[name] ?? value ?? "";
             return <article key={candidate.id} className="rounded-xl border border-stone-200 bg-white p-5">
               <div className="flex flex-col justify-between gap-3 sm:flex-row"><div><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{candidate.status.replaceAll("_", " ")}</span><h3 className="mt-2 font-bold text-stone-900">{candidate.product_title}</h3><p className="text-xs text-stone-500">Amazon {candidate.marketplace} · {candidate.asin || "ASIN not recorded"}</p></div><a href={candidate.amazon_search_url} target="_blank" rel="noreferrer" className="h-fit rounded-lg border border-orange-200 px-4 py-2 text-sm font-semibold text-orange-700">Open Amazon search ↗</a></div>
+              <section className="mt-5 rounded-lg border border-blue-200 bg-blue-50/40 p-4">
+                <h4 className="font-semibold text-stone-800">Observed Amazon shopping signals</h4>
+                <p className="mt-1 text-xs text-stone-600">Record what you see on the live listing. These are research observations, not verified listing fields, and saving them will not unlock Pin generation.</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <label className="text-xs font-semibold text-stone-600">Bought in the last month (listing text)<input value={field("bought_last_month", candidate.bought_last_month)} onChange={(e) => change(candidate.id, "bought_last_month", e.target.value)} placeholder="e.g. 3K+ bought in past month" className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-2 text-sm font-normal"/></label>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-stone-600"><input type="checkbox" checked={Boolean(field("amazon_choice", candidate.amazon_choice))} onChange={(e) => change(candidate.id, "amazon_choice", e.target.checked)}/> Amazon's Choice badge observed</label>
+                  <label className="text-xs font-semibold text-stone-600">Regular price (USD)<input type="number" min="0" step="0.01" value={field("regular_price", candidate.regular_price)} onChange={(e) => change(candidate.id, "regular_price", e.target.value)} placeholder="25.00" className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-2 text-sm font-normal"/></label>
+                  <label className="text-xs font-semibold text-stone-600">Deal price (USD)<input type="number" min="0" step="0.01" value={field("deal_price", candidate.deal_price)} onChange={(e) => change(candidate.id, "deal_price", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-2 text-sm font-normal"/></label>
+                  <label className="text-xs font-semibold text-stone-600">Deal label<input value={field("deal_label", candidate.deal_label)} onChange={(e) => change(candidate.id, "deal_label", e.target.value)} placeholder="Limited-time deal" className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-2 text-sm font-normal"/></label>
+                  <label className="text-xs font-semibold text-stone-600">Evidence URL<input value={field("signal_evidence_url", candidate.signal_evidence_url)} onChange={(e) => change(candidate.id, "signal_evidence_url", e.target.value)} placeholder="Amazon listing URL" className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-2 text-sm font-normal"/></label>
+                </div>
+                <button onClick={() => saveObservedSignals(candidate)} disabled={!!busy} className="mt-3 rounded-lg border border-blue-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{busy === candidate.id ? "Saving…" : "Save observed shopping signals"}</button>
+                {candidate.signals_observed_at && <p className="mt-2 text-xs text-stone-500">Observed {new Date(candidate.signals_observed_at).toLocaleString()} · {candidate.signal_evidence_note || "Manual listing observation"}</p>}
+              </section>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="text-xs font-semibold text-stone-600">Exact Amazon product URL<input value={field("amazon_url", candidate.amazon_url)} onChange={(e) => change(candidate.id, "amazon_url", e.target.value)} placeholder="https://www.amazon.com/dp/…" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Authorized product image URL<input value={field("product_image_url", candidate.product_image_url)} onChange={(e) => change(candidate.id, "product_image_url", e.target.value)} placeholder="HTTPS image URL from an approved source" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Image source / permission<input value={field("product_image_source", candidate.product_image_source)} onChange={(e) => change(candidate.id, "product_image_source", e.target.value)} placeholder="Manufacturer media / authorized API" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
-                <label className="text-xs font-semibold text-stone-600">Price (USD)<input type="number" min="0" step="0.01" value={field("price", candidate.price)} onChange={(e) => change(candidate.id, "price", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600">Current listing price (USD)<input type="number" min="0" step="0.01" value={field("price", candidate.price)} onChange={(e) => change(candidate.id, "price", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Rating (out of 5)<input type="number" min="0" max="5" step="0.1" value={field("rating", candidate.rating)} onChange={(e) => change(candidate.id, "rating", e.target.value)} placeholder="e.g. 4.6" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Review count<input type="number" min="0" step="1" value={field("review_count", candidate.review_count)} onChange={(e) => change(candidate.id, "review_count", e.target.value)} placeholder="e.g. 1240" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
                 <label className="text-xs font-semibold text-stone-600">Delivery estimate<input value={field("delivery_estimate", candidate.delivery_estimate)} onChange={(e) => change(candidate.id, "delivery_estimate", e.target.value)} placeholder="Exact estimate shown for your address" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
