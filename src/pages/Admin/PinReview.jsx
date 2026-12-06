@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import { isHttpsUrl } from "../../lib/pinApproval";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
   const [forms, setForms] = useState({});
+  const [destinationConfirmed, setDestinationConfirmed] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
@@ -32,8 +34,12 @@ export default function PinReview() {
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
     if (!title || !description) { setError("Every Pin needs a title and description."); return; }
-    if (ready && (!image_url || !destination_url)) {
-      setError("A Pin cannot be marked ready until it has an image and a destination page or valid affiliate destination.");
+    if (ready && (!isHttpsUrl(image_url) || !isHttpsUrl(destination_url))) {
+      setError("A Pin needs a valid HTTPS image URL and HTTPS destination URL before it can be marked ready.");
+      return;
+    }
+    if (ready && !destinationConfirmed[pin.id]) {
+      setError("Please confirm that you checked the destination and it is either a JRC guide page or an affiliate URL you are authorized to use.");
       return;
     }
     setBusy(pin.id); setError(""); setNotice("");
@@ -66,8 +72,9 @@ export default function PinReview() {
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600">Image URL<input value={value(pin, "image_url")} onChange={(e) => change(pin.id, "image_url", e.target.value)} placeholder="Generated image URL" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600 md:col-span-2">Description<textarea rows="3" value={value(pin, "description")} onChange={(e) => change(pin.id, "description", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
-              <label className="text-xs font-semibold text-stone-600 md:col-span-2">Destination URL<input value={value(pin, "destination_url")} onChange={(e) => change(pin.id, "destination_url", e.target.value)} placeholder="JRC guide page or authorized affiliate destination" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+              <label className="text-xs font-semibold text-stone-600 md:col-span-2">Destination URL<input value={value(pin, "destination_url")} onChange={(e) => { change(pin.id, "destination_url", e.target.value); setDestinationConfirmed((current) => ({ ...current, [pin.id]: false })); }} placeholder="JRC guide page or authorized affiliate destination" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
             </div>
+            <label className="mt-4 flex items-start gap-2 text-sm text-stone-700"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(e) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: e.target.checked }))} className="mt-1"/>I checked this destination. It is a JRC guide page or an affiliate URL JRC is authorized to use.</label>
             <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => save(pin, false)} disabled={!!busy} className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Save draft</button><button onClick={() => save(pin, true)} disabled={!!busy || pin.status === "ready"} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{busy === pin.id ? "Saving…" : "Approve / mark ready"}</button></div>
           </article>
         ))}
