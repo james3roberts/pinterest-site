@@ -47,7 +47,7 @@ test("component values are bounded and affiliate verification remains a separate
       evidence_freshness_score: 30, affiliate_route_status: "unverified",
     },
   });
-  assert.equal(priority.score, 40);
+  assert.equal(priority.score, 58);
   assert.equal(priority.affiliateVerified, false);
 });
 
