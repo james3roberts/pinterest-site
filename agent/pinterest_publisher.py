@@ -22,6 +22,22 @@ PINTEREST_BOARDS_URL = f"{PINTEREST_API}/boards"
 PINTEREST_TOKEN_URL = f"{PINTEREST_API}/oauth/token"
 
 
+def pinterest_api_base_url() -> str:
+    """Select only Pinterest's official production or isolated sandbox API host."""
+    environment = __import__("os").environ.get("PINTEREST_ENVIRONMENT", "production").strip().casefold()
+    if environment == "sandbox":
+        return "https://api-sandbox.pinterest.com/v5"
+    if environment == "production":
+        return "https://api.pinterest.com/v5"
+    raise PinterestPublishError("PINTEREST_ENVIRONMENT must be 'sandbox' or 'production'.")
+
+
+def pinterest_endpoint(resource: str) -> str:
+    if resource not in {"boards", "pins", "oauth/token"}:
+        raise PinterestPublishError("Unsupported Pinterest API resource.")
+    return f"{pinterest_api_base_url()}/{resource}"
+
+
 class PinterestPublishError(RuntimeError):
     """A bounded, credential-safe Pinterest publishing error."""
 
@@ -204,7 +220,7 @@ def refresh_access_token(
 
 
 def list_boards(
-    *, access_token: str, opener: Callable = urllib.request.urlopen, max_pages: int = 16
+    *, access_token: str, opener: Callable = urllib.request.urlopen, max_pages: int = 64
 ) -> list[dict]:
     """Read every board page (up to Pinterest's 2,000-board account limit)."""
     boards: list[dict] = []
@@ -215,7 +231,7 @@ def list_boards(
             params["bookmark"] = bookmark
         result = _api_json(
             method="GET",
-            url=f"{PINTEREST_BOARDS_URL}?{urllib.parse.urlencode(params)}",
+            url=f"{pinterest_endpoint('boards')}?{urllib.parse.urlencode(params)}",
             access_token=access_token,
             opener=opener,
         )
@@ -258,7 +274,7 @@ def find_or_create_board(
 
     created = _api_json(
         method="POST",
-        url=PINTEREST_BOARDS_URL,
+        url=pinterest_endpoint("boards"),
         access_token=access_token,
         payload={
             "name": name,
@@ -301,7 +317,7 @@ def create_image_pin(
         raise PinterestPublishError("Pin destination must be an absolute HTTPS URL.")
     result = _api_json(
         method="POST",
-        url=PINTEREST_CREATE_PIN_URL,
+        url=pinterest_endpoint("pins"),
         access_token=access_token,
         payload={
             "board_id": str(board_id).strip(),
