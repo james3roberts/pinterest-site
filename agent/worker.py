@@ -118,9 +118,12 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
     if not key:
         raise RuntimeError("Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)")
     url = f"{base}/rest/v1/{table}" + (f"?{query}" if query else "")
+    prefer = "return=representation"
+    if "on_conflict=" in query:
+        prefer += ",resolution=merge-duplicates"
     headers = {
         "apikey": key,
-        "Prefer": "return=representation",
+        "Prefer": prefer,
     }
     if not key.startswith("sb_secret_"):
         headers["Authorization"] = f"Bearer {key}"
