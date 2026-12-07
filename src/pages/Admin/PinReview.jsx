@@ -19,14 +19,16 @@ export default function PinReview() {
   const [articlesById, setArticlesById] = useState({});
   const [feedbackWindow, setFeedbackWindow] = useState(30);
   const [reconcilePinId, setReconcilePinId] = useState("");
+  const [manualPinUrls, setManualPinUrls] = useState({});
+  const [copyNotice, setCopyNotice] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
     const [pinResult, feedbackResult] = await Promise.all([
       supabase.from("pinterest_pins")
-        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier")
-        .in("status", ["draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown", "published"]).order("created_at", { ascending: false }).limit(100),
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_pinterest_url")
+        .in("status", ["draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown", "published", "manual_published"]).order("created_at", { ascending: false }).limit(100),
       supabase.from("agent_decision_feedback")
         .select("id,pin_id,opportunity_id,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at")
         .not("pin_id", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
@@ -134,6 +136,34 @@ export default function PinReview() {
     setBusy("");
   }
 
+  async function copyPinText(text, label) {
+    try {
+      await navigator.clipboard.writeText(text || "");
+      setCopyNotice(label + " copied.");
+    } catch {
+      setCopyNotice("Clipboard access was blocked by this browser. Select and copy the text manually.");
+    }
+  }
+
+  async function markManuallyPublished(pin) {
+    if (!pin.image_url || !pin.title || !pin.description || !pin.destination_url) {
+      setError("This Pin needs an image, title, description, and destination before it can be marked uploaded.");
+      return;
+    }
+    setBusy(pin.id); setError(""); setNotice("");
+    const { error: updateError } = await supabase.from("pinterest_pins").update({
+      status: "manual_published",
+      manual_published_at: new Date().toISOString(),
+      manual_pinterest_url: manualPinUrls[pin.id]?.trim() || null,
+    }).eq("id", pin.id).in("status", ["draft", "ready"]);
+    if (updateError) setError("Could not record the manual upload: " + updateError.message);
+    else {
+      setNotice("Manual upload recorded. This is tracked separately from API-published Pins; Pinterest analytics sync will not mistake it for an API-published Pin.");
+      await load();
+    }
+    setBusy("");
+  }
+
   async function rejectPin() {
     if (!rejectTarget) return;
     setBusy(rejectTarget.id); setError(""); setNotice("");
@@ -199,12 +229,32 @@ export default function PinReview() {
       <header className="border-b border-stone-200 bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5"><div><Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link><h1 className="mt-1 text-2xl font-bold text-stone-900">Pin Review & Approval</h1><p className="mt-1 text-sm text-stone-500">Approve a Pin to queue automatic publishing to its matched Pinterest board</p></div><div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin/product-scout" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold">Product Scout</Link></div></div></header>
       <div className="mx-auto max-w-7xl space-y-4 px-5 py-8">
         <div className="rounded-xl border border-amber-200 bg-white p-5 text-sm text-stone-600">Market Hunter creates original graphics without retailer photos. Approval queues that Pin for the Ubuntu worker, which reuses the matching public board or creates it before publishing. Sandbox Pins are test-only; Pinterest Trial access also limits created Pins and boards to the creator. Public audience distribution requires Pinterest Standard access. Ordinary retailer links may be used before affiliate approval. Use affiliate links only after approval and include required disclosures.</div>
+        {copyNotice && <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{copyNotice}</div>}
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pin drafts…</p> : pins.length === 0 ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">No Pin drafts yet. Market Hunter will create original shopping-guide drafts automatically after a qualifying research scan.</p> : pins.map((pin) => (
           <article key={pin.id} className="rounded-xl border border-stone-200 bg-white p-5">
             <div className="mb-3 flex flex-wrap items-center gap-2"><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{pin.status}</span><span className="text-xs text-stone-500">{pin.creative_angle || pin.pin_type || "Pin draft"}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-800">Board: {boardForPin(pin)}</span></div>
+            {pin.status === "manual_published" && <p className="mb-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-800">Uploaded manually · {pin.manual_published_at ? new Date(pin.manual_published_at).toLocaleString() : "date not recorded"}{pin.manual_pinterest_url ? <> · <a href={pin.manual_pinterest_url} target="_blank" rel="noreferrer" className="underline">View Pin</a></> : ""}</p>}
             {value(pin, "image_url") && <img src={value(pin, "image_url")} alt={value(pin, "title")} className="mb-4 max-h-96 w-auto rounded-lg border border-stone-200 object-contain" />}
+            {["draft", "ready"].includes(pin.status) && (
+              <section className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
+                <h2 className="font-bold text-stone-900">Manual upload package</h2>
+                <p className="mt-1 text-xs text-stone-600">Use these details to create the Pin in Pinterest while API public publishing is unavailable.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => copyPinText(value(pin, "title"), "Title")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy title</button>
+                  <button type="button" onClick={() => copyPinText(value(pin, "description"), "Description")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy description</button>
+                  <button type="button" onClick={() => copyPinText(value(pin, "destination_url"), "Amazon link")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy Amazon link</button>
+                  <button type="button" onClick={() => copyPinText(boardForPin(pin), "Board name")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy board</button>
+                  <button type="button" onClick={() => copyPinText([value(pin, "title"), value(pin, "description"), value(pin, "destination_url"), "Board: " + boardForPin(pin)].join("\\n\\n"), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
+                  {value(pin, "image_url") && <a href={value(pin, "image_url")} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-blue-300 bg-white px-3 text-sm font-semibold">Open image to save</a>}
+                </div>
+                <label className="mt-3 block text-xs font-semibold text-stone-700">Pinterest Pin URL after upload (optional)
+                  <input value={manualPinUrls[pin.id] ?? ""} onChange={(e) => setManualPinUrls((current) => ({...current, [pin.id]: e.target.value}))} placeholder="https://www.pinterest.com/pin/..." className="mt-1 min-h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"/>
+                </label>
+                <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !value(pin, "image_url") || !value(pin, "destination_url")} className="mt-3 min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">Mark as manually uploaded</button>
+              </section>
+            )}
             {pin.article_id && (
               <p className="mb-3 text-sm text-stone-600">
                 Linked JRC guide: <Link className="font-semibold text-orange-600 underline" to={`/admin/articles/${pin.article_id}`}>Open article</Link>
@@ -219,7 +269,7 @@ export default function PinReview() {
               <label className="text-xs font-semibold text-stone-600 md:col-span-2">Destination URL<input value={value(pin, "destination_url")} onChange={(e) => { change(pin.id, "destination_url", e.target.value); setDestinationConfirmed((current) => ({ ...current, [pin.id]: false })); }} placeholder="Amazon or another verified retailer destination (affiliate links only after approval)" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
             </div>
             <label className="mt-4 flex items-start gap-2 text-sm text-stone-700"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(e) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: e.target.checked }))} className="mt-1"/>I checked this destination. It is a valid retailer destination; if it is an affiliate link, JRC is approved to use it.</label>
-            {pin.publish_error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{pin.publish_error}</p>}{pin.status === "publish_unknown" && <section className="mt-3 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><p className="font-semibold">Publishing outcome is unknown. Check the {pin.publish_environment === "sandbox" ? "Pinterest Sandbox" : pin.publish_access_tier === "standard" ? "Pinterest production" : "Pinterest account (Trial-created Pins are creator-only Sandbox entities)"} and matching board before doing anything else.</p><label className="block text-xs font-semibold">If you find the Pin, enter its numeric Pinterest Pin ID<input value={reconcilePinId} onChange={(event) => setReconcilePinId(event.target.value)} inputMode="numeric" placeholder="Pinterest Pin ID" className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-3 text-sm font-normal"/></label><div className="flex flex-wrap gap-2"><button onClick={() => reconcileUnknown(pin, true)} disabled={!!busy || !reconcilePinId.trim()} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white">Confirm Pin exists</button><button onClick={() => reconcileUnknown(pin, false)} disabled={!!busy} className="min-h-10 rounded-lg border border-amber-400 bg-white px-3 text-xs font-bold">I checked — no Pin exists</button></div></section>}{pin.status === "queued" && <p className="mt-3 text-sm text-blue-700">Waiting for the Ubuntu worker and authorized Pinterest connection.</p>}{pin.status === "publishing" && <p className="mt-3 text-sm text-blue-700">Pinterest publishing is in progress.</p>}{pin.status === "publish_failed" && <p className="mt-3 text-sm text-red-700">Pinterest reported a definite failure. Fix the issue, then you can approve again.</p>}
+            {pin.publish_error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{pin.publish_error}</p>}{pin.status === "publish_unknown" && <section className="mt-3 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><p className="font-semibold">Publishing outcome is unknown. Check the {pin.publish_environment === "sandbox" ? "Pinterest Sandbox" : pin.publish_access_tier === "standard" ? "Pinterest production" : "Pinterest account (Trial-created Pins are creator-only Sandbox entities)"} and matching board before doing anything else.</p><label className="block text-xs font-semibold">If you find the Pin, enter its numeric Pinterest Pin ID<input value={reconcilePinId} onChange={(event) => setReconcilePinId(event.target.value)} inputMode="numeric" placeholder="Pinterest Pin ID" className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-3 text-sm font-normal"/></label><div className="flex flex-wrap gap-2"><button onClick={() => reconcileUnknown(pin, true)} disabled={!!busy || !reconcilePinId.trim()} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white">Confirm Pin exists</button><button onClick={() => reconcileUnknown(pin, false)} disabled={!!busy} className="min-h-10 rounded-lg border border-amber-400 bg-white px-3 text-xs font-bold">I checked — no Pin exists</button></div></section>}{pin.status === "manual_published" && <p className="mt-2 text-sm text-sky-700">Manual upload recorded. Analytics for manually uploaded Pins must be added separately; API sync currently covers API-published Pins.</p>}{pin.status === "queued" && <p className="mt-3 text-sm text-blue-700">Waiting for the Ubuntu worker and authorized Pinterest connection.</p>}{pin.status === "publishing" && <p className="mt-3 text-sm text-blue-700">Pinterest publishing is in progress.</p>}{pin.status === "publish_failed" && <p className="mt-3 text-sm text-red-700">Pinterest reported a definite failure. Fix the issue, then you can approve again.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <button onClick={() => save(pin, false)} disabled={!!busy || !["draft", "ready", "publish_failed"].includes(pin.status)} className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Save draft</button>
               <button onClick={() => save(pin, true)} disabled={!!busy || !["draft", "ready", "publish_failed"].includes(pin.status)} className="min-h-11 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{busy === pin.id ? "Queuing…" : pin.status === "publish_failed" ? "Retry publishing" : "Approve & publish"}</button>
