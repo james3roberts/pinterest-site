@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
@@ -24,7 +25,7 @@ PINTEREST_TOKEN_URL = f"{PINTEREST_API}/oauth/token"
 
 def pinterest_api_base_url() -> str:
     """Select only Pinterest's official production or isolated sandbox API host."""
-    environment = __import__("os").environ.get("PINTEREST_ENVIRONMENT", "production").strip().casefold()
+    environment = os.environ.get("PINTEREST_ENVIRONMENT", "production").strip().casefold()
     if environment == "sandbox":
         return "https://api-sandbox.pinterest.com/v5"
     if environment == "production":
