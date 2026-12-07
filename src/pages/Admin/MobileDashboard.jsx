@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
 import { rankOpportunities } from "../../lib/opportunityRanking";
+import { BOARD_NAMES } from "../../lib/boardStrategy";
 
 function localDateKey(value = new Date()) {
   const year = value.getFullYear();
@@ -245,6 +246,20 @@ export default function MobileDashboard() {
               <p className="mt-3 text-xs text-stone-500">Plan covers {nextDays} scheduled date(s) in the current rolling window. Approval remains individual.</p>
             </div>;
           })()}
+        </section>
+
+        <section className="rounded-2xl border border-stone-200 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 className="font-bold text-stone-900">Pinterest board setup</h2><p className="mt-1 text-sm text-stone-600">These are the exact board names the agent assigns to new Pins.</p></div>
+            <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(BOARD_NAMES.join("\n")); setNotice("All 13 board names copied. Create them in Pinterest using these exact names."); } catch { setNotice("Clipboard unavailable. Open the board list below and copy the names manually."); } }} className="min-h-10 rounded-lg border border-stone-300 px-3 text-sm font-semibold">Copy all names</button>
+          </div>
+          <details className="mt-3">
+            <summary className="cursor-pointer text-sm font-semibold text-orange-700">Show all {BOARD_NAMES.length} boards</summary>
+            <ol className="mt-2 grid grid-cols-1 gap-2 text-sm text-stone-700 sm:grid-cols-2">
+              {BOARD_NAMES.map((name) => <li key={name} className="rounded-lg bg-stone-50 px-3 py-2">{name}</li>)}
+            </ol>
+          </details>
+          <p className="mt-2 text-xs text-stone-500">Until Pinterest API access allows board creation, create these boards manually once. The agent will keep using the same names and can create missing boards automatically when permitted.</p>
         </section>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
