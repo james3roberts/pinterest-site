@@ -41,11 +41,11 @@ def board_description(board_name: str) -> str:
     return f"JRC shopping guides and useful finds about {board_name.casefold()}. Compare details and check current information before buying."
 
 BOARD_ALIASES = {
-    "Gift Ideas for Women": ("gifts for women", "gift ideas for her", "gifts for her", "women gift ideas"),
-    "Gift Ideas for Men": ("gifts for men", "gift ideas for him", "gifts for him", "men gift ideas"),
-    "Gift Ideas for Kids": ("gifts for kids", "gift ideas for children", "kids gift ideas"),
+    "Gift Ideas for Women": ("gifts for women", "gift ideas for her", "gifts for her", "women gift ideas", "womens gifts", "womens gift ideas", "gift ideas women"),
+    "Gift Ideas for Men": ("gifts for men", "gift ideas for him", "gifts for him", "men gift ideas", "mens gifts", "mens gift ideas", "gift ideas men"),
+    "Gift Ideas for Kids": ("gifts for kids", "gift ideas for children", "kids gift ideas", "childrens gifts", "kids presents"),
     "Gift Ideas": ("gift inspiration", "gift guides", "gift ideas"),
-    "Work Gear & Tools": ("work gear", "construction gear", "workwear", "tools for work"),
+    "Work Gear & Tools": ("work gear", "construction gear", "workwear", "tools for work", "work tools", "work essentials"),
     "Pet Essentials": ("pet products", "pet supplies", "dog and cat essentials"),
     "Kitchen Finds": ("kitchen products", "kitchen essentials", "kitchen gadgets"),
     "Home & Organization": ("home organization", "home essentials", "organizing ideas"),
