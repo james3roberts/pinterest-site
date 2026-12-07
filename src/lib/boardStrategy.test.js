@@ -8,6 +8,8 @@ test("board matching selects the right audience/topic board", () => {
   assert.equal(boardForTopic("construction work gloves"), "Work Gear & Tools");
   assert.equal(boardForTopic("dog beds"), "Pet Essentials");
   assert.equal(boardForTopic("insulated lunch bags"), "Kitchen Finds");
+  assert.equal(boardForTopic("gift guide for thermal socks"), "Gift Ideas");
+  assert.equal(boardForTopic("gift guide for women thermal socks"), "Gift Ideas for Women");
 });
 
 test("unknown topics use a stable general board", () => {
