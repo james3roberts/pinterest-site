@@ -17,7 +17,7 @@ export default function MobileDashboard() {
     setError("");
     const [opportunities, opportunityItems, pins, tasks, runs] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
-      supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(20),
+      supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]),
       supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
@@ -122,7 +122,7 @@ export default function MobileDashboard() {
                 </div>
               </article>
             ))}
-          </div>
+          </div>}
         </section>
 
         <section className="rounded-2xl border border-orange-200 bg-white p-4">
