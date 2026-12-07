@@ -49,7 +49,7 @@ def persist_local_env(values: dict[str, str]) -> None:
             output.append(line)
     output.extend(f"{key}={value}" for key, value in pending.items())
     temp_path = ENV_FILE.with_name(ENV_FILE.name + ".tmp")
-    temp_path.write_text("\\n".join(output) + "\\n", encoding="utf-8")
+    temp_path.write_text("\n".join(output) + "\n", encoding="utf-8")
     os.chmod(temp_path, 0o600)
     os.replace(temp_path, ENV_FILE)
     os.chmod(ENV_FILE, 0o600)
