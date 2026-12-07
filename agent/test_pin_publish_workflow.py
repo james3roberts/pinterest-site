@@ -106,6 +106,30 @@ class PinPublishWorkflowTests(unittest.TestCase):
         create_pin.assert_not_called()
         self.assertTrue(any(call[2] and call[2].get("status") == "completed" for call in db_calls if call[0] == "agent_tasks"))
 
+
+    def test_published_guide_destination_must_use_exact_guide_path(self):
+        pin = self.approved_pin()
+        pin["article_id"] = "article-1"
+        pin["destination_url"] = "https://jrc.example/not-guides/work-gloves"
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "pinterest_pins" and method == "GET":
+                return [pin]
+            if table == "articles":
+                return [{"status": "published", "slug": "work-gloves"}]
+            return [{"id": "row"}]
+
+        with (
+            patch.dict(os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}, clear=False),
+            patch.object(worker, "db", side_effect=fake_db),
+            patch.object(worker, "find_or_create_board") as board_lookup,
+            patch.object(worker, "create_image_pin") as create_pin,
+            patch.object(worker, "log"),
+        ):
+            worker.process_pin_publish({"id": "task-5", "input": {"pin_id": "pin-row-1"}})
+        board_lookup.assert_not_called()
+        create_pin.assert_not_called()
+
     def test_article_link_must_be_published_and_match_public_site(self):
         pin = self.approved_pin()
         pin["article_id"] = "article-1"
