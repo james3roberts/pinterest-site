@@ -209,7 +209,7 @@ def list_boards(
     """Read every board page (up to Pinterest's 2,000-board account limit)."""
     boards: list[dict] = []
     bookmark = None
-    for _ in range(max(1, min(8, max_pages))):
+    for _ in range(max(1, min(16, max_pages))):
         params = {"page_size": "250"}
         if bookmark:
             params["bookmark"] = bookmark
