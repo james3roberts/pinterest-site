@@ -125,8 +125,10 @@ class TaskRecoveryTests(unittest.TestCase):
                 return [{"id": "task-publish"}]
             return []
 
-        with patch.object(worker, "db", side_effect=fake_db), \\
-             patch.object(worker, "process_pin_publish") as publish:
+        with (
+            patch.object(worker, "db", side_effect=fake_db),
+            patch.object(worker, "process_pin_publish") as publish,
+        ):
             worked = worker.run_once()
 
         self.assertTrue(worked)
