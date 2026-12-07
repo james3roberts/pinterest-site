@@ -109,7 +109,8 @@ class PinterestPublisherTests(unittest.TestCase):
         opener = Mock(return_value=FakeResponse({"items": [], "bookmark": "more"}))
         with self.assertRaisesRegex(PinterestPublishError, "safe lookup limit"):
             find_or_create_board(access_token="token", board_name="New Board", opener=opener, )
-        opener.assert_called_once()
+        self.assertEqual(opener.call_count, 8)
+        self.assertTrue(all(call.args[0].get_method() == "GET" for call in opener.call_args_list))
 
     def test_private_matching_board_causes_a_public_board_to_be_created(self):
         opener = Mock(side_effect=[
