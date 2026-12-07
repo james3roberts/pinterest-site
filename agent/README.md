@@ -145,3 +145,8 @@ The service reads the existing local `agent/.env`; it does not copy or expose se
 - Product listing verification is separate from affiliate approval.
 - The Product Scout UI cannot manually set affiliate status to eligible. Eligibility must come from a separately documented approved affiliate program/campaign before an affiliate destination is attached.
 - Frontend evidence helpers have Node built-in unit tests, run by CI before the Vite build.
+
+
+## Manual Pinterest upload mode
+
+Until public API access is approved, the admin Pin Review screen provides a manual upload package for each draft: copy title, description, ordinary retailer destination, and recommended board; open the hosted image to save it; then upload through Pinterest's own app or website. After uploading, optionally record the Pinterest Pin URL and mark the item as manually uploaded. Manual uploads use the separate `manual_published` status and are intentionally excluded from API-published analytics sync until a supported manual-Pin analytics path is implemented. Apply migration `202612060011_manual_pin_uploads.sql` before using this workflow. Manual upload tracking does not automate posting or claim a Pin was uploaded until the admin marks it.
