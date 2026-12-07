@@ -6,7 +6,7 @@ import { rankOpportunities } from "../../lib/opportunityRanking";
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
-  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [] });
+  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, queuedPins: 0, publishedPins: 0, publishIssues: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [] });
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -20,23 +20,29 @@ export default function MobileDashboard() {
     setLoading(true);
     setError("");
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
-    const [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask, feedbackItems] = await Promise.all([
+    const [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, publishIssues, tasks, runs, latestTask, feedbackItems] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft"),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "ready"),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["queued", "publishing"]),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "published"),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["publish_failed", "publish_unknown"]),
       supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_tasks").select("task_type,status,created_at,completed_at,error_message,result").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_decision_feedback").select("id,opportunity_title_snapshot,niche_snapshot,reason_category,reason_notes,created_at,reviewed_at").gte("created_at", since).order("created_at", { ascending: false }).limit(30),
     ]);
-    const failed = [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask, feedbackItems].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, publishIssues, tasks, runs, latestTask, feedbackItems].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
       opportunityItems: rankOpportunities(opportunityItems.data ?? []).slice(0, 3),
       draftPins: draftPins.count ?? 0,
       readyPins: readyPins.count ?? 0,
+      queuedPins: queuedPins.count ?? 0,
+      publishedPins: publishedPins.count ?? 0,
+      publishIssues: publishIssues.count ?? 0,
       pendingTasks: tasks.count ?? 0,
       latestRun: runs.data?.[0] ?? null,
       latestTask: latestTask.data?.[0] ?? null,
@@ -218,7 +224,10 @@ export default function MobileDashboard() {
           <div className="mt-5 grid grid-cols-2 gap-2">
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">New opportunities</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.draftPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Draft Pins</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ready · not published</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ready to approve</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.queuedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Publishing queue</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Published Pins</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Publishing issues</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pendingTasks}</p><p className="mt-1 text-xs leading-tight text-stone-300">Queued tasks</p></div>
           </div>
         </section>
