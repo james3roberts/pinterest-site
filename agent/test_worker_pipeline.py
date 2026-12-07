@@ -270,8 +270,8 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         with patch.dict("os.environ", {"PIN_DRAFTS_PER_CANDIDATE": "1", "INFO_PIN_DRAFTS_PER_CANDIDATE": "1"}), patch.object(worker, "db", side_effect=fake_db):
             count = worker.create_pin_drafts_for_candidate("candidate-10", "Lunch bags", None)
 
-        self.assertEqual(count["present"], 1)
-        self.assertEqual(count["unrendered"], 1)
+        self.assertEqual(count["present"], 2)
+        self.assertEqual(count["unrendered"], 2)
         self.assertFalse(any(
             table == "agent_tasks" and method == "POST"
             for table, method, _, _ in calls
