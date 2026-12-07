@@ -56,14 +56,16 @@ export default function PinReview() {
     return forms[pin.id]?.[field] ?? pin[field] ?? "";
   }
   function boardForPin(pin) {
-    const context = [
-      value(pin, "title"),
+    const primary = boardForTopic(value(pin, "title"));
+    if (primary !== "Everyday Buying Guides" && primary !== "Gift Ideas") return primary;
+    const supportingContext = [
       value(pin, "description"),
       pin.creative_angle || "",
       Array.isArray(pin.keywords) ? pin.keywords.join(" ") : "",
     ].filter(Boolean).join(" ");
-    const classified = boardForTopic(context);
-    return classified === "Everyday Buying Guides" ? (pin.board_name || classified) : classified;
+    const secondary = boardForTopic(supportingContext);
+    if (secondary !== "Everyday Buying Guides" && secondary !== "Gift Ideas") return secondary;
+    return pin.board_name || primary;
   }
   async function save(pin, ready = false) {
     const title = value(pin, "title").trim();
