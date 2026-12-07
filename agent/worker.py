@@ -965,12 +965,20 @@ def process_pin_publish(task: dict) -> None:
         if pin.get("article_id"):
             articles = db("articles", "GET", None,
                 "select=status,slug&id=eq." + urllib.parse.quote(str(pin["article_id"]), safe="") + "&limit=1")
-            public_base = (os.getenv("PUBLIC_SITE_URL") or os.getenv("VITE_PUBLIC_SITE_URL") or "").strip().rstrip("/")
-            if not articles or articles[0].get("status") != "published" or not public_base:
-                raise ValueError("Linked JRC guide is not published or PUBLIC_SITE_URL is missing.")
-            expected = public_base + "/guides/" + str(articles[0].get("slug") or "")
-            if destination_url != expected:
-                raise ValueError("Pin destination does not exactly match its published JRC guide URL.")
+            parsed_destination = urllib.parse.urlparse(destination_url)
+            expected_path = "/guides/" + str(articles[0].get("slug") or "") if articles else ""
+            if not articles or articles[0].get("status") != "published":
+                raise ValueError("Linked JRC guide is not published.")
+            if (
+                parsed_destination.scheme != "https"
+                or not parsed_destination.hostname
+                or parsed_destination.path != expected_path
+                or parsed_destination.query
+                or parsed_destination.fragment
+                or parsed_destination.username
+                or parsed_destination.password
+            ):
+                raise ValueError("Pin destination does not match the published JRC guide path.")
 
         claimed_pin = db("pinterest_pins", "PATCH", {
             "status": "publishing",
