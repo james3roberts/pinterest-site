@@ -550,7 +550,7 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
     candidate_rows = db(
         "agent_product_candidates", "GET", None,
-        "select=id,amazon_search_url& id=eq.".replace(" ", "") + candidate_filter + "&limit=1",
+        "select=id,amazon_search_url&id=eq." + candidate_filter + "&limit=1",
     )
     if not candidate_rows or not candidate_rows[0].get("amazon_search_url"):
         raise RuntimeError("Candidate is missing its ordinary Amazon search destination.")
