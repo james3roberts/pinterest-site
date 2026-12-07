@@ -111,13 +111,23 @@ class PinterestPublisherTests(unittest.TestCase):
             find_or_create_board(access_token="token", board_name="New Board", opener=opener, )
         opener.assert_called_once()
 
-    def test_private_matching_board_is_not_used(self):
+    def test_private_matching_board_causes_a_public_board_to_be_created(self):
+        opener = Mock(side_effect=[
+            FakeResponse({"items": [{"id": "private-1", "name": "Gift Ideas", "privacy": "SECRET"}], "bookmark": None}),
+            FakeResponse({"id": "public-2", "name": "Gift Ideas", "privacy": "PUBLIC"}, 201),
+        ])
+        board = find_or_create_board(access_token="token", board_name="Gift Ideas", opener=opener)
+        self.assertEqual(board["id"], "public-2")
+        self.assertEqual(opener.call_count, 2)
+        self.assertEqual(opener.call_args_list[1].args[0].get_method(), "POST")
+
+    def test_common_existing_board_alias_is_reused(self):
         opener = Mock(return_value=FakeResponse({
-            "items": [{"id": "private-1", "name": "Gift Ideas", "privacy": "SECRET"}],
+            "items": [{"id": "board-alias", "name": "Gifts for Her", "privacy": "PUBLIC"}],
             "bookmark": None,
         }))
-        with self.assertRaisesRegex(PinterestPublishError, "not public"):
-            find_or_create_board(access_token="token", board_name="Gift Ideas", opener=opener)
+        board = find_or_create_board(access_token="token", board_name="Gift Ideas for Women", opener=opener)
+        self.assertEqual(board["id"], "board-alias")
         opener.assert_called_once()
 
     def test_missing_credentials_and_invalid_urls_are_blocked_before_network(self):
