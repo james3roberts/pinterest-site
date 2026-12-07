@@ -94,16 +94,23 @@ export default function MobileDashboard() {
       }
     }
 
-    const { error: updateError } = await supabase
+    const { data: updatedOpportunity, error: updateError } = await supabase
       .from("agent_opportunities")
       .update({ status })
       .eq("id", id)
-      .eq("status", "discovered");
+      .eq("status", "discovered")
+      .select("id")
+      .maybeSingle();
 
     if (updateError) {
       setError(status === "approved"
         ? "The preparation task is queued, but the opportunity status could not be updated: " + updateError.message
         : updateError.message);
+    } else if (!updatedOpportunity) {
+      setError(status === "approved"
+        ? "The preparation task is queued, but this opportunity was already changed elsewhere. Refresh to see its current status."
+        : "This opportunity was already changed elsewhere. Refresh to see its current status.");
+      await refresh();
     } else {
       setMessage(status === "approved"
         ? "Approved. Product research, a guide draft, Pin drafts, and graphics have been queued for preparation. Nothing is published and no affiliate links are added automatically."
