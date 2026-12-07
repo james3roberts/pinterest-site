@@ -57,10 +57,55 @@ export default function MobileDashboard() {
     setWorking(true);
     setError("");
     setMessage("");
-    const { error: updateError } = await supabase.from("agent_opportunities").update({ status }).eq("id", id).eq("status", "discovered");
-    if (updateError) setError(updateError.message);
-    else {
-      setMessage(status === "approved" ? "Approved for content planning. This does not publish anything or spend money." : "Opportunity dismissed.");
+
+    if (status === "approved") {
+      // Avoid duplicate queued work if the user taps twice or returns to the page.
+      const { data: existingTasks, error: taskLookupError } = await supabase
+        .from("agent_tasks")
+        .select("id")
+        .eq("task_type", "product_scout")
+        .in("status", ["pending", "in_progress"])
+        .filter("input->>opportunity_id", "eq", id)
+        .limit(1);
+
+      if (taskLookupError) {
+        setError("Could not check the preparation queue: " + taskLookupError.message);
+        setWorking(false);
+        return;
+      }
+
+      if (!existingTasks?.length) {
+        const { error: queueError } = await supabase.from("agent_tasks").insert({
+          task_type: "product_scout",
+          status: "pending",
+          input: {
+            opportunity_id: id,
+            requested_from: "mobile_dashboard_approval",
+            approved_at: new Date().toISOString(),
+          },
+        });
+        if (queueError) {
+          setError("The opportunity was not approved because the preparation task could not be queued: " + queueError.message);
+          setWorking(false);
+          return;
+        }
+      }
+    }
+
+    const { error: updateError } = await supabase
+      .from("agent_opportunities")
+      .update({ status })
+      .eq("id", id)
+      .eq("status", "discovered");
+
+    if (updateError) {
+      setError(status === "approved"
+        ? "The preparation task is queued, but the opportunity status could not be updated: " + updateError.message
+        : updateError.message);
+    } else {
+      setMessage(status === "approved"
+        ? "Approved. Product research, a guide draft, Pin drafts, and graphics have been queued for preparation. Nothing is published and no affiliate links are added automatically."
+        : "Opportunity dismissed.");
       await refresh();
     }
     setWorking(false);
@@ -96,7 +141,7 @@ export default function MobileDashboard() {
           <p className="text-sm text-stone-300">Your JRC workspace</p>
           <p className="mt-1 break-all text-sm font-medium">{user?.email}</p>
           <div className="mt-5 grid grid-cols-3 gap-2">
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">To review</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">New opportunities</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins in review</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pendingTasks}</p><p className="mt-1 text-xs leading-tight text-stone-300">Queued tasks</p></div>
           </div>
@@ -104,7 +149,7 @@ export default function MobileDashboard() {
 
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
           <div className="flex items-start justify-between gap-3">
-            <div><h2 className="font-bold text-stone-900">Needs your decision</h2><p className="mt-1 text-sm text-stone-600">The strongest newly discovered opportunities, ready for a quick review.</p></div>
+            <div><h2 className="font-bold text-stone-900">Needs your decision</h2><p className="mt-1 text-sm text-stone-600">Approve one to start product research and draft preparation. Dismiss anything that is not worth pursuing.</p></div>
             <Link to="/admin/agent" className="shrink-0 text-sm font-semibold text-orange-700">All research</Link>
           </div>
           {loading ? <p className="mt-3 text-sm text-stone-500">Loading recommendations…</p> : summary.opportunityItems.length === 0 ? <p className="mt-3 rounded-xl bg-stone-50 p-3 text-sm text-stone-600">Nothing is waiting for a decision right now. New opportunities will appear here after research.</p> : <div className="mt-3 space-y-3">
@@ -118,7 +163,7 @@ export default function MobileDashboard() {
                 <p className="mt-2 text-xs text-stone-500">Affiliate route: <strong className={item.priority.affiliateVerified ? "text-emerald-700" : "text-amber-700"}>{item.priority.affiliateVerified ? "Verified" : "Not verified"}</strong></p>
                 <p className="mt-1 text-xs text-stone-400">Priority is a research triage score, not a sales or profit prediction.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button onClick={() => decideOpportunity(item.id, "approved")} disabled={working} className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Approve for content planning</button>
+                  <button onClick={() => decideOpportunity(item.id, "approved")} disabled={working} className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Approve & prepare drafts</button>
                   <button onClick={() => decideOpportunity(item.id, "rejected")} disabled={working} className="min-h-11 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50">Dismiss</button>
                 </div>
               </article>
