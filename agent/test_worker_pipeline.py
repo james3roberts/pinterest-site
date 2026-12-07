@@ -78,10 +78,12 @@ class ProductScoutPipelineTests(unittest.TestCase):
         self.assertEqual(completion["result"]["pin_drafts_created"], 7)
         self.assertFalse(completion["result"]["affiliate_destination_added"])
         self.assertTrue(completion["result"]["listing_verification_required_for_product_claims"])
-        self.assertFalse(any(
-            table == "pinterest_pins" and method == "PATCH" and payload and payload.get("destination_url")
-            for table, method, payload, _ in calls
-        ))
+        destination_repairs = [
+            payload for table, method, payload, _ in calls
+            if table == "pinterest_pins" and method == "PATCH" and payload and payload.get("destination_url")
+        ]
+        self.assertTrue(destination_repairs)
+        self.assertTrue(all(payload["destination_url"].startswith("https://www.amazon.com/s?") for payload in destination_repairs))
 
 
     def test_retry_reuses_existing_candidate_pins_without_duplicate_inserts(self):
