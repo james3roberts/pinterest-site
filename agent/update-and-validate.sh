@@ -34,7 +34,13 @@ else
 fi
 
 echo
-systemctl --user --no-pager --full status jrc-market-hunter.service
+systemctl --user --no-pager --full status jrc-market-hunter.service || true
 echo
-echo "Update complete. Recent worker logs:"
+echo "Recent worker logs:"
 journalctl --user -u jrc-market-hunter.service -n 20 --no-pager
+if ! systemctl --user is-active --quiet jrc-market-hunter.service; then
+  echo "The worker service is not active. Review the logs above before continuing."
+  exit 1
+fi
+echo
+echo "Update complete. The JRC worker is active."
