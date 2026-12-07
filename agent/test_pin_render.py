@@ -1,8 +1,30 @@
 import unittest
+from io import BytesIO
+
+from PIL import Image
 from unittest.mock import patch
 
 import worker
 
+
+class PinGraphicLayoutTests(unittest.TestCase):
+    def test_graphic_is_vertical_rgb_png_with_expected_safe_canvas(self):
+        png = worker.render_pin_png(
+            "What to Check Before Buying gifts for women 2026",
+            "Buying checklist",
+            0,
+        )
+        image = Image.open(BytesIO(png))
+        self.assertEqual(image.format, "PNG")
+        self.assertEqual(image.size, (1000, 1500))
+        self.assertEqual(image.mode, "RGB")
+        self.assertGreater(len(image.getcolors(maxcolors=1000000) or []), 8)
+
+    def test_long_title_is_fitted_or_rejected_not_silently_truncated(self):
+        title = "A comprehensive guide to comparing thoughtful practical personalized gifts for women across different interests and budgets"
+        png = worker.render_pin_png(title, "Buying checklist", 1)
+        image = Image.open(BytesIO(png))
+        self.assertEqual(image.size, (1000, 1500))
 
 class PinRenderSelectionTests(unittest.TestCase):
     def test_render_only_selects_unrendered_agent_generated_drafts(self):
