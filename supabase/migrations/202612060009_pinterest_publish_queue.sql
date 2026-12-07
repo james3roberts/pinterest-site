@@ -53,7 +53,7 @@ BEGIN
     RAISE EXCEPTION 'Admin access is required to approve and publish Pins';
   END IF;
 
-  v_board_name := btrim(regexp_replace(coalesce(p_board_name, ''), '\\s+', ' ', 'g'));
+  v_board_name := btrim(regexp_replace(coalesce(p_board_name, ''), '[[:space:]]+', ' ', 'g'));
   IF v_board_name = '' OR length(v_board_name) > 50 THEN
     RAISE EXCEPTION 'A topic-matched Pinterest board name of 1–50 characters is required';
   END IF;
