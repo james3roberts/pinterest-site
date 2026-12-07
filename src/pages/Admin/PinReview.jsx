@@ -59,7 +59,7 @@ export default function PinReview() {
     const destination_url = value(pin, "destination_url").trim();
     if (ready && pin.article_id) {
       const linkedArticle = articlesById[pin.article_id];
-      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim().replace(/\\/+$/, "");
+      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
       if (!linkedArticle || linkedArticle.status !== "published") {
         setError("This Pin points to a JRC guide that is not published yet. Publish and verify the guide before approving the Pin.");
         return;
