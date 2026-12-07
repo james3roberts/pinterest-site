@@ -14,11 +14,12 @@ export default function MobileDashboard() {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectCategory, setRejectCategory] = useState("Not useful for JRC");
   const [rejectNotes, setRejectNotes] = useState("");
+  const [feedbackWindow, setFeedbackWindow] = useState(30);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
-    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
     const [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask, feedbackItems] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
@@ -42,7 +43,7 @@ export default function MobileDashboard() {
       feedbackItems: feedbackItems.data ?? [],
     });
     setLoading(false);
-  }, []);
+  }, [feedbackWindow]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -274,7 +275,7 @@ export default function MobileDashboard() {
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
           <div className="flex items-center justify-between gap-2">
             <div><h2 className="font-bold text-stone-900">Learning from your decisions</h2><p className="mt-1 text-sm text-stone-600">Reasons you've given for dismissing ideas in the last 30 days.</p></div>
-            <span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-bold text-stone-700">{summary.feedbackItems.length}</span>
+            <div className="flex items-center gap-1"><button onClick={() => setFeedbackWindow(7)} className={feedbackWindow === 7 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>7 days</button><button onClick={() => setFeedbackWindow(30)} className={feedbackWindow === 30 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>30 days</button><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-bold text-stone-700">{summary.feedbackItems.length}</span></div>
           </div>
           {summary.feedbackItems.length === 0 ? <p className="mt-3 text-sm text-stone-500">No dismissed ideas recorded yet. Your reasons will build a review history here.</p> : <div className="mt-3 space-y-2">
             {summary.feedbackItems.map((item) => <article key={item.id} className="rounded-xl border border-stone-200 p-3">
