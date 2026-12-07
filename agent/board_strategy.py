@@ -23,7 +23,7 @@ def board_for_topic(topic: str) -> str:
         return "Work Gear & Tools"
     if re.search(r"\b(?:dog|cat|pet|puppy|kitten)\b", value):
         return "Pet Essentials"
-    if re.search(r"\b(?:kitchen|cookware|blender|air fryer|coffee maker|lunch bag|food storage)\b", value):
+    if re.search(r"\b(?:kitchen|cookware|blender|air fryer|coffee maker|lunch bag|lunch bags|food storage)\b", value):
         return "Kitchen Finds"
     if re.search(r"\b(?:home|storage|organizer|shelf|lamp|bedding|furniture)\b", value):
         return "Home & Organization"
