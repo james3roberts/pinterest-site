@@ -88,7 +88,7 @@ class PinterestPublisherTests(unittest.TestCase):
         self.assertEqual(result["access_token"], "new-access-token")
         self.assertGreater(result["access_token_expires_at"], 0)
         request = opener.call_args.args[0]
-        self.assertEqual(request.full_url, PINTEREST_TOKEN_URL)
+        self.assertEqual(request.full_url, pinterest_endpoint("oauth/token"))
         self.assertEqual(request.get_method(), "POST")
         self.assertTrue(request.get_header("Authorization").startswith("Basic "))
         body = parse_qs(request.data.decode("utf-8"))
@@ -110,6 +110,26 @@ class PinterestPublisherTests(unittest.TestCase):
             )
         opener.assert_called_once()
 
+
+
+    def test_sandbox_refresh_token_uses_sandbox_oauth_endpoint(self):
+        opener = Mock(return_value=FakeResponse({
+            "access_token": "sandbox-access",
+            "refresh_token": "sandbox-refresh",
+            "expires_in": 2592000,
+            "scope": "boards:read boards:write pins:read pins:write",
+        }))
+        with patch.dict("os.environ", {"PINTEREST_ENVIRONMENT": "sandbox"}, clear=False):
+            refresh_access_token(
+                client_id="app-id",
+                client_secret="app-secret",
+                refresh_token="sandbox-refresh-old",
+                opener=opener,
+            )
+        self.assertEqual(
+            opener.call_args.args[0].full_url,
+            "https://api-sandbox.pinterest.com/v5/oauth/token",
+        )
 
     def test_sandbox_environment_uses_only_official_sandbox_api_host(self):
         with patch.dict("os.environ", {"PINTEREST_ENVIRONMENT": "sandbox"}, clear=False):
