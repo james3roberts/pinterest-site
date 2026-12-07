@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import { supabase } from "../../lib/supabaseClient";
+
+export default function MobileDashboard() {
+  const { user, signOut } = useAuth();
+  const [summary, setSummary] = useState({ opportunities: 0, pins: 0, pendingTasks: 0, latestRun: null });
+  const [loading, setLoading] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    const [opportunities, pins, tasks, runs] = await Promise.all([
+      supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]),
+      supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
+      supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
+    ]);
+    const failed = [opportunities, pins, tasks, runs].find((result) => result.error);
+    if (failed) setError(failed.error.message);
+    setSummary({
+      opportunities: opportunities.count ?? 0,
+      pins: pins.count ?? 0,
+      pendingTasks: tasks.count ?? 0,
+      latestRun: runs.data?.[0] ?? null,
+    });
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  async function queueScan() {
+    setWorking(true);
+    setMessage("");
+    setError("");
+    const { error: insertError } = await supabase.from("agent_tasks").insert({
+      task_type: "market_scan",
+      status: "pending",
+      input: { source: "mobile_dashboard", requested_at: new Date().toISOString() },
+    });
+    if (insertError) setError(insertError.message);
+    else {
+      setMessage("Market scan queued. Your Ubuntu worker will pick it up when it is running.");
+      await refresh();
+    }
+    setWorking(false);
+  }
+
+  async function handleSignOut() {
+    const { error: signOutError } = await signOut();
+    if (signOutError) setError(signOutError.message);
+  }
+
+  const actions = [
+    { to: "/admin/pins", title: "Review Pins", description: "Check graphics and drafts; approve only what is ready.", symbol: "01" },
+    { to: "/admin/agent", title: "Market Hunter", description: "Explore opportunities and detailed research.", symbol: "02" },
+    { to: "/admin/product-scout", title: "Product Scout", description: "Review product candidates and monetization routes.", symbol: "03" },
+    { to: "/admin/articles", title: "Articles & Guides", description: "Edit the shopping guides behind your Pins.", symbol: "04" },
+    { to: "/admin", title: "Full Admin Dashboard", description: "Open the complete desktop-style workspace.", symbol: "05" },
+  ];
+
+  return (
+    <main className="min-h-screen bg-stone-100 pb-8">
+      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 py-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-orange-600">JRC Gear Guide</p>
+            <h1 className="text-xl font-bold text-stone-900">Phone Dashboard</h1>
+          </div>
+          <button onClick={handleSignOut} className="min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-700">Sign out</button>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-xl space-y-4 px-4 py-5">
+        <section className="rounded-2xl bg-stone-900 p-5 text-white">
+          <p className="text-sm text-stone-300">Your JRC workspace</p>
+          <p className="mt-1 break-all text-sm font-medium">{user?.email}</p>
+          <div className="mt-5 grid grid-cols-3 gap-2">
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">To review</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pin drafts</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pendingTasks}</p><p className="mt-1 text-xs leading-tight text-stone-300">Queued tasks</p></div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-orange-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 className="font-bold text-stone-900">Run market research</h2><p className="mt-1 text-sm text-stone-600">Send a scan request to the Ubuntu worker.</p></div>
+            <span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Quick action</span>
+          </div>
+          <button onClick={queueScan} disabled={working} className="mt-4 min-h-12 w-full rounded-xl bg-orange-600 px-4 py-3 text-base font-bold text-white disabled:opacity-50">{working ? "Queueing scan…" : "Queue a market scan"}</button>
+          {summary.latestRun && <p className="mt-3 text-xs text-stone-500">Last research run: {summary.latestRun.status} · {new Date(summary.latestRun.created_at).toLocaleString()}</p>}
+          <p className="mt-2 text-xs text-stone-500">The dashboard can queue work and show saved results; it cannot directly confirm that the Ubuntu worker process is online.</p>
+        </section>
+
+        {message && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</div>}
+        {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+
+        <section className="space-y-2">
+          <div className="flex items-center justify-between px-1"><h2 className="font-bold text-stone-900">Quick access</h2><button onClick={refresh} className="min-h-10 px-2 text-sm font-semibold text-orange-700">Refresh</button></div>
+          {actions.map((action) => (
+            <Link key={action.to} to={action.to} className="flex min-h-20 items-center gap-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm active:bg-stone-50">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-sm font-bold text-orange-700">{action.symbol}</span>
+              <span className="min-w-0 flex-1"><span className="block font-bold text-stone-900">{action.title}</span><span className="mt-1 block text-sm leading-snug text-stone-500">{action.description}</span></span>
+              <span className="text-xl text-stone-400" aria-hidden="true">›</span>
+            </Link>
+          ))}
+        </section>
+      </div>
+    </main>
+  );
+}
