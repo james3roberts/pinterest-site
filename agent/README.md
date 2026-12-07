@@ -3,7 +3,9 @@
 The local Python worker is free to run. It uses the Python standard library plus the open-source Pillow image library. Startup validates required Supabase configuration, retries stale-task recovery when the network is not ready, and then continues polling with systemd restart protection.
 
 ## Current capabilities
-- Maintains a rolling 30-day Pin plan at five commercial and two informational Pins per day, assigning a date, slot type, and position without approving or publishing anything.\n- Prioritizes explicitly approved Pin-publishing tasks as soon as valid Pinterest credentials are configured; publishing remains single-threaded and each Pin is confirmed before the next write.\n- Polls Supabase for market scans, Pinterest Trends scans, product research, Pin-render tasks, and explicitly approved Pinterest publishing tasks; queues a free market scan automatically every 24 hours while the worker is online.
+- Maintains a rolling 30-day Pin plan at five commercial and two informational Pins per day, assigning a date, slot type, and position without approving or publishing anything.
+- Prioritizes explicitly approved Pin-publishing tasks as soon as valid Pinterest credentials are configured; publishing remains single-threaded and each Pin is confirmed before the next write.
+- Polls Supabase for market scans, Pinterest Trends scans, product research, Pin-render tasks, and explicitly approved Pinterest publishing tasks; queues a free market scan automatically every 24 hours while the worker is online.
 - Reads Google Trends US Trending Now RSS and Google autocomplete expansions from a broad seed set. Autocomplete is treated only as a query-discovery clue, never as search-volume or sales evidence; each source can fail independently.
 - Retains all raw signals while applying a commercial-intent scorer with separate buyer-intent, product-fit, affiliate-fit, evidence-quality, and content-potential dimensions.
 - Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
@@ -44,7 +46,10 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060007_agent_decision_feedback.sql`
    - `202612060008_pin_decision_feedback.sql`
    - `202612060009_pinterest_publish_queue.sql`
-   - `202612060009_pinterest_publish_queue.sql`\n   - `202612060010_pinterest_pin_analytics.sql`\n   - `202612060011_manual_pin_uploads.sql`\n   - `202612060012_daily_pin_plan.sql`
+   - `202612060009_pinterest_publish_queue.sql`
+   - `202612060010_pinterest_pin_analytics.sql`
+   - `202612060011_manual_pin_uploads.sql`
+   - `202612060012_daily_pin_plan.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
