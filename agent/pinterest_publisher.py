@@ -142,8 +142,8 @@ def refresh_access_token(
     if not isinstance(result, dict) or not result.get("access_token"):
         raise PinterestPublishError("Pinterest OAuth refresh did not return an access token.")
     granted = set(str(result.get("scope") or "").replace(",", " ").split())
-    required = {"boards:read", "boards:write", "pins:write"}
-    if granted and not required.issubset(granted):
+    required = {"boards:read", "boards:write", "pins:read", "pins:write"}
+    if not required.issubset(granted):
         raise PinterestPublishError("Pinterest OAuth token is missing one or more required board/Pin scopes.")
     result["access_token_expires_at"] = int(time.time()) + int(result.get("expires_in") or 0)
     return result
