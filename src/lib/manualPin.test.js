@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildManualPinPackage, canManuallyPublishPin, isInformationalPin } from "./manualPin.js";
+import { buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "./manualPin.js";
 
 test("commercial Pins require a destination before manual upload", () => {
   const pin = { pin_type: "commercial", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
@@ -24,4 +24,12 @@ test("manual package clearly labels a link-free informational Pin and its board"
 
 test("daily informational slot takes precedence over a legacy pin type", () => {
   assert.equal(isInformationalPin({ pin_type: "commercial", daily_slot: "informational" }), true);
+});
+
+test("Pinterest Pin URL parser accepts only canonical Pinterest Pin URLs", () => {
+  assert.equal(extractPinterestPinId("https://www.pinterest.com/pin/123456789/"), "123456789");
+  assert.equal(extractPinterestPinId("https://pinterest.com/pin/987654321"), "987654321");
+  assert.equal(extractPinterestPinId("https://evil.example/pin/123456789/"), null);
+  assert.equal(extractPinterestPinId("javascript:alert(1)"), null);
+  assert.equal(extractPinterestPinId("https://www.pinterest.com/pin/not-a-number/"), null);
 });

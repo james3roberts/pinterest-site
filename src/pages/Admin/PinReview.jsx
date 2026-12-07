@@ -163,7 +163,26 @@ export default function PinReview() {
     }
     setBusy(pin.id); setError(""); setNotice("");
     const manualUrl = manualPinUrls[pin.id]?.trim() || "";
-    const verifiedPinterestId = manualUrl.match(/\/pin\/([0-9]+)/i)?.[1] || null;
+    const verifiedPinterestId = extractPinterestPinId(manualUrl);
+    if (manualUrl && !verifiedPinterestId) {
+      setError("Enter a valid Pinterest Pin URL, such as https://www.pinterest.com/pin/123456789/.");
+      setBusy("");
+      return;
+    }
+    if (pin.article_id) {
+      const linkedArticle = articlesById[pin.article_id];
+      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
+      if (!linkedArticle || linkedArticle.status !== "published") {
+        setError("This Pin points to a JRC guide that is not published yet. Publish and verify the guide before uploading the Pin.");
+        setBusy("");
+        return;
+      }
+      if (!publicBase || !matchesPublishedGuideDestination({ destinationUrl: destination_url, publicBase, slug: linkedArticle.slug })) {
+        setError("This Pin's destination must match its published JRC guide URL before manual upload.");
+        setBusy("");
+        return;
+      }
+    }
     const { error: updateError } = await supabase.from("pinterest_pins").update({
       title, description, image_url, destination_url: destination_url || null,
       status: "manual_published",
