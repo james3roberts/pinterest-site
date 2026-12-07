@@ -562,12 +562,12 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
         for row in missing:
             row["product_candidate_id"] = candidate_id
             row["opportunity_id"] = opportunity_id
-            row["board_name"] = row.get("board_name") or board_for_topic(row["title"])
+            row["board_name"] = row.get("board_name") or board_for_topic(" ".join((title, row.get("title", ""), row.get("description", ""), " ".join(row.get("keywords") or []))))
         created = db("pinterest_pins", "POST", missing) or []
         existing.extend(created)
     for row in existing:
         if not row.get("board_name"):
-            board_name = board_for_topic(row.get("title") or title)
+            board_name = board_for_topic(" ".join((title, row.get("title", ""), row.get("description", ""), " ".join(row.get("keywords") or []))))
             db("pinterest_pins", "PATCH", {"board_name": board_name}, "id=eq." + str(row["id"]) + "&board_name=is.null")
             row["board_name"] = board_name
     unrendered = [row for row in existing if not row.get("image_url")]
