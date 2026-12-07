@@ -4,7 +4,12 @@ import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
 import { rankOpportunities } from "../../lib/opportunityRanking";
 
-function localDateKey(value = new Date()) {\n  const year = value.getFullYear();\n  const month = String(value.getMonth() + 1).padStart(2, "0");\n  const day = String(value.getDate()).padStart(2, "0");\n  return `${year}-${month}-${day}`;\n}
+function localDateKey(value = new Date()) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
