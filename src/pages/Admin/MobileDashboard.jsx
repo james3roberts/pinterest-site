@@ -274,7 +274,7 @@ export default function MobileDashboard() {
 
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
           <div className="flex items-center justify-between gap-2">
-            <div><h2 className="font-bold text-stone-900">Learning from your decisions</h2><p className="mt-1 text-sm text-stone-600">Reasons you've given for dismissing ideas in the last 30 days.</p></div>
+            <div><h2 className="font-bold text-stone-900">Learning from your decisions</h2><p className="mt-1 text-sm text-stone-600">Reasons you've given for dismissing ideas in the selected period.</p></div>
             <div className="flex items-center gap-1"><button onClick={() => setFeedbackWindow(7)} className={feedbackWindow === 7 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>7 days</button><button onClick={() => setFeedbackWindow(30)} className={feedbackWindow === 30 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>30 days</button><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-bold text-stone-700">{summary.feedbackItems.length}</span></div>
           </div>
           {summary.feedbackItems.length === 0 ? <p className="mt-3 text-sm text-stone-500">No dismissed ideas recorded yet. Your reasons will build a review history here.</p> : <div className="mt-3 space-y-2">
