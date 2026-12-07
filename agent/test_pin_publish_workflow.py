@@ -86,11 +86,13 @@ class PinPublishWorkflowTests(unittest.TestCase):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET": return [pin]
             return [{"id": "row-1"}]
-        with patch.dict(os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}, clear=False), \\
-             patch.object(worker, "db", side_effect=fake_db), \\
-             patch.object(worker, "find_or_create_board", return_value={"id": "board-info", "name": "Everyday Buying Guides"}), \\
-             patch.object(worker, "create_image_pin", return_value={"id": "info-123"}) as create_pin, \\
-             patch.object(worker, "log"):
+        with (
+            patch.dict(os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}, clear=False),
+            patch.object(worker, "db", side_effect=fake_db),
+            patch.object(worker, "find_or_create_board", return_value={"id": "board-info", "name": "Everyday Buying Guides"}),
+            patch.object(worker, "create_image_pin", return_value={"id": "info-123"}) as create_pin,
+            patch.object(worker, "log"),
+        ):
             worker.process_pin_publish({"id": "task-info", "input": {"pin_id": "pin-row-1"}})
         create_pin.assert_called_once()
         self.assertEqual(create_pin.call_args.kwargs["link"], "")
