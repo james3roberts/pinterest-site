@@ -118,7 +118,7 @@ export default function PinReview() {
       return;
     }
     const { data: updated, error: statusError } = await supabase.from("pinterest_pins")
-      .update({ status: "rejected" }).eq("id", rejectTarget.id).eq("status", "draft").select("id").maybeSingle();
+      .update({ status: "rejected" }).eq("id", rejectTarget.id).in("status", ["draft", "ready"]).select("id").maybeSingle();
     if (statusError || !updated) {
       if (saved?.id) await supabase.from("agent_decision_feedback").delete().eq("id", saved.id);
       setError(statusError?.message || "This Pin was already changed. No rejection feedback was retained.");
@@ -166,7 +166,7 @@ export default function PinReview() {
             <div className="mt-4 flex flex-wrap gap-2">
               <button onClick={() => save(pin, false)} disabled={!!busy} className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Save draft</button>
               <button onClick={() => save(pin, true)} disabled={!!busy || pin.status === "ready"} className="min-h-11 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{busy === pin.id ? "Saving…" : "Approve / mark ready"}</button>
-              {pin.status === "draft" && <button onClick={() => { setRejectTarget(pin); setRejectCategory("Graphic or layout is not good enough"); setRejectNotes(""); }} disabled={!!busy} className="min-h-11 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700">Reject & explain why</button>}
+              {["draft", "ready"].includes(pin.status) && <button onClick={() => { setRejectTarget(pin); setRejectCategory("Graphic or layout is not good enough"); setRejectNotes(""); }} disabled={!!busy} className="min-h-11 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700">Reject & explain why</button>}
             </div>
           </article>
         ))}
