@@ -6,7 +6,7 @@ import { rankOpportunities } from "../../lib/opportunityRanking";
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
-  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], pins: 0, pendingTasks: 0, latestRun: null });
+  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], pins: 0, pendingTasks: 0, latestRun: null, latestTask: null });
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -15,14 +15,15 @@ export default function MobileDashboard() {
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [opportunities, opportunityItems, pins, tasks, runs] = await Promise.all([
+    const [opportunities, opportunityItems, pins, tasks, runs, latestTask] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]),
       supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
+      supabase.from("agent_tasks").select("task_type,status,created_at,completed_at,error_message,result").order("created_at", { ascending: false }).limit(1),
     ]);
-    const failed = [opportunities, opportunityItems, pins, tasks, runs].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, pins, tasks, runs, latestTask].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
@@ -30,6 +31,7 @@ export default function MobileDashboard() {
       pins: pins.count ?? 0,
       pendingTasks: tasks.count ?? 0,
       latestRun: runs.data?.[0] ?? null,
+      latestTask: latestTask.data?.[0] ?? null,
     });
     setLoading(false);
   }, []);
@@ -178,7 +180,8 @@ export default function MobileDashboard() {
           </div>
           <button onClick={queueScan} disabled={working} className="mt-4 min-h-12 w-full rounded-xl bg-orange-600 px-4 py-3 text-base font-bold text-white disabled:opacity-50">{working ? "Queueing scan…" : "Queue a market scan"}</button>
           {summary.latestRun && <p className="mt-3 text-xs text-stone-500">Last research run: {summary.latestRun.status} · {new Date(summary.latestRun.created_at).toLocaleString()}</p>}
-          <p className="mt-2 text-xs text-stone-500">The dashboard can queue work and show saved results; it cannot directly confirm that the Ubuntu worker process is online.</p>
+          {summary.latestTask && <div className="mt-3 rounded-lg bg-stone-50 p-3 text-xs text-stone-600"><p className="font-semibold text-stone-800">Latest worker task: {summary.latestTask.task_type.replaceAll("_", " ")} · {summary.latestTask.status}</p><p className="mt-1">Queued {new Date(summary.latestTask.created_at).toLocaleString()}{summary.latestTask.completed_at ? " · Finished " + new Date(summary.latestTask.completed_at).toLocaleString() : ""}</p>{summary.latestTask.error_message && <p className="mt-1 text-red-700">Task error: {summary.latestTask.error_message}</p>}</div>}
+          <p className="mt-2 text-xs text-stone-500">This shows the latest recorded task, not a live process heartbeat. If the worker is idle, its current online status cannot be confirmed from this screen.</p>
         </section>
 
         {message && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</div>}
