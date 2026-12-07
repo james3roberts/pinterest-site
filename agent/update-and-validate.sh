@@ -40,13 +40,8 @@ echo "Checking the live Supabase schema and Storage configuration..."
 "$PYTHON" agent/preflight.py
 
 echo
-if systemctl --user is-enabled jrc-market-hunter.service >/dev/null 2>&1; then
-  echo "Restarting the existing JRC worker service..."
-  bash agent/install-user-service.sh
-else
-  echo "Installing and starting the JRC worker service..."
-  bash agent/install-user-service.sh
-fi
+echo "Installing or restarting the JRC worker service..."
+bash agent/install-user-service.sh
 
 echo
 systemctl --user --no-pager --full status jrc-market-hunter.service || true

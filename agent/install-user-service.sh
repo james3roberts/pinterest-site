@@ -29,7 +29,13 @@ echo "Checking free Python dependencies..."
 mkdir -p "$UNIT_DIR"
 install -m 0644 "$UNIT_SOURCE" "$UNIT_TARGET"
 systemctl --user daemon-reload
-systemctl --user enable --now jrc-market-hunter.service
+systemctl --user enable jrc-market-hunter.service
+if systemctl --user is-active --quiet jrc-market-hunter.service; then
+  echo "Restarting the existing JRC worker with the updated virtual-environment interpreter..."
+  systemctl --user restart jrc-market-hunter.service
+else
+  systemctl --user start jrc-market-hunter.service
+fi
 
 echo
 echo "JRC Market Hunter service installed and started."
