@@ -95,6 +95,60 @@ def _api_json(
 
 
 
+
+def exchange_authorization_code(
+    *,
+    client_id: str,
+    client_secret: str,
+    code: str,
+    redirect_uri: str,
+    opener: Callable = urllib.request.urlopen,
+) -> dict:
+    """Exchange a one-time authorization code for scoped access/refresh tokens."""
+    if not all(str(value or "").strip() for value in (client_id, client_secret, code, redirect_uri)):
+        raise PinterestPublishError("Pinterest OAuth code exchange is missing a required value.")
+    credentials = base64.b64encode(f"{client_id}:{client_secret}".encode("utf-8")).decode("ascii")
+    body = urllib.parse.urlencode({
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        PINTEREST_TOKEN_URL,
+        data=body,
+        headers={
+            "Authorization": f"Basic {credentials}",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with opener(request, timeout=30) as response:
+            status = getattr(response, "status", 200)
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        raise PinterestPublishError(f"Pinterest OAuth code exchange failed (HTTP {exc.code}): {detail}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise PinterestPublishError(f"Pinterest OAuth code exchange failed ({type(exc).__name__}).") from None
+    if status != 200:
+        detail = raw.decode("utf-8", errors="replace")[:300]
+        raise PinterestPublishError(f"Pinterest OAuth code exchange returned HTTP {status}: {detail}")
+    try:
+        result = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise PinterestPublishError("Pinterest OAuth code exchange returned an unreadable response.") from None
+    if not isinstance(result, dict) or not result.get("access_token") or not result.get("refresh_token"):
+        raise PinterestPublishError("Pinterest OAuth response did not include both access and refresh tokens.")
+    granted = set(str(result.get("scope") or "").replace(",", " ").split())
+    required = {"boards:read", "boards:write", "pins:read", "pins:write"}
+    if not required.issubset(granted):
+        raise PinterestPublishError("Pinterest OAuth did not grant all required board and Pin scopes.")
+    result["access_token_expires_at"] = int(time.time()) + int(result.get("expires_in") or 0)
+    return result
+
+
 def refresh_access_token(
     *,
     client_id: str,
