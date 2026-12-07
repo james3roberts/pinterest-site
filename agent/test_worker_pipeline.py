@@ -6,7 +6,7 @@ from content_pipeline import build_informational_pin_drafts, build_pin_drafts
 
 
 class ProductScoutPipelineTests(unittest.TestCase):
-    def test_opportunity_creates_five_linked_and_two_informational_pins_private_guide_and_render_task(self):
+    def test_opportunity_creates_five_linked_and_two_informational_pins_and_render_task(self):
         calls = []
         pin_rows = []
 
@@ -65,10 +65,6 @@ class ProductScoutPipelineTests(unittest.TestCase):
         self.assertTrue(all(row["agent_generated"] for row in pin_rows))
         self.assertTrue(all(row["status"] == "draft" for row in pin_rows))
         self.assertTrue(all(row.get("destination_url") is None for row in pin_rows))
-        self.assertTrue(any(
-            table == "pinterest_pins" and method == "PATCH" and payload == {"article_id": "article-1"}
-            for table, method, payload, _ in calls
-        ))
         completion = next(
             payload for table, method, payload, query in calls
             if table == "agent_tasks" and method == "PATCH" and "task-1" in query
@@ -83,7 +79,7 @@ class ProductScoutPipelineTests(unittest.TestCase):
         ))
 
 
-    def test_retry_reuses_existing_candidate_pins_and_guide_without_duplicate_inserts(self):
+    def test_retry_reuses_existing_candidate_pins_without_duplicate_inserts(self):
         calls = []
 
         def fake_db(table, method="GET", payload=None, query=""):
@@ -128,11 +124,6 @@ class ProductScoutPipelineTests(unittest.TestCase):
         self.assertEqual(inserts, [])
         self.assertTrue(any(
             table == "agent_tasks" and method == "PATCH" and payload["status"] == "completed"
-            for table, method, payload, _ in calls
-        ))
-        self.assertTrue(any(
-            table == "pinterest_pins" and method == "PATCH"
-            and payload == {"article_id": "article-existing"}
             for table, method, payload, _ in calls
         ))
 
