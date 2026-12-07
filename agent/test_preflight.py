@@ -16,7 +16,6 @@ class StoragePreflightTests(unittest.TestCase):
         self.assertIn("automatic refresh is not configured", status)
         self.assertNotIn("secret-test-value", status)
 
-
     def test_publisher_reports_refresh_ready_without_exposing_secrets(self):
         with patch.dict("os.environ", {
             "PINTEREST_ACCESS_TOKEN": "access-secret",
@@ -34,60 +33,12 @@ class StoragePreflightTests(unittest.TestCase):
         sql = migration.read_text(encoding="utf-8")
         self.assertEqual(sql.count("CREATE OR REPLACE FUNCTION public.admin_queue_pin_publish"), 1)
         self.assertEqual(sql.count("CREATE OR REPLACE FUNCTION public.admin_resolve_pin_publish_unknown"), 1)
-        self.assertEqual(sql.count("$"), 4)
-        self.assertIn("p_image_url !~* '^https://[^[:space:]]+
-        response = MagicMock()
-        response.status = 200
-        response.__enter__.return_value = response
-        with patch.object(preflight.urllib.request, "urlopen", return_value=response) as open_url:
-            self.assertTrue(preflight.storage_bucket_exists("https://example.supabase.co", "sb_secret_test"))
-        request = open_url.call_args.args[0]
-        self.assertEqual(request.get_method(), "GET")
-        self.assertIn("/storage/v1/bucket/jrc-pins", request.full_url)
-        self.assertEqual(request.get_header("Apikey"), "sb_secret_test")
-        self.assertIsNone(request.get_header("Authorization"))
-
-    def test_legacy_key_uses_authorization_header(self):
-        response = MagicMock()
-        response.status = 200
-        response.__enter__.return_value = response
-        with patch.object(preflight.urllib.request, "urlopen", return_value=response) as open_url:
-            self.assertTrue(preflight.storage_bucket_exists("https://example.supabase.co", "legacy-jwt"))
-        request = open_url.call_args.args[0]
-        self.assertEqual(request.get_header("Authorization"), "Bearer legacy-jwt")
-
-
-if __name__ == "__main__":
-    unittest.main()
-", sql)
-        self.assertIn("p_destination_url !~* '^https://[^[:space:]]+
-        response = MagicMock()
-        response.status = 200
-        response.__enter__.return_value = response
-        with patch.object(preflight.urllib.request, "urlopen", return_value=response) as open_url:
-            self.assertTrue(preflight.storage_bucket_exists("https://example.supabase.co", "sb_secret_test"))
-        request = open_url.call_args.args[0]
-        self.assertEqual(request.get_method(), "GET")
-        self.assertIn("/storage/v1/bucket/jrc-pins", request.full_url)
-        self.assertEqual(request.get_header("Apikey"), "sb_secret_test")
-        self.assertIsNone(request.get_header("Authorization"))
-
-    def test_legacy_key_uses_authorization_header(self):
-        response = MagicMock()
-        response.status = 200
-        response.__enter__.return_value = response
-        with patch.object(preflight.urllib.request, "urlopen", return_value=response) as open_url:
-            self.assertTrue(preflight.storage_bucket_exists("https://example.supabase.co", "legacy-jwt"))
-        request = open_url.call_args.args[0]
-        self.assertEqual(request.get_header("Authorization"), "Bearer legacy-jwt")
-
-
-if __name__ == "__main__":
-    unittest.main()
-", sql)
+        self.assertEqual(sql.count("$$"), 4)
+        self.assertIn("IF p_image_url IS NULL OR p_image_url !~* '^https://[^[:space:]]+$' THEN", sql)
+        self.assertIn("IF p_destination_url IS NULL OR p_destination_url !~* '^https://[^[:space:]]+$' THEN", sql)
         self.assertIn("status = 'queued'", sql)
         self.assertIn("task_type, status, input, requested_by, approved_by, approved_at", sql)
-        self.assertNotIn(" THEN\\n    RAISE EXCEPTION 'Pin image", sql)
+
     def test_storage_bucket_check_uses_read_only_get(self):
         response = MagicMock()
         response.status = 200
