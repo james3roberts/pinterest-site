@@ -115,9 +115,10 @@ export default function MobileDashboard() {
                   <span className="shrink-0 text-sm font-bold text-stone-700">{item.priority.score}<span className="text-xs font-normal text-stone-400"> priority</span></span>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-stone-500">{item.priority.rationale} {item.score_explanation?.qualification_reason || ""}</p>
-                <p className="mt-2 text-xs text-stone-400">Research signal score only — not a sales or profit prediction.</p>
+                <p className="mt-2 text-xs text-stone-500">Affiliate route: <strong className={item.priority.affiliateVerified ? "text-emerald-700" : "text-amber-700"}>{item.priority.affiliateVerified ? "Verified" : "Not verified"}</strong></p>
+                <p className="mt-1 text-xs text-stone-400">Priority is a research triage score, not a sales or profit prediction.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button onClick={() => decideOpportunity(item.id, "approved")} disabled={working} className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Approve for planning</button>
+                  <button onClick={() => decideOpportunity(item.id, "approved")} disabled={working} className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Approve for content planning</button>
                   <button onClick={() => decideOpportunity(item.id, "rejected")} disabled={working} className="min-h-11 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50">Dismiss</button>
                 </div>
               </article>
