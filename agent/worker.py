@@ -984,6 +984,7 @@ def process_pin_publish(task: dict) -> None:
             "status": "publishing",
             "board_name": board_name,
             "publish_attempted_at": now(),
+            "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
             "publish_error": None,
         }, f"id=eq.{pin_id}&status=eq.queued")
         if not claimed_pin:
