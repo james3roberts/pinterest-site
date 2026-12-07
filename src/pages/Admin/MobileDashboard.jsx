@@ -24,6 +24,7 @@ export default function MobileDashboard() {
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "ready"),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["queued", "publishing"]),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "published"),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "manual_published"),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["publish_failed", "publish_unknown"]),
       supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
@@ -39,6 +40,7 @@ export default function MobileDashboard() {
       readyPins: readyPins.count ?? 0,
       queuedPins: queuedPins.count ?? 0,
       publishedPins: publishedPins.count ?? 0,
+      manualPublishedPins: manualPublishedPins.count ?? 0,
       publishIssues: publishIssues.count ?? 0,
       pendingTasks: tasks.count ?? 0,
       latestRun: runs.data?.[0] ?? null,
@@ -205,7 +207,8 @@ export default function MobileDashboard() {
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ideas to decide</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.draftPins + summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins to review</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.manualPublishedPins + summary.publishedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Uploaded Pins</p></div>\n            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Needs attention</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.manualPublishedPins + summary.publishedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Uploaded Pins</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Needs attention</p></div>
           </div>
           <Link to="/admin/pins" className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-4 text-sm font-bold text-white">Review Pins and approve publishing</Link>
         </section>
