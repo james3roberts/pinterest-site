@@ -119,6 +119,7 @@ def main() -> int:
     )
     values = {
         "PINTEREST_ENVIRONMENT": environment,
+        "PINTEREST_ACCESS_TIER": os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().casefold(),
         "PINTEREST_CLIENT_ID": client_id,
         "PINTEREST_CLIENT_SECRET": client_secret,
         "PINTEREST_ACCESS_TOKEN": str(tokens["access_token"]),
