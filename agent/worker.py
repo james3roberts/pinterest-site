@@ -1158,14 +1158,20 @@ def run_once() -> bool:
     has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
         "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
     ))
-    # Keep approved Pins queued until Pinterest credentials exist; don't consume
-    # the user's approval or mark a Pin failed just because API access is pending.
+    # Approved Pins get priority as soon as Pinterest credentials exist.
+    # The worker remains single-threaded and processes one write at a time.
+    # Without credentials, publishing tasks remain pending and untouched.
+    tasks = []
     if has_access_token or has_refresh_credentials:
-        task_types += ",pin_publish"
-    tasks = db(
-        "agent_tasks", "GET", None,
-        "select=*&status=eq.pending&task_type=in.(" + task_types + ")&order=created_at.asc&limit=1",
-    )
+        tasks = db(
+            "agent_tasks", "GET", None,
+            "select=*&status=eq.pending&task_type=eq.pin_publish&order=created_at.asc&limit=1",
+        ) or []
+    if not tasks:
+        tasks = db(
+            "agent_tasks", "GET", None,
+            "select=*&status=eq.pending&task_type=in.(" + task_types + ")&order=created_at.asc&limit=1",
+        )
     if not tasks:
         return False
     task = tasks[0]
@@ -1207,7 +1213,8 @@ def ensure_daily_pin_plan() -> None:
     planned = db(
         "pinterest_pins", "GET", None,
         "select=id,pin_type,planned_publish_date,daily_slot,daily_slot_position"
-        "&status=in.(draft,ready)&planned_publish_date=not.is.null"
+        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)"
+        "&planned_publish_date=not.is.null"
         "&planned_publish_date=gte." + today.isoformat()
         + "&order=planned_publish_date.asc&limit=1000",
     ) or []
