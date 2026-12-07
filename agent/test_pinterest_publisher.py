@@ -14,6 +14,8 @@ from pinterest_publisher import (
     publish_image_pin,
     refresh_access_token,
     PINTEREST_TOKEN_URL,
+    pinterest_endpoint,
+    pinterest_api_base_url,
 )
 
 
@@ -108,6 +110,18 @@ class PinterestPublisherTests(unittest.TestCase):
             )
         opener.assert_called_once()
 
+
+    def test_sandbox_environment_uses_only_official_sandbox_api_host(self):
+        with patch.dict("os.environ", {"PINTEREST_ENVIRONMENT": "sandbox"}, clear=False):
+            self.assertEqual(pinterest_api_base_url(), "https://api-sandbox.pinterest.com/v5")
+            self.assertEqual(pinterest_endpoint("pins"), "https://api-sandbox.pinterest.com/v5/pins")
+            self.assertEqual(pinterest_endpoint("oauth/token"), "https://api-sandbox.pinterest.com/v5/oauth/token")
+
+    def test_unknown_environment_is_rejected(self):
+        with patch.dict("os.environ", {"PINTEREST_ENVIRONMENT": "https://evil.example"}, clear=False):
+            with self.assertRaisesRegex(PinterestPublishError, "must be"):
+                pinterest_api_base_url()
+
     def test_posts_one_image_pin_to_official_v5_endpoint(self):
         opener = Mock(return_value=FakeResponse({"id": "pin-456"}, 201))
         result = create_image_pin(**self.valid_pin_args(), opener=opener)
@@ -177,7 +191,7 @@ class PinterestPublisherTests(unittest.TestCase):
         opener = Mock(return_value=FakeResponse({"items": [], "bookmark": "more"}))
         with self.assertRaisesRegex(PinterestPublishError, "safe lookup limit"):
             find_or_create_board(access_token="token", board_name="New Board", opener=opener, )
-        self.assertEqual(opener.call_count, 16)
+        self.assertEqual(opener.call_count, 64)
         self.assertTrue(all(call.args[0].get_method() == "GET" for call in opener.call_args_list))
 
     def test_private_matching_board_causes_a_public_board_to_be_created(self):
