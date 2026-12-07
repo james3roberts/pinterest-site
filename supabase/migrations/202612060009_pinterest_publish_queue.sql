@@ -377,3 +377,58 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_queue_pin_publish(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_queue_pin_publish(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
+
+
+CREATE OR REPLACE FUNCTION public.admin_resolve_pin_publish_unknown(
+  p_pin_id UUID,
+  p_pin_exists BOOLEAN,
+  p_pinterest_pin_id TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_pin public.pinterest_pins%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Admin access is required to reconcile a Pinterest publishing result';
+  END IF;
+
+  SELECT * INTO v_pin
+  FROM public.pinterest_pins
+  WHERE id = p_pin_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Pin not found';
+  END IF;
+  IF v_pin.status <> 'publish_unknown' THEN
+    RAISE EXCEPTION 'Only Pins with an unknown publishing result can be reconciled';
+  END IF;
+
+  IF p_pin_exists THEN
+    IF p_pinterest_pin_id IS NULL OR p_pinterest_pin_id !~ '^[0-9]+$' THEN
+      RAISE EXCEPTION 'Enter the numeric Pinterest Pin ID that you verified in your account';
+    END IF;
+    UPDATE public.pinterest_pins
+    SET status = 'published',
+        pinterest_pin_id = p_pinterest_pin_id,
+        pinterest_url = 'https://www.pinterest.com/pin/' || p_pinterest_pin_id || '/',
+        published_at = COALESCE(published_at, NOW()),
+        publish_error = NULL
+    WHERE id = p_pin_id;
+    RETURN jsonb_build_object('status', 'published', 'pinterest_pin_id', p_pinterest_pin_id);
+  END IF;
+
+  UPDATE public.pinterest_pins
+  SET status = 'publish_failed',
+      publish_error = 'Admin checked Pinterest and confirmed no Pin exists. Manual retry is permitted.'
+  WHERE id = p_pin_id;
+  RETURN jsonb_build_object('status', 'publish_failed', 'retry_allowed', TRUE);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_resolve_pin_publish_unknown(UUID, BOOLEAN, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_resolve_pin_publish_unknown(UUID, BOOLEAN, TEXT) TO authenticated;
