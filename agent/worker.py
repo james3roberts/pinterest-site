@@ -1078,8 +1078,71 @@ def process_pin_publish(task: dict) -> None:
         print(f"[{now()}] Pinterest publishing {'outcome unknown' if outcome_unknown else 'failed'}: {error_message}")
 
 
+
+def sync_pinterest_pin_analytics() -> dict:
+    """Fetch a 90-day organic performance snapshot for recently published Pins."""
+    token = get_pinterest_access_token()
+    end_date = datetime.now(timezone.utc).date()
+    start_date = end_date - timedelta(days=89)
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,pinterest_pin_id,published_at&status=eq.published"
+        "&pinterest_pin_id=not.is.null&published_at=gte."
+        + urllib.parse.quote((datetime.now(timezone.utc) - timedelta(days=90)).isoformat(), safe=":")
+        + "&order=published_at.desc&limit=100",
+    )
+    stored = 0
+    errors = []
+    metric_types = "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,ENGAGEMENT_RATE,OUTBOUND_CLICK_RATE"
+    for pin in pins:
+        pinterest_pin_id = str(pin.get("pinterest_pin_id") or "").strip()
+        if not pinterest_pin_id:
+            continue
+        query = urllib.parse.urlencode({
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "metric_types": metric_types,
+        })
+        url = "https://api.pinterest.com/v5/pins/" + urllib.parse.quote(pinterest_pin_id, safe="") + "/analytics?" + query
+        req = urllib.request.Request(url, headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/json",
+            "User-Agent": "JRC-Market-Hunter/0.1",
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=25) as response:
+                metrics = json.loads(response.read() or b"{}")
+            db("pinterest_pin_analytics", "POST", {
+                "pin_id": pin["id"],
+                "pinterest_pin_id": pinterest_pin_id,
+                "period_start": start_date.isoformat(),
+                "period_end": end_date.isoformat(),
+                "metrics": metrics,
+                "fetched_at": now(),
+            }, "on_conflict=pin_id,period_start,period_end")
+            stored += 1
+        except Exception as exc:
+            errors.append({"pin_id": pin["id"], "error": str(exc)[:400]})
+    return {"pins_checked": len(pins), "snapshots_saved": stored, "errors": errors[:20]}
+
+
+def process_pin_analytics_sync(task: dict) -> None:
+    try:
+        result = sync_pinterest_pin_analytics()
+        db("agent_tasks", "PATCH", {
+            "status": "completed", "result": result, "completed_at": now(),
+            "error_message": None,
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "pinterest_pin_analytics_synced", result)
+    except Exception as exc:
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": str(exc)[:1200], "completed_at": now(),
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "pinterest_pin_analytics_failed", {"error": str(exc)[:1200]})
+
+
 def run_once() -> bool:
-    task_types = "market_scan,pinterest_trends_scan,product_scout,pin_render"
+    task_types = "market_scan,pinterest_trends_scan,product_scout,pin_render,pin_analytics_sync"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
     has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
         "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
@@ -1112,7 +1175,32 @@ def run_once() -> bool:
         process_pin_render(task)
     elif task["task_type"] == "pin_publish":
         process_pin_publish(task)
+    elif task["task_type"] == "pin_analytics_sync":
+        process_pin_analytics_sync(task)
     return True
+
+
+
+def ensure_scheduled_pin_analytics_sync() -> None:
+    """Queue a daily Pinterest analytics refresh when OAuth is configured."""
+    has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
+    ))
+    if not (has_access_token or has_refresh_credentials):
+        return
+    since = (datetime.now(timezone.utc) - timedelta(hours=23)).isoformat()
+    recent = db("agent_tasks", "GET", None,
+        "select=id&task_type=eq.pin_analytics_sync&status=eq.completed&completed_at=gte."
+        + urllib.parse.quote(since, safe=":") + "&limit=1")
+    pending = db("agent_tasks", "GET", None,
+        "select=id&task_type=eq.pin_analytics_sync&status=in.(pending,in_progress)&limit=1")
+    if not recent and not pending:
+        db("agent_tasks", "POST", {
+            "task_type": "pin_analytics_sync", "status": "pending",
+            "input": {"requested_from": "automatic_daily_schedule"},
+        })
+        print(f"[{now()}] Queued daily Pinterest Pin analytics refresh")
 
 
 def ensure_scheduled_market_scan() -> None:
@@ -1170,6 +1258,7 @@ def main() -> None:
         try:
             if time.time() - last_schedule_check >= 300:
                 ensure_scheduled_market_scan()
+                ensure_scheduled_pin_analytics_sync()
                 last_schedule_check = time.time()
             worked = run_once()
             if not worked:
