@@ -25,7 +25,7 @@ export default function PinReview() {
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
     const [pinResult, feedbackResult] = await Promise.all([
       supabase.from("pinterest_pins")
-        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment")
         .in("status", ["draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown", "published"]).order("created_at", { ascending: false }).limit(100),
       supabase.from("agent_decision_feedback")
         .select("id,pin_id,opportunity_id,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at")
@@ -199,7 +199,7 @@ export default function PinReview() {
                 <span className="ml-2 font-semibold">{articlesById[pin.article_id]?.status === "published" ? "Published" : "Not published"}</span>
               </p>
             )}
-            {pin.status === "published" && pin.pinterest_url && <p className="mb-3 text-sm text-emerald-700">Published successfully · <a href={pin.pinterest_url} target="_blank" rel="noreferrer" className="font-semibold underline">View Pin on Pinterest</a></p>}
+            {pin.status === "published" && pin.pinterest_url && <p className="mb-3 text-sm text-emerald-700">Pin created in {pin.publish_environment === "sandbox" ? "Pinterest Sandbox (test only)" : "Pinterest production"} · <a href={pin.pinterest_url} target="_blank" rel="noreferrer" className="font-semibold underline">View Pin on Pinterest</a></p>}
             <div className="grid gap-3 md:grid-cols-2">
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} maxLength={100} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600">Image URL<input value={value(pin, "image_url")} onChange={(e) => change(pin.id, "image_url", e.target.value)} placeholder="Generated image URL" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
