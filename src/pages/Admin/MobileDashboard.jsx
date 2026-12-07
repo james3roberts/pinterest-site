@@ -226,7 +226,7 @@ export default function MobileDashboard() {
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.draftPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Draft Pins</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ready to approve</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.queuedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Publishing queue</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Published Pins</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins created</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Publishing issues</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pendingTasks}</p><p className="mt-1 text-xs leading-tight text-stone-300">Queued tasks</p></div>
           </div>
