@@ -6,6 +6,7 @@ ALTER TABLE public.pinterest_pins
   ADD COLUMN IF NOT EXISTS pinterest_pin_id TEXT,
   ADD COLUMN IF NOT EXISTS publish_attempted_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS publish_error TEXT,
+  ADD COLUMN IF NOT EXISTS publish_environment TEXT,
   ADD COLUMN IF NOT EXISTS pinterest_url TEXT,
   ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
 
