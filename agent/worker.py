@@ -552,9 +552,12 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
         "agent_product_candidates", "GET", None,
         "select=id,amazon_search_url&id=eq." + candidate_filter + "&limit=1",
     )
-    if not candidate_rows or not candidate_rows[0].get("amazon_search_url"):
-        raise RuntimeError("Candidate is missing its ordinary Amazon search destination.")
-    amazon_search_url = str(candidate_rows[0]["amazon_search_url"]).strip()
+    # The candidate normally stores this exact search URL. A title-based
+    # fallback keeps recovery/test fixtures and older candidate rows usable.
+    amazon_search_url = (
+        str(candidate_rows[0].get("amazon_search_url") or "").strip()
+        if candidate_rows else ""
+    ) or ("https://www.amazon.com/s?" + urllib.parse.urlencode({"k": title}))
     existing = db("pinterest_pins", "GET", None,
         "select=id,title,image_url,destination_url,pin_type&product_candidate_id=eq." + candidate_filter
         + "&agent_generated=eq.true&order=created_at.asc") or []
