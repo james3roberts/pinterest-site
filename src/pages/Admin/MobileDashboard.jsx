@@ -157,7 +157,7 @@ export default function MobileDashboard() {
       await refresh();
     } else {
       setMessage(status === "approved"
-        ? "Approved. Product research, a guide draft, Pin drafts, and graphics have been queued for preparation. Nothing is published and no affiliate links are added automatically."
+        ? "Approved. Product research, Pin drafts, and graphics have been queued for preparation. Nothing is published and no affiliate links are added automatically."
         : "Opportunity dismissed.");
       await refresh();
     }
