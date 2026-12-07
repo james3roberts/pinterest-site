@@ -74,6 +74,7 @@ class PinPublishWorkflowTests(unittest.TestCase):
         published = next(item for item in updates if item.get("status") == "published")
         self.assertEqual(published["pinterest_pin_id"], "pinterest-123")
         self.assertEqual(published["pinterest_url"], "https://www.pinterest.com/pin/pinterest-123/")
+        self.assertEqual(published["publish_environment"], "production")
 
     def test_ambiguous_pinterest_write_is_not_retried_and_pin_becomes_unknown(self):
         calls = []
