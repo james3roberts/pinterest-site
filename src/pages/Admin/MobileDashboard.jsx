@@ -4,6 +4,8 @@ import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
 import { rankOpportunities } from "../../lib/opportunityRanking";
 
+function localDateKey(value = new Date()) {\n  const year = value.getFullYear();\n  const month = String(value.getMonth() + 1).padStart(2, "0");\n  const day = String(value.getDate()).padStart(2, "0");\n  return `${year}-${month}-${day}`;\n}
+
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
   const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, queuedPins: 0, publishedPins: 0, manualPublishedPins: 0, publishIssues: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [], planPins: [] });
@@ -30,7 +32,7 @@ export default function MobileDashboard() {
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_tasks").select("task_type,status,created_at,completed_at,error_message,result").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_decision_feedback").select("id,opportunity_title_snapshot,niche_snapshot,reason_category,reason_notes,created_at,reviewed_at").gte("created_at", since).order("created_at", { ascending: false }).limit(30),
-      supabase.from("pinterest_pins").select("id,pin_type,planned_publish_date,daily_slot,daily_slot_position,status,board_name").not("planned_publish_date", "is", null).gte("planned_publish_date", new Date().toLocaleDateString("en-CA")).order("planned_publish_date", { ascending: true }).order("daily_slot_position", { ascending: true }).limit(250),
+      supabase.from("pinterest_pins").select("id,pin_type,planned_publish_date,daily_slot,daily_slot_position,status,board_name").not("planned_publish_date", "is", null).gte("planned_publish_date", localDateKey()).order("planned_publish_date", { ascending: true }).order("daily_slot_position", { ascending: true }).limit(250),
     ]);
     const failed = [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins].find((result) => result.error);
     if (failed) setError(failed.error.message);
