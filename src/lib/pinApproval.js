@@ -31,7 +31,7 @@ export function matchesPublishedGuideDestination({ destinationUrl, publicBase, s
   }
   try {
     const destination = new URL(destinationUrl.trim());
-    const base = new URL(publicBase.trim().replace(/\\/+$/, ""));
+    const base = new URL(publicBase.trim());
     return destination.origin === base.origin
       && destination.pathname === `/guides/${slug.trim()}`
       && !destination.search
