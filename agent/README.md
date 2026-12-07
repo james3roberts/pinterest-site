@@ -3,7 +3,7 @@
 The local Python worker is free to run. It uses the Python standard library plus the open-source Pillow image library. Startup validates required Supabase configuration, retries stale-task recovery when the network is not ready, and then continues polling with systemd restart protection.
 
 ## Current capabilities
-- Polls Supabase for market scans, Pinterest Trends scans, product research, and Pin-render tasks; queues a free market scan automatically every 24 hours while the worker is online.
+- Polls Supabase for market scans, Pinterest Trends scans, product research, Pin-render tasks, and explicitly approved Pinterest publishing tasks; queues a free market scan automatically every 24 hours while the worker is online.
 - Reads Google Trends US Trending Now RSS and Google autocomplete expansions from a broad seed set. Autocomplete is treated only as a query-discovery clue, never as search-volume or sales evidence; each source can fail independently.
 - Retains all raw signals while applying a commercial-intent scorer with separate buyer-intent, product-fit, affiliate-fit, evidence-quality, and content-potential dimensions.
 - Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
@@ -12,7 +12,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Automatically turns up to five newly qualified opportunities per scan into linked product-topic candidates, two original Pin copy drafts by default (configurable with PIN_DRAFTS_PER_CANDIDATE), and one editable unpublished JRC guide draft per topic. These are shopping-guide topics, not verified individual product listings.
 - Lets a user queue an imported Pinterest trend as an exploratory product-research lead without promoting it to a qualified opportunity; the candidate keeps a foreign-key link to its originating research signal.
 - Recovers stale in-progress tasks after a restart.
-- Generates original 2:3 text-led Pin graphics locally with Pillow. It does not require retailer/manufacturer product photos or image permissions; the artwork is illustrative and does not pretend to depict the actual product.
+- Assigns each Pin a consistent topic-matched public Pinterest board (for example, Gift Ideas for Women, Work Gear & Tools, or Pet Essentials). At publish time it reuses a matching board or creates the board if it does not exist.\n- Publishes only Pins explicitly approved by an admin through the dashboard, using the official Pinterest API v5. The queue operation is transactional; a queued Pin is published to its matched public board and the resulting Pinterest Pin/board IDs and URL are saved.\n- Generates original 2:3 text-led Pin graphics locally with Pillow. It does not require retailer/manufacturer product photos or image permissions; the artwork is illustrative and does not pretend to depict the actual product.
 - The dashboard separately records manually observed Amazon shopping signals ("bought in past month", Amazon's Choice, regular price, deal price, deal label, evidence URL, and observation time); these observations do not count as verified listing facts or unlock Pin generation.
 - Uploads finished graphics to the project's Supabase Storage bucket and attaches them to the corresponding Pin drafts. Rendering is idempotent and can recover drafts whose image-render task needs retrying.
 - Captures explicit rejection reasons for research opportunities and Pins, preserving a 30-day review history so JRC can improve recommendations from your feedback.
@@ -40,7 +40,7 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060005_pin_draft_candidate_status.sql`
    - `202612060006_agent_guide_drafts.sql`
    - `202612060007_agent_decision_feedback.sql`
-   - `202612060008_pin_decision_feedback.sql`
+   - `202612060008_pin_decision_feedback.sql`\n   - `202612060009_pinterest_publish_queue.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
@@ -86,9 +86,9 @@ Automated CI uses mocked database responses; it proves application logic and fro
 - Discovery currently relies on Google Trends RSS plus Google autocomplete suggestions. These are free discovery clues, not proof of purchase demand or sales; Pinterest Trends API data is added only after Pinterest approves the app and the official token is configured.
 - The worker produces two original, text-led shopping-guide drafts by default (five creative angles remain available; set PIN_DRAFTS_PER_CANDIDATE to increase the batch) and one editable Tiptap guide draft per newly qualified topic. Guide articles are saved as private drafts and explicitly state that individual listings, prices, ratings, availability, and performance have not been verified. They contain no affiliate links.
 - The initial templates are a production foundation, not finished high-performing creative. Improve topic-specific copy, design variety, and source corroboration using measured Pin performance.
-- Pin drafts remain in draft status. Human approval and an authorized destination are required before publishing. The official Pinterest API v5 image-Pin adapter is implemented and unit-tested, but is deliberately not connected to the worker yet: JRC must first receive Pinterest API access, configure a token with `boards:read`, `boards:write`, `pins:read`, and `pins:write` scopes, and select a board. The adapter performs one write request and never automatically retries an ambiguous POST.
+- A dashboard approval is the explicit authorization to publish that individual Pin. Approval atomically changes its state to queued and creates a worker task. The worker validates the destination, finds the exact matching public board or creates it, then creates the Pin and records the returned IDs and URL. Definite failures can be corrected and retried manually; ambiguous API outcomes are marked `publish_unknown` and are never automatically retried. JRC must first receive Pinterest API access and configure a token with `boards:read`, `boards:write`, `pins:read`, and `pins:write` scopes. No static board ID is required.
 - When an admin deliberately publishes a generated guide, the article manager fills in the linked Pins' empty destination URLs using `VITE_PUBLIC_SITE_URL` (or the current site origin). Existing destinations are preserved. The Pins still require individual review and approval.
-- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, measured analytics feedback, and wiring the approved Pinterest publisher into a one-tap, human-authorized queue after Pinterest access is granted.
+- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, measured Pin analytics, OAuth token setup/refresh, and live sandbox-to-production verification once Pinterest grants JRC API access.
 
 
 ## One-command Ubuntu update after migrations
