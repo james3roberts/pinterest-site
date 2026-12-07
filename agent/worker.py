@@ -152,7 +152,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 from research_scoring import score_term, score_with_evidence
 from opportunity_dedup import find_duplicate_opportunity
 from pinterest_trends import fetch_trending_keywords, to_research_items
-from content_pipeline import build_pin_drafts, category_checks
+from content_pipeline import build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt
@@ -548,8 +548,12 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
     existing = db("pinterest_pins", "GET", None,
         "select=id,title,image_url&product_candidate_id=eq." + candidate_filter
         + "&agent_generated=eq.true&order=created_at.asc") or []
-    pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "2")
-    expected = build_pin_drafts(title, max_drafts=pin_limit)
+    pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "5")
+    info_pin_limit = os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2")
+    expected = (
+        build_pin_drafts(title, max_drafts=pin_limit)
+        + build_informational_pin_drafts(title, max_drafts=info_pin_limit)
+    )
     # A task may have stopped after inserting only part of its batch. Match
     # deterministic draft titles and add only the missing variants.
     known_titles = {
