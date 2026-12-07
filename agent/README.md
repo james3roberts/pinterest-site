@@ -39,7 +39,7 @@ The tests cover product-intent qualification, category-only false positives, spo
 
 ## Setup
 1. In Supabase SQL Editor, run the entire `supabase/setup_all.sql` file once. It contains migrations 001–012 in the correct order. This assumes the existing base schema migration `202611010001_initial_schema.sql` is already applied. Do not run the consolidated file and the twelve individual migrations both; the individual files remain the source-of-truth history.
-2. Copy `.env.example` to `.env`.
+2. From the repository root, copy `agent/.env.example` to `agent/.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
    - `python3 -m venv .venv`
