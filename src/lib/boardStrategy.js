@@ -20,3 +20,21 @@ export function boardForTopic(topic = "") {
 }
 
 export { normalizeBoardName };
+
+
+// Canonical boards used by both the review UI and automatic board matching.
+export const BOARD_NAMES = [
+  "Gift Ideas for Women",
+  "Gift Ideas for Men",
+  "Gift Ideas for Kids",
+  "Gift Ideas",
+  "Work Gear & Tools",
+  "Pet Essentials",
+  "Kitchen Finds",
+  "Home & Organization",
+  "Beauty & Self-Care",
+  "Tech & Everyday Gadgets",
+  "Style & Everyday Essentials",
+  "Fitness & Outdoor Gear",
+  "Everyday Buying Guides",
+];
