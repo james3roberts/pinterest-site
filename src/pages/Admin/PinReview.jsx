@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import { isHttpsUrl } from "../../lib/pinApproval";
+import { validatePinForApproval } from "../../lib/pinApproval";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
@@ -33,9 +33,16 @@ export default function PinReview() {
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
-    if (!title || !description) { setError("Every Pin needs a title and description."); return; }
-    if (ready && (!isHttpsUrl(image_url) || !isHttpsUrl(destination_url))) {
-      setError("A Pin needs a valid HTTPS image URL and HTTPS destination URL before it can be marked ready.");
+    if (ready) {
+      const validationErrors = validatePinForApproval({
+        title, description, imageUrl: image_url, destinationUrl: destination_url,
+      });
+      if (validationErrors.length) {
+        setError(validationErrors.join(" "));
+        return;
+      }
+    } else if (!title || !description) {
+      setError("Every Pin needs a title and description.");
       return;
     }
     if (ready && !destinationConfirmed[pin.id]) {
@@ -69,9 +76,9 @@ export default function PinReview() {
               </p>
             )}
             <div className="grid gap-3 md:grid-cols-2">
-              <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+              <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} maxLength={100} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600">Image URL<input value={value(pin, "image_url")} onChange={(e) => change(pin.id, "image_url", e.target.value)} placeholder="Generated image URL" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
-              <label className="text-xs font-semibold text-stone-600 md:col-span-2">Description<textarea rows="3" value={value(pin, "description")} onChange={(e) => change(pin.id, "description", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+              <label className="text-xs font-semibold text-stone-600 md:col-span-2">Description<textarea rows="3" maxLength={500} value={value(pin, "description")} maxLength={500} onChange={(e) => change(pin.id, "description", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600 md:col-span-2">Destination URL<input value={value(pin, "destination_url")} onChange={(e) => { change(pin.id, "destination_url", e.target.value); setDestinationConfirmed((current) => ({ ...current, [pin.id]: false })); }} placeholder="JRC guide page or authorized affiliate destination" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
             </div>
             <label className="mt-4 flex items-start gap-2 text-sm text-stone-700"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(e) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: e.target.checked }))} className="mt-1"/>I checked this destination. It is a JRC guide page or an affiliate URL JRC is authorized to use.</label>
