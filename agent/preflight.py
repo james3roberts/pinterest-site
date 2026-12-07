@@ -26,6 +26,7 @@ REQUIRED_MIGRATIONS = (
     "202612060007_agent_decision_feedback.sql",
     "202612060008_pin_decision_feedback.sql",
     "202612060009_pinterest_publish_queue.sql",
+    "202612060010_pinterest_pin_analytics.sql",
 )
 
 # A zero-row select validates the columns without reading user content.
@@ -37,6 +38,7 @@ REQUIRED_COLUMNS = {
     "agent_product_candidates": "id,opportunity_id,research_item_id,product_title,status,marketplace,amazon_search_url,affiliate_status",
     "pinterest_pins": "id,product_candidate_id,opportunity_id,agent_generated,status,image_url,title,creative_angle,article_id,destination_url,board_name,pinterest_board_id,pinterest_pin_id,publish_attempted_at,publish_error,pinterest_url,published_at,publish_environment,publish_access_tier",
     "articles": "id,product_candidate_id,opportunity_id,agent_generated,title,slug,status,content",
+    "pinterest_pin_analytics": "id,pin_id,pinterest_pin_id,period_start,period_end,metrics,fetched_at",
     "media_assets": "id,bucket,storage_path,public_url,alt_text,mime_type,file_size",
     "agent_activity_logs": "id,task_id,actor_type,action,details",
     "agent_decision_feedback": "id,opportunity_id,pin_id,decision,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at",
