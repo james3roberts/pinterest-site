@@ -8,7 +8,7 @@ export function isHttpsUrl(value) {
   }
 }
 
-export function validatePinForApproval({ title, description, imageUrl, destinationUrl }) {
+export function validatePinForApproval({ title, description, imageUrl, destinationUrl, informational = false }) {
   const errors = [];
   const cleanTitle = typeof title === "string" ? title.trim() : "";
   const cleanDescription = typeof description === "string" ? description.trim() : "";
@@ -20,7 +20,9 @@ export function validatePinForApproval({ title, description, imageUrl, destinati
   else if (cleanDescription.length > 500) errors.push("Pin descriptions must be 500 characters or fewer.");
 
   if (!isHttpsUrl(imageUrl)) errors.push("Add a valid HTTPS image URL.");
-  if (!isHttpsUrl(destinationUrl)) errors.push("Add a valid HTTPS destination URL.");
+  const hasDestination = typeof destinationUrl === "string" && destinationUrl.trim().length > 0;
+  if (!informational && !hasDestination) errors.push("Add a valid HTTPS destination URL.");
+  else if (hasDestination && !isHttpsUrl(destinationUrl)) errors.push("Add a valid HTTPS destination URL.");
 
   return errors;
 }

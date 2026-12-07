@@ -98,6 +98,7 @@ export default function PinReview() {
     if (ready) {
       const validationErrors = validatePinForApproval({
         title, description, imageUrl: image_url, destinationUrl: destination_url,
+        informational: isInformationalPin(pin),
       });
       if (validationErrors.length) {
         setError(validationErrors.join(" "));
@@ -107,7 +108,8 @@ export default function PinReview() {
       setError("Every Pin needs a title and description.");
       return;
     }
-    if (ready && !destinationConfirmed[pin.id]) {
+    const needsDestinationConfirmation = !isInformationalPin(pin) || Boolean(destination_url);
+    if (ready && needsDestinationConfirmation && !destinationConfirmed[pin.id]) {
       setError("Please confirm that you checked the destination. A normal retailer link is allowed before affiliate approval; use affiliate links only after the program authorizes them.");
       return;
     }
@@ -120,7 +122,7 @@ export default function PinReview() {
         p_title: title,
         p_description: description,
         p_image_url: image_url,
-        p_destination_url: destination_url,
+        p_destination_url: destination_url || null,
         p_board_name: boardName,
         p_public_base: publicBase,
       });
@@ -309,9 +311,9 @@ export default function PinReview() {
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} maxLength={100} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600">Image URL<input value={value(pin, "image_url")} onChange={(e) => change(pin.id, "image_url", e.target.value)} placeholder="Generated image URL" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600 md:col-span-2">Description<textarea rows="3" maxLength={500} value={value(pin, "description")} onChange={(e) => change(pin.id, "description", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
-              <label className="text-xs font-semibold text-stone-600 md:col-span-2">Destination URL<input value={value(pin, "destination_url")} onChange={(e) => { change(pin.id, "destination_url", e.target.value); setDestinationConfirmed((current) => ({ ...current, [pin.id]: false })); }} placeholder="Amazon or another verified retailer destination (affiliate links only after approval)" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+              <label className="text-xs font-semibold text-stone-600 md:col-span-2">Destination URL {isInformationalPin(pin) ? "(optional for informational Pins)" : "(required)"}<input value={value(pin, "destination_url")} onChange={(e) => { change(pin.id, "destination_url", e.target.value); setDestinationConfirmed((current) => ({ ...current, [pin.id]: false })); }} placeholder="Amazon or another verified retailer destination (affiliate links only after approval)" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
             </div>
-            <label className="mt-4 flex items-start gap-2 text-sm text-stone-700"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(e) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: e.target.checked }))} className="mt-1"/>I checked this destination. It is a valid retailer destination; if it is an affiliate link, JRC is approved to use it.</label>
+            {(!isInformationalPin(pin) || value(pin, "destination_url").trim()) && <label className="mt-4 flex items-start gap-2 text-sm text-stone-700"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(e) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: e.target.checked }))} className="mt-1"/>I checked this destination. It is a valid retailer destination; if it is an affiliate link, JRC is approved to use it.</label>}
             {pin.publish_error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{pin.publish_error}</p>}{pin.status === "publish_unknown" && <section className="mt-3 space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><p className="font-semibold">Publishing outcome is unknown. Check the {pin.publish_environment === "sandbox" ? "Pinterest Sandbox" : pin.publish_access_tier === "standard" ? "Pinterest production" : "Pinterest account (Trial-created Pins are creator-only Sandbox entities)"} and matching board before doing anything else.</p><label className="block text-xs font-semibold">If you find the Pin, enter its numeric Pinterest Pin ID<input value={reconcilePinId} onChange={(event) => setReconcilePinId(event.target.value)} inputMode="numeric" placeholder="Pinterest Pin ID" className="mt-1 min-h-10 w-full rounded-lg border border-amber-300 bg-white px-3 text-sm font-normal"/></label><div className="flex flex-wrap gap-2"><button onClick={() => reconcileUnknown(pin, true)} disabled={!!busy || !reconcilePinId.trim()} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white">Confirm Pin exists</button><button onClick={() => reconcileUnknown(pin, false)} disabled={!!busy} className="min-h-10 rounded-lg border border-amber-400 bg-white px-3 text-xs font-bold">I checked — no Pin exists</button></div></section>}{pin.status === "manual_published" && <p className="mt-2 text-sm text-sky-700">Manual upload recorded. If the Pinterest Pin URL was saved and API analytics access is configured, the worker can sync its performance metrics too.</p>}{pin.status === "queued" && <p className="mt-3 text-sm text-blue-700">Waiting for the Ubuntu worker and authorized Pinterest connection.</p>}{pin.status === "publishing" && <p className="mt-3 text-sm text-blue-700">Pinterest publishing is in progress.</p>}{pin.status === "publish_failed" && <p className="mt-3 text-sm text-red-700">Pinterest reported a definite failure. Fix the issue, then you can approve again.</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <button onClick={() => save(pin, false)} disabled={!!busy || !["draft", "ready", "publish_failed"].includes(pin.status)} className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Save draft</button>
