@@ -11,6 +11,8 @@ from pinterest_publisher import (
     find_or_create_board,
     list_boards,
     publish_image_pin,
+    refresh_access_token,
+    PINTEREST_TOKEN_URL,
 )
 
 
@@ -39,6 +41,45 @@ class PinterestPublisherTests(unittest.TestCase):
             "image_url": "https://cdn.example/pin.png",
             "link": "https://jrc.example/guides/example",
         }
+
+
+    def test_refresh_token_uses_basic_auth_and_requests_required_scopes(self):
+        opener = Mock(return_value=FakeResponse({
+            "access_token": "new-access-token",
+            "refresh_token": "new-refresh-token",
+            "expires_in": 2592000,
+            "scope": "boards:read boards:write pins:read pins:write",
+        }))
+        result = refresh_access_token(
+            client_id="app-id",
+            client_secret="app-secret",
+            refresh_token="old-refresh-token",
+            opener=opener,
+        )
+        self.assertEqual(result["access_token"], "new-access-token")
+        self.assertGreater(result["access_token_expires_at"], 0)
+        request = opener.call_args.args[0]
+        self.assertEqual(request.full_url, PINTEREST_TOKEN_URL)
+        self.assertEqual(request.get_method(), "POST")
+        self.assertTrue(request.get_header("Authorization").startswith("Basic "))
+        body = parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(body["grant_type"], ["refresh_token"])
+        self.assertEqual(body["refresh_token"], ["old-refresh-token"])
+        self.assertIn("pins:write", body["scope"][0])
+
+    def test_refresh_token_rejects_missing_required_scopes(self):
+        opener = Mock(return_value=FakeResponse({
+            "access_token": "token",
+            "scope": "boards:read pins:read",
+        }))
+        with self.assertRaisesRegex(PinterestPublishError, "missing"):
+            refresh_access_token(
+                client_id="app-id",
+                client_secret="app-secret",
+                refresh_token="refresh",
+                opener=opener,
+            )
+        opener.assert_called_once()
 
     def test_posts_one_image_pin_to_official_v5_endpoint(self):
         opener = Mock(return_value=FakeResponse({"id": "pin-456"}, 201))
