@@ -34,6 +34,67 @@ def load_env() -> None:
             os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
+
+def persist_local_env(values: dict[str, str]) -> None:
+    """Atomically persist rotated OAuth credentials to the private local .env file."""
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
+    pending = dict(values)
+    output = []
+    for line in lines:
+        key, separator, _value = line.partition("=")
+        if separator and key.strip() in pending:
+            name = key.strip()
+            output.append(f"{name}={pending.pop(name)}")
+        else:
+            output.append(line)
+    output.extend(f"{key}={value}" for key, value in pending.items())
+    temp_path = ENV_FILE.with_name(ENV_FILE.name + ".tmp")
+    temp_path.write_text("\\n".join(output) + "\\n", encoding="utf-8")
+    os.chmod(temp_path, 0o600)
+    os.replace(temp_path, ENV_FILE)
+    os.chmod(ENV_FILE, 0o600)
+    for key, value in values.items():
+        os.environ[key] = str(value)
+
+
+def get_pinterest_access_token() -> str:
+    """Use a configured token, refreshing it before expiry when OAuth credentials exist."""
+    access_token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
+    client_id = os.getenv("PINTEREST_CLIENT_ID", "").strip()
+    client_secret = os.getenv("PINTEREST_CLIENT_SECRET", "").strip()
+    refresh_token = os.getenv("PINTEREST_REFRESH_TOKEN", "").strip()
+    expires_raw = os.getenv("PINTEREST_ACCESS_TOKEN_EXPIRES_AT", "").strip()
+    try:
+        expires_at = float(expires_raw) if expires_raw else 0
+    except ValueError:
+        expires_at = 0
+
+    if client_id and client_secret and refresh_token and (
+        not access_token or not expires_at or expires_at <= time.time() + 300
+    ):
+        refreshed = refresh_access_token(
+            client_id=client_id,
+            client_secret=client_secret,
+            refresh_token=refresh_token,
+        )
+        new_values = {
+            "PINTEREST_ACCESS_TOKEN": str(refreshed["access_token"]),
+            "PINTEREST_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
+        }
+        if refreshed.get("refresh_token"):
+            new_values["PINTEREST_REFRESH_TOKEN"] = str(refreshed["refresh_token"])
+        if refreshed.get("refresh_token_expires_at"):
+            new_values["PINTEREST_REFRESH_TOKEN_EXPIRES_AT"] = str(refreshed["refresh_token_expires_at"])
+        persist_local_env(new_values)
+        access_token = str(refreshed["access_token"])
+
+    if not access_token:
+        raise PinterestPublishError(
+            "Pinterest OAuth is not configured. Add an authorized access token or app ID, app secret, and refresh token."
+        )
+    return access_token
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -96,7 +157,7 @@ from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt
 from board_strategy import board_for_topic, board_description
-from pinterest_publisher import find_or_create_board, create_image_pin, PinterestPublishError
+from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 
 
 def collect_google_trends() -> list[dict]:
@@ -889,9 +950,7 @@ def process_pin_publish(task: dict) -> None:
             return
         if pin.get("status") != "queued":
             raise ValueError(f"Pin status is {pin.get('status')!r}; only queued Pins may publish.")
-        token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
-        if not token:
-            raise PinterestPublishError("PINTEREST_ACCESS_TOKEN is not configured. Add it after Pinterest grants API access.")
+        token = get_pinterest_access_token()
         title = str(pin.get("title") or "").strip()
         description = str(pin.get("description") or "").strip()
         image_url = str(pin.get("image_url") or "").strip()
