@@ -97,7 +97,7 @@ export default function MobileDashboard() {
         if (savedFeedback?.id) await supabase.from("agent_decision_feedback").delete().eq("id", savedFeedback.id);
         setError(updateError?.message || "This idea was already changed. Refresh to see its current status.");
       } else {
-        setMessage("Skipped. I've saved the decision so future recommendations can improve.");
+        setMessage("Skipped. Your choice is saved in decision history.");
         await refresh();
       }
       setWorking(false);
