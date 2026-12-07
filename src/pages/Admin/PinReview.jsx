@@ -55,6 +55,16 @@ export default function PinReview() {
   function value(pin, field) {
     return forms[pin.id]?.[field] ?? pin[field] ?? "";
   }
+  function boardForPin(pin) {
+    const context = [
+      value(pin, "title"),
+      value(pin, "description"),
+      pin.creative_angle || "",
+      Array.isArray(pin.keywords) ? pin.keywords.join(" ") : "",
+    ].filter(Boolean).join(" ");
+    const classified = boardForTopic(context);
+    return classified === "Everyday Buying Guides" ? (pin.board_name || classified) : classified;
+  }
   async function save(pin, ready = false) {
     const title = value(pin, "title").trim();
     const description = value(pin, "description").trim();
@@ -95,7 +105,7 @@ export default function PinReview() {
     }
     setBusy(pin.id); setError(""); setNotice("");
     if (ready) {
-      const boardName = pin.board_name || boardForTopic(title);
+      const boardName = boardForPin(pin);
       const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim() || null;
       const { error: queueError } = await supabase.rpc("admin_queue_pin_publish", {
         p_pin_id: pin.id,
@@ -191,7 +201,7 @@ export default function PinReview() {
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pin drafts…</p> : pins.length === 0 ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">No Pin drafts yet. Market Hunter will create original shopping-guide drafts automatically after a qualifying research scan.</p> : pins.map((pin) => (
           <article key={pin.id} className="rounded-xl border border-stone-200 bg-white p-5">
-            <div className="mb-3 flex flex-wrap items-center gap-2"><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{pin.status}</span><span className="text-xs text-stone-500">{pin.creative_angle || pin.pin_type || "Pin draft"}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-800">Board: {pin.board_name || boardForTopic(value(pin, "title"))}</span></div>
+            <div className="mb-3 flex flex-wrap items-center gap-2"><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{pin.status}</span><span className="text-xs text-stone-500">{pin.creative_angle || pin.pin_type || "Pin draft"}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-800">Board: {boardForPin(pin)}</span></div>
             {value(pin, "image_url") && <img src={value(pin, "image_url")} alt={value(pin, "title")} className="mb-4 max-h-96 w-auto rounded-lg border border-stone-200 object-contain" />}
             {pin.article_id && (
               <p className="mb-3 text-sm text-stone-600">
