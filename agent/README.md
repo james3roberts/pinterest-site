@@ -44,6 +44,7 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060007_agent_decision_feedback.sql`
    - `202612060008_pin_decision_feedback.sql`
    - `202612060009_pinterest_publish_queue.sql`
+    - `202612060010_pinterest_pin_analytics.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
@@ -95,7 +96,7 @@ Automated CI uses mocked database responses; it proves application logic and fro
 - Pinterest Trial access can create boards and Pins, but those creations are visible only to the creator as Sandbox entities—even if the API URL is the production host. Standard access is required for public audience distribution. The worker defaults new OAuth connections to the isolated Sandbox and records both API environment and access tier so the dashboard does not mislabel creator-only test Pins as public.
 - A dashboard approval is the explicit authorization to publish that individual Pin. Approval atomically changes its state to queued and creates a worker task. The worker validates the destination, finds the exact matching public board or creates it, then creates the Pin and records the returned IDs and URL. Definite failures can be corrected and retried manually; ambiguous API outcomes are marked `publish_unknown` and are never automatically retried. JRC must first receive Pinterest API access and configure a token with `boards:read`, `boards:write`, `pins:read`, and `pins:write` scopes. No static board ID is required. Configure `PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET`, `PINTEREST_REFRESH_TOKEN`, and the initial `PINTEREST_ACCESS_TOKEN` locally. The worker refreshes the access token before expiry and atomically stores rotated tokens in the private local `.env` file (mode 0600); credentials are never printed. A bare access token without refresh credentials can expire and interrupt publishing.
 - When an admin deliberately publishes a generated guide, the article manager fills in the linked Pins' empty destination URLs using `VITE_PUBLIC_SITE_URL` (or the current site origin). Existing destinations are preserved. The Pins still require individual review and approval.
-- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, measured Pin analytics, and live Sandbox verification followed by production enablement when Pinterest grants the required access tier.
+- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, automated daily Pin analytics snapshots (impressions, saves, Pin clicks, outbound clicks and rates), and live Sandbox verification followed by production enablement when Pinterest grants the required access tier.
 
 
 ## One-command Ubuntu update after migrations
