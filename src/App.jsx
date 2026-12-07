@@ -35,6 +35,14 @@ function App() {
         }
       />
       <Route
+        path="/admin/mobile"
+        element={
+          <ProtectedRoute>
+            <MobileDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/admin/agent"
         element={
           <ProtectedRoute>
