@@ -40,3 +40,25 @@ def board_for_topic(topic: str) -> str:
 
 def board_description(board_name: str) -> str:
     return f"JRC shopping guides and useful finds about {board_name.casefold()}. Compare details and check current information before buying."
+
+BOARD_ALIASES = {
+    "Gift Ideas for Women": ("gifts for women", "gift ideas for her", "gifts for her", "women gift ideas"),
+    "Gift Ideas for Men": ("gifts for men", "gift ideas for him", "gifts for him", "men gift ideas"),
+    "Gift Ideas for Kids": ("gifts for kids", "gift ideas for children", "kids gift ideas"),
+    "Gift Ideas": ("gift inspiration", "gift guides", "gift ideas"),
+    "Work Gear & Tools": ("work gear", "construction gear", "workwear", "tools for work"),
+    "Pet Essentials": ("pet products", "pet supplies", "dog and cat essentials"),
+    "Kitchen Finds": ("kitchen products", "kitchen essentials", "kitchen gadgets"),
+    "Home & Organization": ("home organization", "home essentials", "organizing ideas"),
+    "Beauty & Self-Care": ("beauty products", "self care", "beauty and skincare"),
+    "Tech & Everyday Gadgets": ("tech gadgets", "everyday tech", "technology finds"),
+    "Style & Everyday Essentials": ("fashion finds", "clothing essentials", "style ideas"),
+    "Fitness & Outdoor Gear": ("outdoor gear", "fitness essentials", "hiking gear"),
+    "Everyday Buying Guides": ("buying guides", "shopping guides", "everyday finds"),
+}
+
+
+def board_match_names(canonical_name: str) -> set[str]:
+    """Return exact normalized aliases for an existing board, avoiding fuzzy matches."""
+    aliases = BOARD_ALIASES.get(canonical_name, ())
+    return {normalize_board_name(canonical_name), *(normalize_board_name(alias) for alias in aliases)}
