@@ -46,7 +46,7 @@ def main() -> int:
     if environment not in {"sandbox", "production"}:
         raise SystemExit("Choose either sandbox or production.")
     os.environ["PINTEREST_ENVIRONMENT"] = environment
-    access_tier = os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().casefold() or "trial"
+    access_tier = (input("Pinterest access tier [trial/standard, default trial; choose standard only after approval]: ").strip().casefold() or "trial")
     if access_tier not in {"trial", "standard"}:
         raise SystemExit("PINTEREST_ACCESS_TIER must be trial or standard.")
     client_id = input("Pinterest app ID: ").strip()
