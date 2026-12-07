@@ -51,7 +51,7 @@ export default function Dashboard() {
           <div className="flex items-center gap-2">
             <Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white">Phone view</Link>
             <button
-            onClick={handleSignOut
+            onClick={handleSignOut}
             className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
           >
             Sign out
