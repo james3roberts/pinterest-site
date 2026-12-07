@@ -142,14 +142,14 @@ export default function MobileDashboard() {
     setWorking(true);
     setError("");
     setMessage("");
-    const { error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
+    const { data: savedFeedback, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
       opportunity_id: rejectTarget.id,
       decision: "rejected",
       reason_category: rejectCategory,
       reason_notes: rejectNotes.trim() || null,
       opportunity_title_snapshot: rejectTarget.opportunity_title,
       niche_snapshot: rejectTarget.niche,
-    });
+    }).select("id").single();
     if (feedbackError) {
       setError("Could not save the reason. The opportunity has not been dismissed: " + feedbackError.message);
       setWorking(false);
@@ -163,7 +163,11 @@ export default function MobileDashboard() {
       .select("id")
       .maybeSingle();
     if (updateError || !updated) {
-      setError(updateError?.message || "Feedback saved, but this opportunity was already changed. Refresh to check its status.");
+      // Keep the history truthful: remove the feedback row if the rejection itself did not apply.
+      if (savedFeedback?.id) {
+        await supabase.from("agent_decision_feedback").delete().eq("id", savedFeedback.id);
+      }
+      setError(updateError?.message || "This opportunity was already changed. No rejection feedback was retained.");
     } else {
       setMessage("Dismissed and saved for your weekly/monthly review. This feedback is recorded for analysis; it does not silently change the agent's scoring rules.");
       setRejectTarget(null);
