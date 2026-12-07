@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, boardForTopic } from "../../lib/boardStrategy";
+import { buildManualPinPackage, canManuallyPublishPin, isInformationalPin } from "../../lib/manualPin";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
@@ -149,14 +150,22 @@ export default function PinReview() {
   }
 
   async function markManuallyPublished(pin) {
-    if (!pin.image_url || !pin.title || !pin.description || !pin.destination_url) {
-      setError("This Pin needs an image, title, description, and destination before it can be marked uploaded.");
+    const title = value(pin, "title").trim();
+    const description = value(pin, "description").trim();
+    const image_url = value(pin, "image_url").trim();
+    const destination_url = value(pin, "destination_url").trim();
+    const uploadDraft = { ...pin, title, description, image_url, destination_url };
+    if (!canManuallyPublishPin(uploadDraft)) {
+      setError(isInformationalPin(uploadDraft)
+        ? "This informational Pin needs an image, title, and description before it can be marked uploaded."
+        : "This commercial Pin needs an image, title, description, and destination before it can be marked uploaded.");
       return;
     }
     setBusy(pin.id); setError(""); setNotice("");
     const manualUrl = manualPinUrls[pin.id]?.trim() || "";
     const verifiedPinterestId = manualUrl.match(/\/pin\/([0-9]+)/i)?.[1] || null;
     const { error: updateError } = await supabase.from("pinterest_pins").update({
+      title, description, image_url, destination_url: destination_url || null,
       status: "manual_published",
       board_name: boardForPin(pin),
       manual_published_at: new Date().toISOString(),
@@ -247,19 +256,19 @@ export default function PinReview() {
             {["draft", "ready"].includes(pin.status) && (
               <section className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
                 <h2 className="font-bold text-stone-900">Manual upload package</h2>
-                <p className="mt-1 text-xs text-stone-600">Use these details to create the Pin in Pinterest while API public publishing is unavailable.</p>
+                <p className="mt-1 text-xs text-stone-600">Use these details to create the Pin in Pinterest while API public publishing is unavailable. {isInformationalPin(pin) ? "This informational Pin does not need a destination link." : "Check the retailer destination before posting."}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" onClick={() => copyPinText(value(pin, "title"), "Title")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy title</button>
                   <button type="button" onClick={() => copyPinText(value(pin, "description"), "Description")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy description</button>
-                  <button type="button" onClick={() => copyPinText(value(pin, "destination_url"), "Amazon link")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy Amazon link</button>
+                  {value(pin, "destination_url") && <button type="button" onClick={() => copyPinText(value(pin, "destination_url"), "Destination link")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy destination link</button>}
                   <button type="button" onClick={() => copyPinText(boardForPin(pin), "Board name")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy board</button>
-                  <button type="button" onClick={() => copyPinText([value(pin, "title"), value(pin, "description"), value(pin, "destination_url"), "Board: " + boardForPin(pin)].join("\n\n"), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
+                  <button type="button" onClick={() => copyPinText(buildManualPinPackage({ title: value(pin, "title"), description: value(pin, "description"), destinationUrl: value(pin, "destination_url"), boardName: boardForPin(pin), informational: isInformationalPin(pin) }), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
                   {value(pin, "image_url") && <a href={value(pin, "image_url")} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-blue-300 bg-white px-3 text-sm font-semibold">Open image to save</a>}
                 </div>
                 <label className="mt-3 block text-xs font-semibold text-stone-700">Pinterest Pin URL after upload (optional)
                   <input value={manualPinUrls[pin.id] ?? ""} onChange={(e) => setManualPinUrls((current) => ({...current, [pin.id]: e.target.value}))} placeholder="https://www.pinterest.com/pin/..." className="mt-1 min-h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"/>
                 </label>
-                <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !value(pin, "image_url") || !value(pin, "destination_url")} className="mt-3 min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">Mark as manually uploaded</button>
+                <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin({ ...pin, title: value(pin, "title"), description: value(pin, "description"), image_url: value(pin, "image_url"), destination_url: value(pin, "destination_url") })} className="mt-3 min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">Mark as manually uploaded</button>
               </section>
             )}
             {pin.article_id && (

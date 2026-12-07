@@ -20,12 +20,13 @@ export default function MobileDashboard() {
     setLoading(true);
     setError("");
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
-    const [opportunities, opportunityItems, draftPins, readyPins, manualReadyPins, awaitingGraphicPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins] = await Promise.all([
+    const [opportunities, opportunityItems, draftPins, readyPins, manualReadyPins, informationalReadyPins, awaitingGraphicPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft"),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "ready"),
-      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]).not("image_url", "is", null).not("destination_url", "is", null),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]).eq("pin_type", "commercial").not("image_url", "is", null).not("destination_url", "is", null).not("title", "is", null).not("description", "is", null),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]).eq("pin_type", "informational").not("image_url", "is", null).not("title", "is", null).not("description", "is", null),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft").is("image_url", null),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["queued", "publishing"]),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "published"),
@@ -37,14 +38,14 @@ export default function MobileDashboard() {
       supabase.from("agent_decision_feedback").select("id,opportunity_title_snapshot,niche_snapshot,reason_category,reason_notes,created_at,reviewed_at").gte("created_at", since).order("created_at", { ascending: false }).limit(30),
       supabase.from("pinterest_pins").select("id,pin_type,planned_publish_date,daily_slot,daily_slot_position,status,board_name").not("planned_publish_date", "is", null).gte("planned_publish_date", localDateKey()).order("planned_publish_date", { ascending: true }).order("daily_slot_position", { ascending: true }).limit(250),
     ]);
-    const failed = [opportunities, opportunityItems, draftPins, readyPins, manualReadyPins, awaitingGraphicPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, draftPins, readyPins, manualReadyPins, informationalReadyPins, awaitingGraphicPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
       opportunityItems: rankOpportunities(opportunityItems.data ?? []).slice(0, 3),
       draftPins: draftPins.count ?? 0,
       readyPins: readyPins.count ?? 0,
-      manualReadyPins: manualReadyPins.count ?? 0,
+      manualReadyPins: (manualReadyPins.count ?? 0) + (informationalReadyPins.count ?? 0),
       awaitingGraphicPins: awaitingGraphicPins.count ?? 0,
       queuedPins: queuedPins.count ?? 0,
       publishedPins: publishedPins.count ?? 0,
