@@ -46,6 +46,9 @@ def main() -> int:
     if environment not in {"sandbox", "production"}:
         raise SystemExit("Choose either sandbox or production.")
     os.environ["PINTEREST_ENVIRONMENT"] = environment
+    access_tier = os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().casefold() or "trial"
+    if access_tier not in {"trial", "standard"}:
+        raise SystemExit("PINTEREST_ACCESS_TIER must be trial or standard.")
     client_id = input("Pinterest app ID: ").strip()
     client_secret = getpass.getpass("Pinterest app secret (hidden): ").strip()
     if not client_id or not client_secret:
@@ -119,7 +122,7 @@ def main() -> int:
     )
     values = {
         "PINTEREST_ENVIRONMENT": environment,
-        "PINTEREST_ACCESS_TIER": os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().casefold(),
+        "PINTEREST_ACCESS_TIER": access_tier,
         "PINTEREST_CLIENT_ID": client_id,
         "PINTEREST_CLIENT_SECRET": client_secret,
         "PINTEREST_ACCESS_TOKEN": str(tokens["access_token"]),
@@ -130,7 +133,8 @@ def main() -> int:
         values["PINTEREST_REFRESH_TOKEN_EXPIRES_AT"] = str(tokens["refresh_token_expires_at"])
     save_env(values)
     print("\nPinterest OAuth connection saved locally.")
-    print("Environment: " + environment + (" (isolated test account/data)" if environment == "sandbox" else " (production account)"))
+    print("Environment: " + environment + (" (isolated test account/data)" if environment == "sandbox" else " (production API endpoint)"))
+    print("Access tier: " + access_tier + (" (creator-only Pins until Standard access is approved)" if access_tier == "trial" else " (set only after Pinterest confirms Standard access)"))
     print("Granted scopes: " + str(tokens.get("scope") or "verified by the authorization response"))
     print("Secrets were not printed. The .env file is restricted to your Ubuntu user (mode 0600).")
     print("Run the JRC worker update/validation script after applying the database migrations.")
