@@ -6,6 +6,11 @@ import preflight
 
 
 class StoragePreflightTests(unittest.TestCase):
+    def test_invalid_pinterest_access_tier_is_rejected(self):
+        with patch.dict("os.environ", {"PINTEREST_ACCESS_TIER": "maybe"}, clear=False):
+            status = preflight.pinterest_publisher_config_status()
+        self.assertIn("invalid access tier", status)
+
     def test_publisher_config_status_does_not_require_or_reveal_credentials(self):
         with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": ""}, clear=False):
             self.assertIn("not configured", preflight.pinterest_publisher_config_status())
