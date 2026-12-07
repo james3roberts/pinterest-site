@@ -64,7 +64,12 @@ class ProductScoutPipelineTests(unittest.TestCase):
         self.assertEqual(len(pin_rows), 7)
         self.assertTrue(all(row["agent_generated"] for row in pin_rows))
         self.assertTrue(all(row["status"] == "draft" for row in pin_rows))
-        self.assertTrue(all(row.get("destination_url") is None for row in pin_rows))
+        commercial = [row for row in pin_rows if row.get("pin_type") == "commercial"]
+        informational = [row for row in pin_rows if row.get("pin_type") == "informational"]
+        self.assertEqual(len(commercial), 5)
+        self.assertEqual(len(informational), 2)
+        self.assertTrue(all(row["destination_url"].startswith("https://www.amazon.com/s?") for row in commercial))
+        self.assertTrue(all(row.get("destination_url") is None for row in informational))
         completion = next(
             payload for table, method, payload, query in calls
             if table == "agent_tasks" and method == "PATCH" and "task-1" in query
