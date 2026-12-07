@@ -129,7 +129,6 @@ def exchange_authorization_code(
         "grant_type": "authorization_code",
         "code": code,
         "redirect_uri": redirect_uri,
-        "continuous_refresh": "true",
     }).encode("utf-8")
     request = urllib.request.Request(
         pinterest_endpoint("oauth/token"),
@@ -184,7 +183,7 @@ def refresh_access_token(
         "scope": "boards:read boards:write pins:read pins:write",
     }).encode("utf-8")
     request = urllib.request.Request(
-        PINTEREST_TOKEN_URL,
+        pinterest_endpoint("oauth/token"),
         data=body,
         headers={
             "Authorization": f"Basic {credentials}",
