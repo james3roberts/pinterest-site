@@ -27,7 +27,7 @@ class PinPublishWorkflowTests(unittest.TestCase):
     def test_expiring_oauth_token_is_refreshed_and_persisted_with_private_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             env_path = Path(directory) / ".env"
-            env_path.write_text("SUPABASE_URL=https://example.supabase.co\\n", encoding="utf-8")
+            env_path.write_text("SUPABASE_URL=https://example.supabase.co\n", encoding="utf-8")
             refreshed = {
                 "access_token": "new-access",
                 "refresh_token": "new-refresh",
