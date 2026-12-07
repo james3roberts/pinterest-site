@@ -113,6 +113,25 @@ class TaskRecoveryTests(unittest.TestCase):
         self.assertEqual(task_update[2]["status"], "completed")
         self.assertFalse(any(call[0] == "pinterest_pins" and call[1] == "PATCH" for call in calls))
 
+
+    def test_run_once_dispatches_approved_pin_publish_task(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if method == "GET":
+                return [{"id": "task-publish", "task_type": "pin_publish", "input": {"pin_id": "pin-1"}}]
+            if method == "PATCH":
+                return [{"id": "task-publish"}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "process_pin_publish") as publish:
+            worked = worker.run_once()
+
+        self.assertTrue(worked)
+        publish.assert_called_once_with({"id": "task-publish", "task_type": "pin_publish", "input": {"pin_id": "pin-1"}})
+
     def test_run_once_does_not_process_task_when_conditional_claim_loses_race(self):
         calls = []
 
