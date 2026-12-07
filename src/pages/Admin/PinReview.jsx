@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import { validatePinForApproval } from "../../lib/pinApproval";
+import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
@@ -68,8 +68,8 @@ export default function PinReview() {
         setError("The public site URL is not configured. Set VITE_PUBLIC_SITE_URL before approving a Pin linked to a JRC guide.");
         return;
       }
-      const expectedDestination = `${publicBase}/guides/${linkedArticle.slug}`;
-      if (destination_url !== expectedDestination) {
+      if (!matchesPublishedGuideDestination({ destinationUrl: destination_url, publicBase, slug: linkedArticle.slug })) {
+        const expectedDestination = `${publicBase}/guides/${linkedArticle.slug}`;
         setError("The destination does not match the published JRC guide URL. Update it to: " + expectedDestination);
         return;
       }
