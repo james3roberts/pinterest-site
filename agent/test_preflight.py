@@ -6,13 +6,14 @@ import preflight
 
 class StoragePreflightTests(unittest.TestCase):
     def test_publisher_config_status_does_not_require_or_reveal_credentials(self):
-        with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": "", "PINTEREST_BOARD_ID": ""}, clear=False):
+        with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": ""}, clear=False):
             self.assertIn("not configured", preflight.pinterest_publisher_config_status())
 
     def test_publisher_config_is_not_mistaken_for_verified_access(self):
-        with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": "secret-test-value", "PINTEREST_BOARD_ID": "board-123"}, clear=False):
+        with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": "secret-test-value"}, clear=False):
             status = preflight.pinterest_publisher_config_status()
         self.assertIn("live verification", status)
+        self.assertIn("boards:write", status)
         self.assertNotIn("secret-test-value", status)
 
     def test_storage_bucket_check_uses_read_only_get(self):
