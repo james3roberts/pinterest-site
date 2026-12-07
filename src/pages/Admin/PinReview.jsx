@@ -96,7 +96,7 @@ export default function PinReview() {
     if (ready) {
       const boardName = pin.board_name || boardForTopic(title);
       const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim() || null;
-      const { data: queued, error: queueError } = await supabase.rpc("admin_queue_pin_publish", {
+      const { error: queueError } = await supabase.rpc("admin_queue_pin_publish", {
         p_pin_id: pin.id,
         p_title: title,
         p_description: description,
