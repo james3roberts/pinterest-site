@@ -3,7 +3,7 @@
 The local Python worker is free to run. It uses the Python standard library plus the open-source Pillow image library. Startup validates required Supabase configuration, retries stale-task recovery when the network is not ready, and then continues polling with systemd restart protection.
 
 ## Current capabilities
-- Polls Supabase for market scans, Pinterest Trends scans, product research, Pin-render tasks, and explicitly approved Pinterest publishing tasks; queues a free market scan automatically every 24 hours while the worker is online.
+- Maintains a rolling 30-day Pin plan at five commercial and two informational Pins per day, assigning a date, slot type, and position without approving or publishing anything.\n- Polls Supabase for market scans, Pinterest Trends scans, product research, Pin-render tasks, and explicitly approved Pinterest publishing tasks; queues a free market scan automatically every 24 hours while the worker is online.
 - Reads Google Trends US Trending Now RSS and Google autocomplete expansions from a broad seed set. Autocomplete is treated only as a query-discovery clue, never as search-volume or sales evidence; each source can fail independently.
 - Retains all raw signals while applying a commercial-intent scorer with separate buyer-intent, product-fit, affiliate-fit, evidence-quality, and content-potential dimensions.
 - Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
