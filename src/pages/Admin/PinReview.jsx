@@ -154,7 +154,7 @@ export default function PinReview() {
 
   async function reconcileUnknown(pin, pinExists) {
     const verifiedId = reconcilePinId.trim();
-    if (pinExists && !/^\\d+$/.test(verifiedId)) {
+    if (pinExists && !/^\d+$/.test(verifiedId)) {
       setError("Enter the numeric Pinterest Pin ID you verified in your account.");
       return;
     }
