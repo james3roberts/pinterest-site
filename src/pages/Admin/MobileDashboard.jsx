@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
 import { rankOpportunities } from "../../lib/opportunityRanking";
 import { BOARD_NAMES } from "../../lib/boardStrategy";
+import { localDateKey } from "../../lib/date";
 
 function localDateKey(value = new Date()) {
   const year = value.getFullYear();
@@ -14,7 +15,7 @@ function localDateKey(value = new Date()) {
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
-  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, queuedPins: 0, publishedPins: 0, manualPublishedPins: 0, publishIssues: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [], planPins: [] });
+  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, manualReadyPins: 0, awaitingGraphicPins: 0, queuedPins: 0, publishedPins: 0, manualPublishedPins: 0, publishIssues: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [], planPins: [] });
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -25,11 +26,13 @@ export default function MobileDashboard() {
     setLoading(true);
     setError("");
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
-    const [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins] = await Promise.all([
+    const [opportunities, opportunityItems, draftPins, readyPins, manualReadyPins, awaitingGraphicPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft"),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "ready"),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]).not("image_url", "is", null).not("destination_url", "is", null),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft").is("image_url", null),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["queued", "publishing"]),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "published"),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "manual_published"),
@@ -40,13 +43,15 @@ export default function MobileDashboard() {
       supabase.from("agent_decision_feedback").select("id,opportunity_title_snapshot,niche_snapshot,reason_category,reason_notes,created_at,reviewed_at").gte("created_at", since).order("created_at", { ascending: false }).limit(30),
       supabase.from("pinterest_pins").select("id,pin_type,planned_publish_date,daily_slot,daily_slot_position,status,board_name").not("planned_publish_date", "is", null).gte("planned_publish_date", localDateKey()).order("planned_publish_date", { ascending: true }).order("daily_slot_position", { ascending: true }).limit(250),
     ]);
-    const failed = [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, draftPins, readyPins, manualReadyPins, awaitingGraphicPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
       opportunityItems: rankOpportunities(opportunityItems.data ?? []).slice(0, 3),
       draftPins: draftPins.count ?? 0,
       readyPins: readyPins.count ?? 0,
+      manualReadyPins: manualReadyPins.count ?? 0,
+      awaitingGraphicPins: awaitingGraphicPins.count ?? 0,
       queuedPins: queuedPins.count ?? 0,
       publishedPins: publishedPins.count ?? 0,
       manualPublishedPins: manualPublishedPins.count ?? 0,
@@ -214,9 +219,10 @@ export default function MobileDashboard() {
         <section className="rounded-2xl bg-stone-900 p-5 text-white">
           <p className="text-sm text-stone-300">Your JRC workspace</p>
           <p className="mt-1 break-all text-sm font-medium">{user?.email}</p>
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ideas to decide</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.draftPins + summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins to review</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.manualReadyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ready to post</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.awaitingGraphicPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Awaiting graphics</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.manualPublishedPins + summary.publishedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Uploaded Pins</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Needs attention</p></div>
           </div>
@@ -229,7 +235,7 @@ export default function MobileDashboard() {
             <Link to="/admin/pins" className="shrink-0 text-sm font-semibold text-orange-700">Review</Link>
           </div>
           {(() => {
-            const today = new Date().toLocaleDateString("en-CA");
+            const today = localDateKey();
             const todayPins = summary.planPins.filter((pin) => pin.planned_publish_date === today);
             const commercial = todayPins.filter((pin) => (pin.daily_slot || pin.pin_type) === "commercial").length;
             const informational = todayPins.filter((pin) => (pin.daily_slot || pin.pin_type) === "informational").length;

@@ -48,7 +48,6 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060007_agent_decision_feedback.sql`
    - `202612060008_pin_decision_feedback.sql`
    - `202612060009_pinterest_publish_queue.sql`
-   - `202612060009_pinterest_publish_queue.sql`
    - `202612060010_pinterest_pin_analytics.sql`
    - `202612060011_manual_pin_uploads.sql`
    - `202612060012_daily_pin_plan.sql`
@@ -108,7 +107,7 @@ Automated CI uses mocked database responses; it proves application logic and fro
 
 ## One-command Ubuntu update after migrations
 
-After applying the three new SQL migrations (`202612060007_agent_decision_feedback.sql`, `202612060008_pin_decision_feedback.sql`, and `202612060009_pinterest_publish_queue.sql`) in Supabase, return to the repository on the `agent-foundation` branch and run:
+After applying all required SQL migrations listed in the Setup section above (currently migrations 001–012) in Supabase, return to the repository on the `agent-foundation` branch and run:
 
 ```bash
 bash agent/update-and-validate.sh
@@ -156,4 +155,4 @@ The service reads the existing local `agent/.env`; it does not copy or expose se
 
 ## Manual Pinterest upload mode
 
-Until public API access is approved, the admin Pin Review screen provides a manual upload package for each draft: copy title, description, ordinary retailer destination, and selected board; use the board selector to change the destination if needed; create that public board in Pinterest once if it does not exist; open the hosted image to save it; then upload through Pinterest's own app or website. After uploading, optionally record the Pinterest Pin URL and mark the item as manually uploaded. Manual uploads use the separate `manual_published` status and are intentionally excluded from API-published analytics sync until a supported manual-Pin analytics path is implemented. Apply migration `202612060011_manual_pin_uploads.sql` before using this workflow. Manual upload tracking does not automate posting or claim a Pin was uploaded until the admin marks it.
+Until public API access is approved, the admin Pin Review screen provides a manual upload package for each draft: copy title, description, ordinary retailer destination, and selected board; use the board selector to change the destination if needed; create that public board in Pinterest once if it does not exist; open the hosted image to save it; then upload through Pinterest's own app or website. After uploading, optionally record the Pinterest Pin URL and mark the item as manually uploaded. Manual uploads use the separate `manual_published` status. When the saved Pinterest Pin URL contains a numeric Pin ID and OAuth analytics access is configured, the daily analytics sync can include that Pin alongside API-published Pins. Apply migration `202612060011_manual_pin_uploads.sql` before using this workflow. Manual upload tracking does not automate posting or claim a Pin was uploaded until the admin marks it.
