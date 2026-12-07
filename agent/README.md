@@ -15,6 +15,8 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Generates original 2:3 text-led Pin graphics locally with Pillow. It does not require retailer/manufacturer product photos or image permissions; the artwork is illustrative and does not pretend to depict the actual product.
 - The dashboard separately records manually observed Amazon shopping signals ("bought in past month", Amazon's Choice, regular price, deal price, deal label, evidence URL, and observation time); these observations do not count as verified listing facts or unlock Pin generation.
 - Uploads finished graphics to the project's Supabase Storage bucket and attaches them to the corresponding Pin drafts. Rendering is idempotent and can recover drafts whose image-render task needs retrying.
+- Captures explicit rejection reasons for research opportunities and Pins, preserving a 30-day review history so JRC can improve recommendations from your feedback.
+- Validates Pin copy, HTTPS media/destination URLs, and published JRC guide destinations before a Pin can be marked ready.
 
 ## Important Amazon boundary
 The worker does **not** scrape Amazon pages or invent ratings, review counts, prices, delivery estimates, product-specific features, or affiliate eligibility. It creates a product-topic search lead and general shopping-guide content. Specific listing facts and affiliate destinations remain blank until supported by a permitted source. Amazon product data should be added only through its authorized Creators API when JRC meets Amazon's current access requirements.
@@ -37,6 +39,8 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060004_amazon_signal_evidence.sql`
    - `202612060005_pin_draft_candidate_status.sql`
    - `202612060006_agent_guide_drafts.sql`
+   - `202612060007_agent_decision_feedback.sql`
+   - `202612060008_pin_decision_feedback.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
@@ -82,9 +86,9 @@ Automated CI uses mocked database responses; it proves application logic and fro
 - Discovery currently relies on Google Trends RSS plus Google autocomplete suggestions. These are free discovery clues, not proof of purchase demand or sales; Pinterest Trends API data is added only after Pinterest approves the app and the official token is configured.
 - The worker produces two original, text-led shopping-guide drafts by default (five creative angles remain available; set PIN_DRAFTS_PER_CANDIDATE to increase the batch) and one editable Tiptap guide draft per newly qualified topic. Guide articles are saved as private drafts and explicitly state that individual listings, prices, ratings, availability, and performance have not been verified. They contain no affiliate links.
 - The initial templates are a production foundation, not finished high-performing creative. Improve topic-specific copy, design variety, and source corroboration using measured Pin performance.
-- Pin drafts remain in draft status. Human approval and an authorized destination are required before any publishing workflow; this worker does not publish to Pinterest.
+- Pin drafts remain in draft status. Human approval and an authorized destination are required before publishing. The official Pinterest API v5 image-Pin adapter is implemented and unit-tested, but is deliberately not connected to the worker yet: JRC must first receive Pinterest API access, configure a token with the required board/pin scopes, and select a board. The adapter performs one write request and never automatically retries an ambiguous POST.
 - When an admin deliberately publishes a generated guide, the article manager fills in the linked Pins' empty destination URLs using `VITE_PUBLIC_SITE_URL` (or the current site origin). Existing destinations are preserved. The Pins still require individual review and approval.
-- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, analytics feedback, and approval-controlled scheduling/publishing.
+- Next layers: stronger product/category discovery, source-backed product details through permitted APIs, measured analytics feedback, and wiring the approved Pinterest publisher into a one-tap, human-authorized queue after Pinterest access is granted.
 
 ## Run continuously on Ubuntu with systemd
 
