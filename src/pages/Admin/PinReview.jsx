@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, boardForTopic } from "../../lib/boardStrategy";
-import { buildManualPinPackage, canManuallyPublishPin, isInformationalPin } from "../../lib/manualPin";
+import { buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "../../lib/manualPin";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
