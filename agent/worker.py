@@ -1058,9 +1058,18 @@ def process_pin_publish(task: dict) -> None:
 
 
 def run_once() -> bool:
+    task_types = "market_scan,pinterest_trends_scan,product_scout,pin_render"
+    has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
+    ))
+    # Keep approved Pins queued until Pinterest credentials exist; don't consume
+    # the user's approval or mark a Pin failed just because API access is pending.
+    if has_access_token or has_refresh_credentials:
+        task_types += ",pin_publish"
     tasks = db(
         "agent_tasks", "GET", None,
-        "select=*&status=eq.pending&task_type=in.(market_scan,pinterest_trends_scan,product_scout,pin_render,pin_publish)&order=created_at.asc&limit=1",
+        "select=*&status=eq.pending&task_type=in.(" + task_types + ")&order=created_at.asc&limit=1",
     )
     if not tasks:
         return False
