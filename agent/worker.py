@@ -95,6 +95,8 @@ from content_pipeline import build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt
+from board_strategy import board_for_topic, board_description
+from pinterest_publisher import find_or_create_board, create_image_pin, PinterestPublishError
 
 
 def collect_google_trends() -> list[dict]:
@@ -362,6 +364,35 @@ def recover_stale_tasks() -> None:
         urllib.parse.quote(cutoff, safe=":"),
     )
     for task in stale or []:
+        # Never blindly replay a publishing task after a crash: the remote
+        # Pin may already exist even if the worker never saved its response.
+        if task.get("task_type") == "pin_publish":
+            pin_id = (task.get("input") or {}).get("pin_id")
+            pins = db(
+                "pinterest_pins", "GET", None,
+                "select=id,status,pinterest_pin_id&id=eq." + urllib.parse.quote(str(pin_id), safe="") + "&limit=1",
+            ) if pin_id else []
+            pin = pins[0] if pins else None
+            if pin and pin.get("status") == "published" and pin.get("pinterest_pin_id"):
+                db("agent_tasks", "PATCH", {
+                    "status": "completed", "completed_at": now(),
+                    "result": {"pin_id": pin_id, "recovered": True},
+                }, f"id=eq.{task['id']}&status=eq.in_progress")
+            elif pin and pin.get("status") == "queued":
+                # Status is still queued, so the worker never started the API flow.
+                db("agent_tasks", "PATCH", {"status": "pending", "started_at": None},
+                   f"id=eq.{task['id']}&status=eq.in_progress")
+            else:
+                if pin and pin.get("status") == "publishing":
+                    db("pinterest_pins", "PATCH", {
+                        "status": "publish_unknown",
+                        "publish_error": "Worker stopped during a publishing attempt. Check Pinterest manually before retrying.",
+                    }, f"id=eq.{pin_id}&status=eq.publishing")
+                db("agent_tasks", "PATCH", {
+                    "status": "failed", "completed_at": now(),
+                    "error_message": "Publishing task stopped mid-flight. The remote outcome may be unknown; do not retry until checked in Pinterest.",
+                }, f"id=eq.{task['id']}&status=eq.in_progress")
+            continue
         # Re-check status during the update: the task may have completed after
         # the stale-task query. Never resurrect a task that is already finished.
         db(
@@ -470,8 +501,14 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
         for row in missing:
             row["product_candidate_id"] = candidate_id
             row["opportunity_id"] = opportunity_id
+            row["board_name"] = row.get("board_name") or board_for_topic(row["title"])
         created = db("pinterest_pins", "POST", missing) or []
         existing.extend(created)
+    for row in existing:
+        if not row.get("board_name"):
+            board_name = board_for_topic(row.get("title") or title)
+            db("pinterest_pins", "PATCH", {"board_name": board_name}, "id=eq." + str(row["id"]) + "&board_name=is.null")
+            row["board_name"] = board_name
     unrendered = [row for row in existing if not row.get("image_url")]
     render_task_queued = False
     if unrendered:
@@ -828,10 +865,143 @@ def process_pin_render(task: dict) -> None:
         print(f"[{now()}] Pin rendering {retry_status}: {exc}")
 
 
+def process_pin_publish(task: dict) -> None:
+    """Publish one explicitly approved Pin to its matching public Pinterest board."""
+    pin_id = (task.get("input") or {}).get("pin_id")
+    pin = None
+    pin_create_succeeded = False
+    try:
+        if not pin_id:
+            raise ValueError("pin_publish task requires input.pin_id")
+        rows = db(
+            "pinterest_pins", "GET", None,
+            "select=id,title,description,image_url,destination_url,board_name,status,article_id,pinterest_pin_id,pinterest_url"
+            + "&id=eq." + urllib.parse.quote(str(pin_id), safe="") + "&limit=1",
+        )
+        if not rows:
+            raise ValueError(f"Approved Pin not found: {pin_id}")
+        pin = rows[0]
+        if pin.get("status") == "published" and pin.get("pinterest_pin_id"):
+            db("agent_tasks", "PATCH", {
+                "status": "completed", "completed_at": now(),
+                "result": {"pin_id": pin_id, "pinterest_pin_id": pin["pinterest_pin_id"], "already_published": True},
+            }, f"id=eq.{task['id']}")
+            return
+        if pin.get("status") != "queued":
+            raise ValueError(f"Pin status is {pin.get('status')!r}; only queued Pins may publish.")
+        token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
+        if not token:
+            raise PinterestPublishError("PINTEREST_ACCESS_TOKEN is not configured. Add it after Pinterest grants API access.")
+        title = str(pin.get("title") or "").strip()
+        description = str(pin.get("description") or "").strip()
+        image_url = str(pin.get("image_url") or "").strip()
+        destination_url = str(pin.get("destination_url") or "").strip()
+        board_name = str(pin.get("board_name") or board_for_topic(title)).strip()
+        if not title or len(title) > 100:
+            raise ValueError("Pin title must contain 1–100 characters.")
+        if len(description) > 800:
+            raise ValueError("Pin description must be 800 characters or fewer.")
+        if not image_url.startswith("https://") or not destination_url.startswith("https://"):
+            raise ValueError("Pin image and destination must both use HTTPS.")
+        if pin.get("article_id"):
+            articles = db("articles", "GET", None,
+                "select=status,slug&id=eq." + urllib.parse.quote(str(pin["article_id"]), safe="") + "&limit=1")
+            public_base = (os.getenv("PUBLIC_SITE_URL") or os.getenv("VITE_PUBLIC_SITE_URL") or "").strip().rstrip("/")
+            if not articles or articles[0].get("status") != "published" or not public_base:
+                raise ValueError("Linked JRC guide is not published or PUBLIC_SITE_URL is missing.")
+            expected = public_base + "/guides/" + str(articles[0].get("slug") or "")
+            if destination_url != expected:
+                raise ValueError("Pin destination does not exactly match its published JRC guide URL.")
+
+        claimed_pin = db("pinterest_pins", "PATCH", {
+            "status": "publishing",
+            "board_name": board_name,
+            "publish_attempted_at": now(),
+            "publish_error": None,
+        }, f"id=eq.{pin_id}&status=eq.queued")
+        if not claimed_pin:
+            raise ValueError("Pin could not be claimed for publishing; refresh the dashboard before retrying.")
+
+        board = find_or_create_board(
+            access_token=token,
+            board_name=board_name,
+            description=board_description(board_name),
+        )
+        board_id = str(board.get("id") or "")
+        if not board_id:
+            raise PinterestPublishError("Pinterest board lookup/create returned no board ID.", outcome_unknown=True)
+        saved_board = db("pinterest_pins", "PATCH", {
+            "pinterest_board_id": board_id,
+            "board_name": board_name,
+        }, f"id=eq.{pin_id}&status=eq.publishing")
+        if not saved_board:
+            raise RuntimeError("Could not save the matched Pinterest board ID; no Pin creation request was sent.")
+
+        created = create_image_pin(
+            access_token=token,
+            board_id=board_id,
+            title=title,
+            description=description,
+            image_url=image_url,
+            link=destination_url,
+        )
+        pin_create_succeeded = True
+        pinterest_pin_id = str(created["id"])
+        pinterest_url = f"https://www.pinterest.com/pin/{pinterest_pin_id}/"
+        saved_pin = db("pinterest_pins", "PATCH", {
+            "status": "published",
+            "pinterest_pin_id": pinterest_pin_id,
+            "pinterest_url": pinterest_url,
+            "pinterest_board_id": board_id,
+            "published_at": now(),
+            "publish_error": None,
+        }, f"id=eq.{pin_id}&status=eq.publishing")
+        if not saved_pin:
+            raise PinterestPublishError(
+                "Pinterest created the Pin, but JRC could not save its confirmation. Check Pinterest before retrying.",
+                outcome_unknown=True,
+            )
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "completed_at": now(),
+            "result": {
+                "pin_id": pin_id,
+                "pinterest_pin_id": pinterest_pin_id,
+                "pinterest_url": pinterest_url,
+                "pinterest_board_id": board_id,
+                "board_name": board_name,
+            },
+            "error_message": None,
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pinterest_pin_published", {
+            "pin_id": pin_id, "pinterest_pin_id": pinterest_pin_id,
+            "board_name": board_name, "pinterest_board_id": board_id,
+        })
+        print(f"[{now()}] Published Pin {pinterest_pin_id} to board {board_name}")
+    except Exception as exc:
+        outcome_unknown = bool(getattr(exc, "outcome_unknown", False) or pin_create_succeeded)
+        error_message = str(exc)[:1200]
+        if pin is not None:
+            status = "publish_unknown" if outcome_unknown else "publish_failed"
+            db("pinterest_pins", "PATCH", {
+                "status": status,
+                "publish_error": error_message,
+            }, f"id=eq.{pin_id}&status=eq.publishing")
+        db("agent_tasks", "PATCH", {
+            "status": "failed",
+            "error_message": error_message + (" Remote outcome unknown; do not retry until checked in Pinterest." if outcome_unknown else ""),
+            "completed_at": now(),
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pinterest_pin_publish_unknown" if outcome_unknown else "pinterest_pin_publish_failed", {
+            "pin_id": pin_id, "error": error_message,
+        })
+        print(f"[{now()}] Pinterest publishing {'outcome unknown' if outcome_unknown else 'failed'}: {error_message}")
+
+
 def run_once() -> bool:
     tasks = db(
         "agent_tasks", "GET", None,
-        "select=*&status=eq.pending&task_type=in.(market_scan,pinterest_trends_scan,product_scout,pin_render)&order=created_at.asc&limit=1",
+        "select=*&status=eq.pending&task_type=in.(market_scan,pinterest_trends_scan,product_scout,pin_render,pin_publish)&order=created_at.asc&limit=1",
     )
     if not tasks:
         return False
@@ -851,6 +1021,8 @@ def run_once() -> bool:
         process_product_scout(task)
     elif task["task_type"] == "pin_render":
         process_pin_render(task)
+    elif task["task_type"] == "pin_publish":
+        process_pin_publish(task)
     return True
 
 
