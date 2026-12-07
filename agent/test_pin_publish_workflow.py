@@ -34,15 +34,17 @@ class PinPublishWorkflowTests(unittest.TestCase):
                 "access_token_expires_at": 9999999999,
                 "refresh_token_expires_at": 99999999999,
             }
-            with patch.object(worker, "ENV_FILE", env_path), \\
-                 patch.dict(os.environ, {
-                     "PINTEREST_ACCESS_TOKEN": "",
-                     "PINTEREST_CLIENT_ID": "client-id",
-                     "PINTEREST_CLIENT_SECRET": "client-secret",
-                     "PINTEREST_REFRESH_TOKEN": "old-refresh",
-                     "PINTEREST_ACCESS_TOKEN_EXPIRES_AT": "",
-                 }, clear=False), \\
-                 patch.object(worker, "refresh_access_token", return_value=refreshed) as refresh:
+            with (
+                patch.object(worker, "ENV_FILE", env_path),
+                patch.dict(os.environ, {
+                    "PINTEREST_ACCESS_TOKEN": "",
+                    "PINTEREST_CLIENT_ID": "client-id",
+                    "PINTEREST_CLIENT_SECRET": "client-secret",
+                    "PINTEREST_REFRESH_TOKEN": "old-refresh",
+                    "PINTEREST_ACCESS_TOKEN_EXPIRES_AT": "",
+                }, clear=False),
+                patch.object(worker, "refresh_access_token", return_value=refreshed) as refresh,
+            ):
                 token = worker.get_pinterest_access_token()
             self.assertEqual(token, "new-access")
             refresh.assert_called_once()
