@@ -152,7 +152,7 @@ export default function PinReview() {
     }
     setBusy(pin.id); setError(""); setNotice("");
     const manualUrl = manualPinUrls[pin.id]?.trim() || "";
-    const verifiedPinterestId = manualUrl.match(/\\/pin\\/(\\d+)/)?.[1] || null;
+    const verifiedPinterestId = manualUrl.match(/\/pin\/([0-9]+)/i)?.[1] || null;
     const { error: updateError } = await supabase.from("pinterest_pins").update({
       status: "manual_published",
       manual_published_at: new Date().toISOString(),
