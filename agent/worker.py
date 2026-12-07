@@ -596,7 +596,8 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
             row["board_name"] = board_name
     unrendered = [row for row in existing if not row.get("image_url")]
     render_task_queued = False
-    if unrendered:
+    render_enabled = os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
+    if unrendered and render_enabled:
         pending = db("agent_tasks", "GET", None,
             "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)&input->>candidate_id=eq." + candidate_filter + "&limit=1")
         if not pending:
@@ -1153,7 +1154,7 @@ def process_pin_analytics_sync(task: dict) -> None:
 
 
 def run_once() -> bool:
-    task_types = "market_scan,pinterest_trends_scan,product_scout,pin_render,pin_analytics_sync"
+    task_types = "market_scan,pinterest_trends_scan,product_scout,pin_analytics_sync"\n    if os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"):\n        task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
     has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
         "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
