@@ -1021,6 +1021,7 @@ def process_pin_publish(task: dict) -> None:
             "pinterest_url": pinterest_url,
             "pinterest_board_id": board_id,
             "published_at": now(),
+            "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
             "publish_error": None,
         }, f"id=eq.{pin_id}&status=eq.publishing")
         if not saved_pin:
@@ -1037,6 +1038,7 @@ def process_pin_publish(task: dict) -> None:
                 "pinterest_url": pinterest_url,
                 "pinterest_board_id": board_id,
                 "board_name": board_name,
+                "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
             },
             "error_message": None,
         }, f"id=eq.{task['id']}")
