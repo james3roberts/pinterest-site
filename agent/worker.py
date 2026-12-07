@@ -670,21 +670,12 @@ def process_product_scout(task: dict) -> None:
             candidate_id = created[0]["id"]
             candidate_status = candidate_payload["status"]
         pin_state = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
-        article = create_article_draft_for_candidate(candidate_id, title, opportunity_id)
-        db(
-            "pinterest_pins", "PATCH", {"article_id": article["id"]},
-            "product_candidate_id=eq." + urllib.parse.quote(str(candidate_id), safe="")
-            + "&agent_generated=eq.true&article_id=is.null",
-        )
         if pin_state["present"] and candidate_status == "needs_listing_review":
             db("agent_product_candidates", "PATCH", {"status": "pin_drafts_created"}, "id=eq." + str(candidate_id))
         db("agent_tasks", "PATCH", {
             "status": "completed",
             "result": {
                 "candidate_id": candidate_id,
-                "article_id": article["id"],
-                "article_slug": article["slug"],
-                "article_status": article["status"],
                 "amazon_search_url": search,
                 "pin_drafts_created": pin_state["created"],
                 "pin_drafts_present": pin_state["present"],
@@ -703,8 +694,6 @@ def process_product_scout(task: dict) -> None:
             "pin_drafts_created": pin_state["created"],
             "pin_drafts_present": pin_state["present"],
             "pin_graphics_pending": pin_state["unrendered"],
-            "article_id": article["id"],
-            "article_slug": article["slug"],
         })
         print(f"[{now()}] Product topic processed: {title}; {pin_state['present']} Pin drafts present, {pin_state['unrendered']} graphics pending")
     except Exception as exc:
