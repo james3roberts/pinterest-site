@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
-import { boardForTopic } from "../../lib/boardStrategy";
+import { BOARD_NAMES, boardForTopic } from "../../lib/boardStrategy";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
@@ -57,7 +57,7 @@ export default function PinReview() {
   function value(pin, field) {
     return forms[pin.id]?.[field] ?? pin[field] ?? "";
   }
-  function boardForPin(pin) {
+  function suggestedBoardForPin(pin) {
     const primary = boardForTopic(value(pin, "title"));
     if (primary !== "Everyday Buying Guides" && primary !== "Gift Ideas") return primary;
     const supportingContext = [
@@ -67,7 +67,10 @@ export default function PinReview() {
     ].filter(Boolean).join(" ");
     const secondary = boardForTopic(supportingContext);
     if (secondary !== "Everyday Buying Guides" && secondary !== "Gift Ideas") return secondary;
-    return pin.board_name || primary;
+    return primary;
+  }
+  function boardForPin(pin) {
+    return value(pin, "board_name") || suggestedBoardForPin(pin);
   }
   async function save(pin, ready = false) {
     const title = value(pin, "title").trim();
@@ -128,7 +131,7 @@ export default function PinReview() {
     } else {
       const { error: updateError } = await supabase.from("pinterest_pins").update({
         title, description, image_url: image_url || null, destination_url: destination_url || null,
-        status: "draft",
+        board_name: boardForPin(pin), status: "draft",
       }).eq("id", pin.id);
       if (updateError) setError(updateError.message);
       else { setNotice("Pin draft saved."); await load(); }
@@ -155,6 +158,7 @@ export default function PinReview() {
     const verifiedPinterestId = manualUrl.match(/\/pin\/([0-9]+)/i)?.[1] || null;
     const { error: updateError } = await supabase.from("pinterest_pins").update({
       status: "manual_published",
+      board_name: boardForPin(pin),
       manual_published_at: new Date().toISOString(),
       manual_pinterest_url: manualUrl || null,
       pinterest_pin_id: verifiedPinterestId,
@@ -265,6 +269,14 @@ export default function PinReview() {
               </p>
             )}
             {pin.status === "published" && pin.pinterest_url && <p className="mb-3 text-sm text-emerald-700">Pin created via {pin.publish_environment === "sandbox" ? "Sandbox API (test only)" : pin.publish_access_tier === "standard" ? "Production API · Standard access" : "Production API · Trial access (creator-only)"} · <a href={pin.pinterest_url} target="_blank" rel="noreferrer" className="font-semibold underline">View Pin on Pinterest</a></p>}
+            <div className="mb-3 rounded-lg border border-orange-200 bg-orange-50 p-3">
+              <label className="block text-xs font-bold text-stone-800">Destination Pinterest board
+                <select value={boardForPin(pin)} onChange={(e) => change(pin.id, "board_name", e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-orange-300 bg-white px-3 text-sm font-semibold text-stone-900">
+                  {BOARD_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </label>
+              <p className="mt-1 text-xs text-stone-600">The selected board is saved with this Pin and included in its upload package. API publishing reuses or creates this public board automatically. For manual uploads, create the named board in Pinterest if it does not exist yet.</p>
+            </div>
             <div className="grid gap-3 md:grid-cols-2">
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} maxLength={100} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600">Image URL<input value={value(pin, "image_url")} onChange={(e) => change(pin.id, "image_url", e.target.value)} placeholder="Generated image URL" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
