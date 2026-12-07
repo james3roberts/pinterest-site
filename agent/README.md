@@ -90,6 +90,17 @@ Automated CI uses mocked database responses; it proves application logic and fro
 - When an admin deliberately publishes a generated guide, the article manager fills in the linked Pins' empty destination URLs using `VITE_PUBLIC_SITE_URL` (or the current site origin). Existing destinations are preserved. The Pins still require individual review and approval.
 - Next layers: stronger product/category discovery, source-backed product details through permitted APIs, measured analytics feedback, and wiring the approved Pinterest publisher into a one-tap, human-authorized queue after Pinterest access is granted.
 
+
+## One-command Ubuntu update after migrations
+
+After applying the two new SQL migrations (`202612060007_agent_decision_feedback.sql` and `202612060008_pin_decision_feedback.sql`) in Supabase, return to the repository on the `agent-foundation` branch and run:
+
+```bash
+bash agent/update-and-validate.sh
+```
+
+The script fast-forwards the branch, shows (but does not delete) local changes, runs the complete Python test suite, performs the read-only live Supabase preflight, then restarts or installs the user service and prints its recent logs. It stops before restarting the worker if tests or preflight fail. It does not apply SQL migrations or modify secrets.
+
 ## Run continuously on Ubuntu with systemd
 
 The repository includes a user-level systemd service. It starts the worker in the background, restarts it after unexpected exits, and writes output to the system journal.
