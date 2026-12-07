@@ -677,7 +677,7 @@ def render_pin_png(title: str, angle: str, variant: int, product_image_url: str 
     title_text = re.sub(r"\s+", " ", str(title or "Shopping Guide")).strip()
     title_face = None
     title_lines = []
-    for size in range(70, 39, -2):
+    for size in range(70, 23, -2):
         candidate_face = font("DejaVuSans-Bold.ttf", size)
         candidate_lines = wrap(title_text, candidate_face, 840)
         line_height = size + 18
@@ -685,8 +685,11 @@ def render_pin_png(title: str, angle: str, variant: int, product_image_url: str 
             title_face, title_lines = candidate_face, candidate_lines
             break
     if title_face is None:
-        title_face = font("DejaVuSans-Bold.ttf", 40)
-        title_lines = wrap(title_text, title_face, 840)[:5]
+        # Keep the complete title readable rather than silently slicing it.
+        title_face = font("DejaVuSans-Bold.ttf", 24)
+        title_lines = wrap(title_text, title_face, 840)
+        if len(title_lines) > 5:
+            raise ValueError("Pin title is too long to fit the graphic safely")
     y = 218
     title_size = getattr(title_face, "size", 48)
     for line in title_lines:
