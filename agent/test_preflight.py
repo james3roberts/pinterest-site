@@ -12,9 +12,21 @@ class StoragePreflightTests(unittest.TestCase):
     def test_publisher_config_is_not_mistaken_for_verified_access(self):
         with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": "secret-test-value"}, clear=False):
             status = preflight.pinterest_publisher_config_status()
-        self.assertIn("live verification", status)
-        self.assertIn("boards:write", status)
+        self.assertIn("automatic refresh is not configured", status)
         self.assertNotIn("secret-test-value", status)
+
+
+    def test_publisher_reports_refresh_ready_without_exposing_secrets(self):
+        with patch.dict("os.environ", {
+            "PINTEREST_ACCESS_TOKEN": "access-secret",
+            "PINTEREST_CLIENT_ID": "client-id",
+            "PINTEREST_CLIENT_SECRET": "client-secret",
+            "PINTEREST_REFRESH_TOKEN": "refresh-secret",
+        }, clear=False):
+            status = preflight.pinterest_publisher_config_status()
+        self.assertIn("OAuth refresh configured", status)
+        self.assertNotIn("client-secret", status)
+        self.assertNotIn("refresh-secret", status)
 
     def test_storage_bucket_check_uses_read_only_get(self):
         response = MagicMock()
