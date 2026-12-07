@@ -6,16 +6,20 @@ import { rankOpportunities } from "../../lib/opportunityRanking";
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
-  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, pendingTasks: 0, latestRun: null, latestTask: null });
+  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [] });
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectCategory, setRejectCategory] = useState("Not useful for JRC");
+  const [rejectNotes, setRejectNotes] = useState("");
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask] = await Promise.all([
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask, feedbackItems] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft"),
@@ -23,8 +27,9 @@ export default function MobileDashboard() {
       supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_tasks").select("task_type,status,created_at,completed_at,error_message,result").order("created_at", { ascending: false }).limit(1),
+      supabase.from("agent_decision_feedback").select("id,opportunity_title_snapshot,niche_snapshot,reason_category,reason_notes,created_at,reviewed_at").gte("created_at", since).order("created_at", { ascending: false }).limit(30),
     ]);
-    const failed = [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask, feedbackItems].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
@@ -34,6 +39,7 @@ export default function MobileDashboard() {
       pendingTasks: tasks.count ?? 0,
       latestRun: runs.data?.[0] ?? null,
       latestTask: latestTask.data?.[0] ?? null,
+      feedbackItems: feedbackItems.data ?? [],
     });
     setLoading(false);
   }, []);
@@ -61,6 +67,15 @@ export default function MobileDashboard() {
     setWorking(true);
     setError("");
     setMessage("");
+
+    if (status === "rejected") {
+      const selected = summary.opportunityItems.find((item) => item.id === id);
+      setRejectTarget(selected ?? null);
+      setRejectCategory("Not useful for JRC");
+      setRejectNotes("");
+      setWorking(false);
+      return;
+    }
 
     if (status === "approved") {
       // Avoid duplicate queued work if the user taps twice or returns to the page.
@@ -122,6 +137,50 @@ export default function MobileDashboard() {
     setWorking(false);
   }
 
+  async function saveRejectionFeedback() {
+    if (!rejectTarget) return;
+    setWorking(true);
+    setError("");
+    setMessage("");
+    const { error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
+      opportunity_id: rejectTarget.id,
+      decision: "rejected",
+      reason_category: rejectCategory,
+      reason_notes: rejectNotes.trim() || null,
+      opportunity_title_snapshot: rejectTarget.opportunity_title,
+      niche_snapshot: rejectTarget.niche,
+    });
+    if (feedbackError) {
+      setError("Could not save the reason. The opportunity has not been dismissed: " + feedbackError.message);
+      setWorking(false);
+      return;
+    }
+    const { data: updated, error: updateError } = await supabase
+      .from("agent_opportunities")
+      .update({ status: "rejected" })
+      .eq("id", rejectTarget.id)
+      .eq("status", "discovered")
+      .select("id")
+      .maybeSingle();
+    if (updateError || !updated) {
+      setError(updateError?.message || "Feedback saved, but this opportunity was already changed. Refresh to check its status.");
+    } else {
+      setMessage("Dismissed and saved for your weekly/monthly review. This feedback is recorded for analysis; it does not silently change the agent's scoring rules.");
+      setRejectTarget(null);
+      await refresh();
+    }
+    setWorking(false);
+  }
+
+  async function markFeedbackReviewed(id) {
+    setWorking(true);
+    const { error: updateError } = await supabase.from("agent_decision_feedback")
+      .update({ reviewed_at: new Date().toISOString() }).eq("id", id);
+    if (updateError) setError(updateError.message);
+    else await refresh();
+    setWorking(false);
+  }
+
   async function handleSignOut() {
     const { error: signOutError } = await signOut();
     if (signOutError) setError(signOutError.message);
@@ -180,6 +239,46 @@ export default function MobileDashboard() {
                 </div>
               </article>
             ))}
+          </div>}
+        </section>
+
+        {rejectTarget && <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
+          <h2 className="font-bold text-stone-900">Why are you saying no?</h2>
+          <p className="mt-1 text-sm text-stone-600">{rejectTarget.opportunity_title}</p>
+          <label className="mt-3 block text-sm font-semibold text-stone-700">Main reason
+            <select value={rejectCategory} onChange={(event) => setRejectCategory(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3">
+              <option>Not useful for JRC</option>
+              <option>Too competitive / crowded</option>
+              <option>Low earning potential</option>
+              <option>Hard to verify products or claims</option>
+              <option>Seasonal timing is wrong</option>
+              <option>Not a good fit for Pinterest</option>
+              <option>Graphics or content would be difficult</option>
+              <option>Already covered / duplicate</option>
+              <option>Other</option>
+            </select>
+          </label>
+          <label className="mt-3 block text-sm font-semibold text-stone-700">Anything else? (optional)
+            <textarea value={rejectNotes} onChange={(event) => setRejectNotes(event.target.value)} rows={3} maxLength={1000} placeholder="Tell the agent what it missed…" className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-3 text-sm font-normal"/>
+          </label>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button onClick={saveRejectionFeedback} disabled={working} className="min-h-11 rounded-lg bg-stone-900 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{working ? "Saving…" : "Save reason & dismiss"}</button>
+            <button onClick={() => setRejectTarget(null)} disabled={working} className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold">Cancel</button>
+          </div>
+        </section>}
+
+        <section className="rounded-2xl border border-stone-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div><h2 className="font-bold text-stone-900">Learning from your decisions</h2><p className="mt-1 text-sm text-stone-600">Reasons you've given for dismissing ideas in the last 30 days.</p></div>
+            <span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-bold text-stone-700">{summary.feedbackItems.length}</span>
+          </div>
+          {summary.feedbackItems.length === 0 ? <p className="mt-3 text-sm text-stone-500">No dismissed ideas recorded yet. Your reasons will build a review history here.</p> : <div className="mt-3 space-y-2">
+            {summary.feedbackItems.map((item) => <article key={item.id} className="rounded-xl border border-stone-200 p-3">
+              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="font-semibold text-stone-900">{item.opportunity_title_snapshot}</p><p className="text-xs text-stone-500">{item.niche_snapshot || "No niche"} · {new Date(item.created_at).toLocaleDateString()}</p></div><span className="shrink-0 rounded-full bg-stone-100 px-2 py-1 text-xs text-stone-600">{item.reviewed_at ? "Reviewed" : "To review"}</span></div>
+              <p className="mt-2 text-sm font-medium text-stone-700">{item.reason_category}</p>
+              {item.reason_notes && <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{item.reason_notes}</p>}
+              {!item.reviewed_at && <button onClick={() => markFeedbackReviewed(item.id)} disabled={working} className="mt-2 min-h-9 rounded-lg border border-stone-300 px-3 text-xs font-semibold text-stone-700">Mark reviewed</button>}
+            </article>)}
           </div>}
         </section>
 
