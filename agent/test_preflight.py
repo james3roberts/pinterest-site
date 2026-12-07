@@ -38,6 +38,7 @@ class StoragePreflightTests(unittest.TestCase):
         self.assertIn("IF p_destination_url IS NULL OR p_destination_url !~* '^https://[^[:space:]]+$' THEN", sql)
         self.assertIn("status = 'queued'", sql)
         self.assertIn("publish_environment TEXT", sql)
+        self.assertIn("publish_access_tier TEXT NOT NULL DEFAULT 'trial'", sql)
         self.assertIn("task_type, status, input, requested_by, approved_by, approved_at", sql)
 
     def test_storage_bucket_check_uses_read_only_get(self):
