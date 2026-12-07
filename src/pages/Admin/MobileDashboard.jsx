@@ -6,7 +6,7 @@ import { rankOpportunities } from "../../lib/opportunityRanking";
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
-  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], pins: 0, pendingTasks: 0, latestRun: null, latestTask: null });
+  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, pendingTasks: 0, latestRun: null, latestTask: null });
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -15,20 +15,22 @@ export default function MobileDashboard() {
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [opportunities, opportunityItems, pins, tasks, runs, latestTask] = await Promise.all([
+    const [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
-      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft"),
+      supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "ready"),
       supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_tasks").select("task_type,status,created_at,completed_at,error_message,result").order("created_at", { ascending: false }).limit(1),
     ]);
-    const failed = [opportunities, opportunityItems, pins, tasks, runs, latestTask].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, draftPins, readyPins, tasks, runs, latestTask].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
       opportunityItems: rankOpportunities(opportunityItems.data ?? []).slice(0, 3),
-      pins: pins.count ?? 0,
+      draftPins: draftPins.count ?? 0,
+      readyPins: readyPins.count ?? 0,
       pendingTasks: tasks.count ?? 0,
       latestRun: runs.data?.[0] ?? null,
       latestTask: latestTask.data?.[0] ?? null,
@@ -149,9 +151,10 @@ export default function MobileDashboard() {
         <section className="rounded-2xl bg-stone-900 p-5 text-white">
           <p className="text-sm text-stone-300">Your JRC workspace</p>
           <p className="mt-1 break-all text-sm font-medium">{user?.email}</p>
-          <div className="mt-5 grid grid-cols-3 gap-2">
+          <div className="mt-5 grid grid-cols-2 gap-2">
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">New opportunities</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins in review</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.draftPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Draft Pins</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Approved / ready</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pendingTasks}</p><p className="mt-1 text-xs leading-tight text-stone-300">Queued tasks</p></div>
           </div>
         </section>
