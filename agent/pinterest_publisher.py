@@ -204,7 +204,7 @@ def refresh_access_token(
 
 
 def list_boards(
-    *, access_token: str, opener: Callable = urllib.request.urlopen, max_pages: int = 8
+    *, access_token: str, opener: Callable = urllib.request.urlopen, max_pages: int = 16
 ) -> list[dict]:
     """Read every board page (up to Pinterest's 2,000-board account limit)."""
     boards: list[dict] = []
