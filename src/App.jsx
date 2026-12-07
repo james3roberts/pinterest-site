@@ -7,6 +7,7 @@ import Guides from "./pages/Guides";
 import Guide from "./pages/Guide";
 import Login from "./pages/Admin/Login";
 import Dashboard from "./pages/Admin/Dashboard";
+import MobileDashboard from "./pages/Admin/MobileDashboard";
 import Articles from "./pages/Admin/Articles";
 import Agent from "./pages/Admin/Agent";
 import ProductScout from "./pages/Admin/ProductScout";
