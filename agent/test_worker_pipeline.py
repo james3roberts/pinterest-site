@@ -207,7 +207,7 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
                 return [{"id": "render-task"}]
             return []
 
-        with patch.dict("os.environ", {"PIN_DRAFTS_PER_CANDIDATE": "1", "INFO_PIN_DRAFTS_PER_CANDIDATE": "1"}), patch.object(worker, "db", side_effect=fake_db):
+        with patch.dict("os.environ", {"PIN_DRAFTS_PER_CANDIDATE": "1", "INFO_PIN_DRAFTS_PER_CANDIDATE": "1", "JRC_PIN_RENDER_ENABLED": "true"}), patch.object(worker, "db", side_effect=fake_db):
             count = worker.create_pin_drafts_for_candidate("candidate-9", "Lunch bags", None)
 
         self.assertEqual(count["present"], 2)
@@ -220,6 +220,33 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         self.assertEqual(render_inserts[0]["task_type"], "pin_render")
         self.assertEqual(render_inserts[0]["input"]["candidate_id"], "candidate-9")
         self.assertFalse(any(table == "pinterest_pins" and method == "POST" for table, method, _, _ in calls))
+
+    def test_render_task_is_not_queued_until_graphic_preview_is_approved(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{
+                    "id": "pin-text-only",
+                    "title": build_pin_drafts("Lunch bags", max_drafts=1)[0]["title"],
+                    "image_url": None,
+                }]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            return []
+
+        with patch.dict("os.environ", {
+            "PIN_DRAFTS_PER_CANDIDATE": "1",
+            "INFO_PIN_DRAFTS_PER_CANDIDATE": "0",
+            "JRC_PIN_RENDER_ENABLED": "false",
+        }), patch.object(worker, "db", side_effect=fake_db):
+            count = worker.create_pin_drafts_for_candidate("candidate-10", "Lunch bags", None)
+
+        self.assertEqual(count["present"], 1)
+        self.assertEqual(count["unrendered"], 1)
+        self.assertFalse(count["render_task_queued"])
+        self.assertFalse(any(table == "agent_tasks" and method == "POST" for table, method, _, _ in calls))
 
     def test_partial_pin_batch_is_topped_up_without_duplicate_existing_draft(self):
         calls = []
