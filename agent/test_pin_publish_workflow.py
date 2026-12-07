@@ -1,4 +1,6 @@
 import os
+import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -20,6 +22,34 @@ class PinPublishWorkflowTests(unittest.TestCase):
             "pinterest_pin_id": None,
             "pinterest_url": None,
         }
+
+
+    def test_expiring_oauth_token_is_refreshed_and_persisted_with_private_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env_path = Path(directory) / ".env"
+            env_path.write_text("SUPABASE_URL=https://example.supabase.co\\n", encoding="utf-8")
+            refreshed = {
+                "access_token": "new-access",
+                "refresh_token": "new-refresh",
+                "access_token_expires_at": 9999999999,
+                "refresh_token_expires_at": 99999999999,
+            }
+            with patch.object(worker, "ENV_FILE", env_path), \\
+                 patch.dict(os.environ, {
+                     "PINTEREST_ACCESS_TOKEN": "",
+                     "PINTEREST_CLIENT_ID": "client-id",
+                     "PINTEREST_CLIENT_SECRET": "client-secret",
+                     "PINTEREST_REFRESH_TOKEN": "old-refresh",
+                     "PINTEREST_ACCESS_TOKEN_EXPIRES_AT": "",
+                 }, clear=False), \\
+                 patch.object(worker, "refresh_access_token", return_value=refreshed) as refresh:
+                token = worker.get_pinterest_access_token()
+            self.assertEqual(token, "new-access")
+            refresh.assert_called_once()
+            stored = env_path.read_text(encoding="utf-8")
+            self.assertIn("PINTEREST_ACCESS_TOKEN=new-access", stored)
+            self.assertIn("PINTEREST_REFRESH_TOKEN=new-refresh", stored)
+            self.assertEqual(env_path.stat().st_mode & 0o777, 0o600)
 
     def test_approved_pin_uses_matched_board_and_records_remote_publication(self):
         calls = []
