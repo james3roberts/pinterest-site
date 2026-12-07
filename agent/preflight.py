@@ -62,9 +62,14 @@ def storage_bucket_exists(base_url: str, key: str) -> bool:
 def pinterest_publisher_config_status() -> str:
     """Describe local publisher configuration without exposing credentials."""
     token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
-    if not token:
-        return "not configured (requires approved Pinterest API access and an authorized access token)"
-    return "access token present (boards:read, boards:write, pins:write scopes and account access still require live verification)"
+    refresh_ready = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
+    ))
+    if refresh_ready:
+        return "OAuth refresh configured (required scopes and account access still require live verification)"
+    if token:
+        return "access token present; automatic refresh is not configured (token expiry may interrupt publishing)"
+    return "not configured (requires approved Pinterest API access and OAuth credentials)"
 
 
 def main() -> int:
