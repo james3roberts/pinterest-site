@@ -11,13 +11,37 @@ export default function PinReview() {
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState([]);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectCategory, setRejectCategory] = useState("Graphic or layout is not good enough");
+  const [rejectNotes, setRejectNotes] = useState("");
+  const [articlesById, setArticlesById] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data, error: queryError } = await supabase.from("pinterest_pins")
-      .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id")
-      .in("status", ["draft", "ready"]).order("created_at", { ascending: false }).limit(100);
-    if (queryError) setError(queryError.message); else setPins(data || []);
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const [pinResult, feedbackResult] = await Promise.all([
+      supabase.from("pinterest_pins")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id")
+        .in("status", ["draft", "ready"]).order("created_at", { ascending: false }).limit(100),
+      supabase.from("agent_decision_feedback")
+        .select("id,pin_id,opportunity_id,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at")
+        .not("pin_id", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
+    ]);
+    if (pinResult.error || feedbackResult.error) {
+      setError(pinResult.error?.message || feedbackResult.error?.message);
+    } else {
+      const nextPins = pinResult.data || [];
+      setPins(nextPins);
+      setFeedback(feedbackResult.data || []);
+      const articleIds = [...new Set(nextPins.map((pin) => pin.article_id).filter(Boolean))];
+      if (articleIds.length) {
+        const { data: articleRows, error: articleError } = await supabase
+          .from("articles").select("id,status,slug").in("id", articleIds);
+        if (articleError) setError(articleError.message);
+        else setArticlesById(Object.fromEntries((articleRows || []).map((article) => [article.id, article])));
+      } else setArticlesById({});
+    }
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -33,6 +57,23 @@ export default function PinReview() {
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
+    if (ready && pin.article_id) {
+      const linkedArticle = articlesById[pin.article_id];
+      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim().replace(/\\/+$/, "");
+      if (!linkedArticle || linkedArticle.status !== "published") {
+        setError("This Pin points to a JRC guide that is not published yet. Publish and verify the guide before approving the Pin.");
+        return;
+      }
+      if (!publicBase) {
+        setError("The public site URL is not configured. Set VITE_PUBLIC_SITE_URL before approving a Pin linked to a JRC guide.");
+        return;
+      }
+      const expectedDestination = `${publicBase}/guides/${linkedArticle.slug}`;
+      if (destination_url !== expectedDestination) {
+        setError("The destination does not match the published JRC guide URL. Update it to: " + expectedDestination);
+        return;
+      }
+    }
     if (ready) {
       const validationErrors = validatePinForApproval({
         title, description, imageUrl: image_url, destinationUrl: destination_url,
@@ -59,6 +100,44 @@ export default function PinReview() {
     setBusy("");
   }
 
+  async function rejectPin() {
+    if (!rejectTarget) return;
+    setBusy(rejectTarget.id); setError(""); setNotice("");
+    const { data: saved, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
+      pin_id: rejectTarget.id,
+      decision: "rejected",
+      reason_category: rejectCategory,
+      reason_notes: rejectNotes.trim() || null,
+      opportunity_title_snapshot: rejectTarget.title?.trim() || "(Untitled Pin)",
+      niche_snapshot: rejectTarget.creative_angle || rejectTarget.pin_type || "Pinterest Pin",
+    }).select("id").single();
+    if (feedbackError) {
+      setError("Could not save the rejection reason: " + feedbackError.message);
+      setBusy("");
+      return;
+    }
+    const { data: updated, error: statusError } = await supabase.from("pinterest_pins")
+      .update({ status: "rejected" }).eq("id", rejectTarget.id).eq("status", "draft").select("id").maybeSingle();
+    if (statusError || !updated) {
+      if (saved?.id) await supabase.from("agent_decision_feedback").delete().eq("id", saved.id);
+      setError(statusError?.message || "This Pin was already changed. No rejection feedback was retained.");
+    } else {
+      setNotice("Pin rejected and saved for your weekly/monthly review. Your reason will help us improve future drafts.");
+      setRejectTarget(null); setRejectNotes("");
+      await load();
+    }
+    setBusy("");
+  }
+
+  async function markFeedbackReviewed(id) {
+    setBusy(id); setError(""); setNotice("");
+    const { error: updateError } = await supabase.from("agent_decision_feedback")
+      .update({ reviewed_at: new Date().toISOString() }).eq("id", id);
+    if (updateError) setError(updateError.message);
+    else { setNotice("Feedback marked reviewed."); await load(); }
+    setBusy("");
+  }
+
   return (
     <main className="min-h-screen bg-stone-100">
       <header className="border-b border-stone-200 bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5"><div><Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link><h1 className="mt-1 text-2xl font-bold text-stone-900">Pin Review & Approval</h1><p className="mt-1 text-sm text-stone-500">Review original graphics and copy generated by Market Hunter; approval never publishes automatically</p></div><div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin/product-scout" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold">Product Scout</Link></div></div></header>
@@ -72,7 +151,8 @@ export default function PinReview() {
             {value(pin, "image_url") && <img src={value(pin, "image_url")} alt={value(pin, "title")} className="mb-4 max-h-96 w-auto rounded-lg border border-stone-200 object-contain" />}
             {pin.article_id && (
               <p className="mb-3 text-sm text-stone-600">
-                Linked JRC guide draft: <Link className="font-semibold text-orange-600 underline" to={`/admin/articles/${pin.article_id}`}>Review article before publishing</Link>
+                Linked JRC guide: <Link className="font-semibold text-orange-600 underline" to={`/admin/articles/${pin.article_id}`}>Open article</Link>
+                <span className="ml-2 font-semibold">{articlesById[pin.article_id]?.status === "published" ? "Published" : "Not published"}</span>
               </p>
             )}
             <div className="grid gap-3 md:grid-cols-2">
@@ -82,10 +162,49 @@ export default function PinReview() {
               <label className="text-xs font-semibold text-stone-600 md:col-span-2">Destination URL<input value={value(pin, "destination_url")} onChange={(e) => { change(pin.id, "destination_url", e.target.value); setDestinationConfirmed((current) => ({ ...current, [pin.id]: false })); }} placeholder="JRC guide page or authorized affiliate destination" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
             </div>
             <label className="mt-4 flex items-start gap-2 text-sm text-stone-700"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(e) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: e.target.checked }))} className="mt-1"/>I checked this destination. It is a JRC guide page or an affiliate URL JRC is authorized to use.</label>
-            <div className="mt-4 flex flex-wrap gap-2"><button onClick={() => save(pin, false)} disabled={!!busy} className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Save draft</button><button onClick={() => save(pin, true)} disabled={!!busy || pin.status === "ready"} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{busy === pin.id ? "Saving…" : "Approve / mark ready"}</button></div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button onClick={() => save(pin, false)} disabled={!!busy} className="min-h-11 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Save draft</button>
+              <button onClick={() => save(pin, true)} disabled={!!busy || pin.status === "ready"} className="min-h-11 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{busy === pin.id ? "Saving…" : "Approve / mark ready"}</button>
+              {pin.status === "draft" && <button onClick={() => { setRejectTarget(pin); setRejectCategory("Graphic or layout is not good enough"); setRejectNotes(""); }} disabled={!!busy} className="min-h-11 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700">Reject & explain why</button>}
+            </div>
           </article>
         ))}
-        <button onClick={load} className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold">Refresh drafts</button>
+        {rejectTarget && <section className="rounded-xl border border-amber-300 bg-amber-50 p-5">
+          <h2 className="font-bold text-stone-900">What needs to improve?</h2>
+          <p className="mt-1 text-sm text-stone-600">{rejectTarget.title || "Untitled Pin"}</p>
+          <label className="mt-3 block text-sm font-semibold text-stone-700">Main reason
+            <select value={rejectCategory} onChange={(event) => setRejectCategory(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3">
+              <option>Graphic or layout is not good enough</option>
+              <option>Text is hard to read or poorly arranged</option>
+              <option>Title or description is weak</option>
+              <option>Wrong product or topic</option>
+              <option>Facts or claims are not trustworthy</option>
+              <option>Not useful or compelling for Pinterest</option>
+              <option>Duplicate or too similar to another Pin</option>
+              <option>Destination or affiliate route is not right</option>
+              <option>Other</option>
+            </select>
+          </label>
+          <label className="mt-3 block text-sm font-semibold text-stone-700">What should change? (optional)
+            <textarea value={rejectNotes} onChange={(event) => setRejectNotes(event.target.value)} rows={3} maxLength={1000} placeholder="Tell us what was wrong and what a better Pin should do…" className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-3 text-sm font-normal"/>
+          </label>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button onClick={rejectPin} disabled={!!busy} className="min-h-11 rounded-lg bg-stone-900 px-4 py-2 text-sm font-bold text-white">{busy === rejectTarget.id ? "Saving…" : "Save reason & reject Pin"}</button>
+            <button onClick={() => setRejectTarget(null)} disabled={!!busy} className="min-h-11 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold">Cancel</button>
+          </div>
+        </section>}
+        <section className="rounded-xl border border-stone-200 bg-white p-5">
+          <div className="flex items-center justify-between gap-3"><div><h2 className="font-bold text-stone-900">Pin improvement history</h2><p className="mt-1 text-sm text-stone-500">Rejections and feedback from the last 30 days.</p></div><span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">{feedback.length}</span></div>
+          {feedback.length === 0 ? <p className="mt-3 text-sm text-stone-500">No rejected Pins recorded yet. Reasons you give will appear here.</p> : <div className="mt-3 space-y-3">
+            {feedback.map((item) => <article key={item.id} className="rounded-lg border border-stone-200 p-3">
+              <div className="flex items-start justify-between gap-2"><div><p className="font-semibold text-stone-900">{item.opportunity_title_snapshot}</p><p className="text-xs text-stone-500">{item.niche_snapshot || "Pin"} · {new Date(item.created_at).toLocaleDateString()}</p></div><span className="shrink-0 rounded-full bg-stone-100 px-2 py-1 text-xs text-stone-600">{item.reviewed_at ? "Reviewed" : "To review"}</span></div>
+              <p className="mt-2 text-sm font-medium text-stone-700">{item.reason_category}</p>
+              {item.reason_notes && <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{item.reason_notes}</p>}
+              {!item.reviewed_at && <button onClick={() => markFeedbackReviewed(item.id)} disabled={!!busy} className="mt-2 min-h-10 rounded-lg border border-stone-300 px-3 text-xs font-semibold text-stone-700">Mark reviewed</button>}
+            </article>)}
+          </div>}
+        </section>
+        <button onClick={load} className="min-h-11 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold">Refresh drafts</button>
       </div>
     </main>
   );
