@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
+import { rankOpportunities } from "../../lib/opportunityRanking";
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
@@ -16,7 +17,7 @@ export default function MobileDashboard() {
     setError("");
     const [opportunities, opportunityItems, pins, tasks, runs] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
-      supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(3),
+      supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(20),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]),
       supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
@@ -25,7 +26,7 @@ export default function MobileDashboard() {
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
-      opportunityItems: opportunityItems.data ?? [],
+      opportunityItems: rankOpportunities(opportunityItems.data ?? []).slice(0, 3),
       pins: pins.count ?? 0,
       pendingTasks: tasks.count ?? 0,
       latestRun: runs.data?.[0] ?? null,
@@ -111,9 +112,9 @@ export default function MobileDashboard() {
               <article key={item.id} className="rounded-xl border border-stone-200 p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0"><h3 className="font-semibold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-500">{item.niche}</p></div>
-                  <span className="shrink-0 text-sm font-bold text-stone-700">{Number(item.score || 0).toFixed(0)}<span className="text-xs font-normal text-stone-400"> signal</span></span>
+                  <span className="shrink-0 text-sm font-bold text-stone-700">{item.priority.score}<span className="text-xs font-normal text-stone-400"> priority</span></span>
                 </div>
-                {item.score_explanation?.qualification_reason && <p className="mt-2 text-xs leading-relaxed text-stone-500">{item.score_explanation.qualification_reason}</p>}
+                <p className="mt-2 text-xs leading-relaxed text-stone-500">{item.priority.rationale} {item.score_explanation?.qualification_reason || ""}</p>
                 <p className="mt-2 text-xs text-stone-400">Research signal score only — not a sales or profit prediction.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <button onClick={() => decideOpportunity(item.id, "approved")} disabled={working} className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Approve for planning</button>
