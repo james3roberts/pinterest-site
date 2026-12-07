@@ -42,6 +42,10 @@ def main() -> int:
     print("JRC Pinterest connection")
     print("Register this exact redirect URI in your Pinterest developer app:")
     print(f"  {DEFAULT_REDIRECT}")
+    environment = (input("Pinterest environment [sandbox/production, default sandbox]: ").strip().casefold() or "sandbox")
+    if environment not in {"sandbox", "production"}:
+        raise SystemExit("Choose either sandbox or production.")
+    os.environ["PINTEREST_ENVIRONMENT"] = environment
     client_id = input("Pinterest app ID: ").strip()
     client_secret = getpass.getpass("Pinterest app secret (hidden): ").strip()
     if not client_id or not client_secret:
@@ -114,6 +118,7 @@ def main() -> int:
         redirect_uri=redirect_uri,
     )
     values = {
+        "PINTEREST_ENVIRONMENT": environment,
         "PINTEREST_CLIENT_ID": client_id,
         "PINTEREST_CLIENT_SECRET": client_secret,
         "PINTEREST_ACCESS_TOKEN": str(tokens["access_token"]),
