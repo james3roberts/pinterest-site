@@ -360,7 +360,7 @@ def recover_stale_tasks() -> None:
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=stale_minutes)).isoformat()
     stale = db(
         "agent_tasks", "GET", None,
-        "select=id&status=eq.in_progress&started_at=lt." +
+        "select=id,task_type,input&status=eq.in_progress&started_at=lt." +
         urllib.parse.quote(cutoff, safe=":"),
     )
     for task in stale or []:
@@ -986,7 +986,7 @@ def process_pin_publish(task: dict) -> None:
             db("pinterest_pins", "PATCH", {
                 "status": status,
                 "publish_error": error_message,
-            }, f"id=eq.{pin_id}&status=eq.publishing")
+            }, f"id=eq.{pin_id}&status=in.(queued,publishing)")
         db("agent_tasks", "PATCH", {
             "status": "failed",
             "error_message": error_message + (" Remote outcome unknown; do not retry until checked in Pinterest." if outcome_unknown else ""),
