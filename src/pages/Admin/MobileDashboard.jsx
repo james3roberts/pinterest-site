@@ -11,9 +11,6 @@ export default function MobileDashboard() {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [rejectTarget, setRejectTarget] = useState(null);
-  const [rejectCategory, setRejectCategory] = useState("Not useful for JRC");
-  const [rejectNotes, setRejectNotes] = useState("");
   const [feedbackWindow, setFeedbackWindow] = useState(30);
 
   const refresh = useCallback(async () => {
@@ -77,9 +74,32 @@ export default function MobileDashboard() {
 
     if (status === "rejected") {
       const selected = summary.opportunityItems.find((item) => item.id === id);
-      setRejectTarget(selected ?? null);
-      setRejectCategory("Not useful for JRC");
-      setRejectNotes("");
+      if (!selected) {
+        setError("This idea is no longer in the current list. Refresh and try again.");
+        setWorking(false);
+        return;
+      }
+      const { data: savedFeedback, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
+        opportunity_id: selected.id,
+        decision: "rejected",
+        reason_category: "Not useful for JRC",
+        opportunity_title_snapshot: selected.opportunity_title,
+        niche_snapshot: selected.niche,
+      }).select("id").single();
+      if (feedbackError) {
+        setError("Could not save this decision: " + feedbackError.message);
+        setWorking(false);
+        return;
+      }
+      const { data: updated, error: updateError } = await supabase.from("agent_opportunities")
+        .update({ status: "rejected" }).eq("id", id).eq("status", "discovered").select("id").maybeSingle();
+      if (updateError || !updated) {
+        if (savedFeedback?.id) await supabase.from("agent_decision_feedback").delete().eq("id", savedFeedback.id);
+        setError(updateError?.message || "This idea was already changed. Refresh to see its current status.");
+      } else {
+        setMessage("Skipped. I've saved the decision so future recommendations can improve.");
+        await refresh();
+      }
       setWorking(false);
       return;
     }
@@ -139,45 +159,6 @@ export default function MobileDashboard() {
       setMessage(status === "approved"
         ? "Approved. Product research, a guide draft, Pin drafts, and graphics have been queued for preparation. Nothing is published and no affiliate links are added automatically."
         : "Opportunity dismissed.");
-      await refresh();
-    }
-    setWorking(false);
-  }
-
-  async function saveRejectionFeedback() {
-    if (!rejectTarget) return;
-    setWorking(true);
-    setError("");
-    setMessage("");
-    const { data: savedFeedback, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
-      opportunity_id: rejectTarget.id,
-      decision: "rejected",
-      reason_category: rejectCategory,
-      reason_notes: rejectNotes.trim() || null,
-      opportunity_title_snapshot: rejectTarget.opportunity_title,
-      niche_snapshot: rejectTarget.niche,
-    }).select("id").single();
-    if (feedbackError) {
-      setError("Could not save the reason. The opportunity has not been dismissed: " + feedbackError.message);
-      setWorking(false);
-      return;
-    }
-    const { data: updated, error: updateError } = await supabase
-      .from("agent_opportunities")
-      .update({ status: "rejected" })
-      .eq("id", rejectTarget.id)
-      .eq("status", "discovered")
-      .select("id")
-      .maybeSingle();
-    if (updateError || !updated) {
-      // Keep the history truthful: remove the feedback row if the rejection itself did not apply.
-      if (savedFeedback?.id) {
-        await supabase.from("agent_decision_feedback").delete().eq("id", savedFeedback.id);
-      }
-      setError(updateError?.message || "This opportunity was already changed. No rejection feedback was retained.");
-    } else {
-      setMessage("Dismissed and saved for your weekly/monthly review. This feedback is recorded for analysis; it does not silently change the agent's scoring rules.");
-      setRejectTarget(null);
       await refresh();
     }
     setWorking(false);
@@ -252,31 +233,6 @@ export default function MobileDashboard() {
             ))}
           </div>}
         </section>
-
-        {rejectTarget && <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
-          <h2 className="font-bold text-stone-900">Why are you saying no?</h2>
-          <p className="mt-1 text-sm text-stone-600">{rejectTarget.opportunity_title}</p>
-          <label className="mt-3 block text-sm font-semibold text-stone-700">Main reason
-            <select value={rejectCategory} onChange={(event) => setRejectCategory(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3">
-              <option>Not useful for JRC</option>
-              <option>Too competitive / crowded</option>
-              <option>Low earning potential</option>
-              <option>Hard to verify products or claims</option>
-              <option>Seasonal timing is wrong</option>
-              <option>Not a good fit for Pinterest</option>
-              <option>Graphics or content would be difficult</option>
-              <option>Already covered / duplicate</option>
-              <option>Other</option>
-            </select>
-          </label>
-          <label className="mt-3 block text-sm font-semibold text-stone-700">Anything else? (optional)
-            <textarea value={rejectNotes} onChange={(event) => setRejectNotes(event.target.value)} rows={3} maxLength={1000} placeholder="Tell the agent what it missed…" className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-3 text-sm font-normal"/>
-          </label>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button onClick={saveRejectionFeedback} disabled={working} className="min-h-11 rounded-lg bg-stone-900 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{working ? "Saving…" : "Save reason & dismiss"}</button>
-            <button onClick={() => setRejectTarget(null)} disabled={working} className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold">Cancel</button>
-          </div>
-        </section>}
 
 <details className="rounded-2xl border border-stone-200 bg-white p-4"><summary className="cursor-pointer list-none font-bold text-stone-900">Decision history</summary><div className="mt-3">
           <div className="flex items-center justify-between gap-2">
