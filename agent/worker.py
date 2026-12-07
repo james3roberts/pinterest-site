@@ -1094,10 +1094,12 @@ def sync_pinterest_pin_analytics() -> dict:
     start_date = end_date - timedelta(days=89)
     pins = db(
         "pinterest_pins", "GET", None,
-        "select=id,pinterest_pin_id,published_at&status=eq.published"
-        "&pinterest_pin_id=not.is.null&published_at=gte."
+        "select=id,pinterest_pin_id,published_at,manual_published_at&status=in.(published,manual_published)"
+        "&pinterest_pin_id=not.is.null&or=(published_at.gte."
         + urllib.parse.quote((datetime.now(timezone.utc) - timedelta(days=90)).isoformat(), safe=":")
-        + "&order=published_at.desc&limit=100",
+        + ",manual_published_at.gte."
+        + urllib.parse.quote((datetime.now(timezone.utc) - timedelta(days=90)).isoformat(), safe=":")
+        + ")&order=manual_published_at.desc&limit=100",
     )
     stored = 0
     errors = []
