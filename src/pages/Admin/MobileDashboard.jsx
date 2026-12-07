@@ -278,7 +278,7 @@ export default function MobileDashboard() {
           </div>
         </section>}
 
-        <section className="rounded-2xl border border-stone-200 bg-white p-4">
+<details className="rounded-2xl border border-stone-200 bg-white p-4"><summary className="cursor-pointer list-none font-bold text-stone-900">Decision history</summary><div className="mt-3">
           <div className="flex items-center justify-between gap-2">
             <div><h2 className="font-bold text-stone-900">Learning from your decisions</h2><p className="mt-1 text-sm text-stone-600">Reasons you've given for dismissing ideas in the selected period.</p></div>
             <div className="flex items-center gap-1"><button onClick={() => setFeedbackWindow(7)} className={feedbackWindow === 7 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>7 days</button><button onClick={() => setFeedbackWindow(30)} className={feedbackWindow === 30 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>30 days</button><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-bold text-stone-700">{summary.feedbackItems.length}</span></div>
@@ -291,9 +291,9 @@ export default function MobileDashboard() {
               {!item.reviewed_at && <button onClick={() => markFeedbackReviewed(item.id)} disabled={working} className="mt-2 min-h-9 rounded-lg border border-stone-300 px-3 text-xs font-semibold text-stone-700">Mark reviewed</button>}
             </article>)}
           </div>}
-        </section>
+        </div></details>
 
-        <section className="rounded-2xl border border-orange-200 bg-white p-4">
+<details className="rounded-2xl border border-stone-200 bg-white p-4"><summary className="cursor-pointer list-none font-bold text-stone-900">Worker status and manual scan</summary><div className="mt-3">
           <div className="flex items-start justify-between gap-3">
             <div><h2 className="font-bold text-stone-900">Run market research</h2><p className="mt-1 text-sm text-stone-600">Send a scan request to the Ubuntu worker.</p></div>
             <span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Quick action</span>
@@ -302,12 +302,12 @@ export default function MobileDashboard() {
           {summary.latestRun && <p className="mt-3 text-xs text-stone-500">Last research run: {summary.latestRun.status} · {new Date(summary.latestRun.created_at).toLocaleString()}</p>}
           {summary.latestTask && <div className="mt-3 rounded-lg bg-stone-50 p-3 text-xs text-stone-600"><p className="font-semibold text-stone-800">Latest worker task: {summary.latestTask.task_type.replaceAll("_", " ")} · {summary.latestTask.status}</p><p className="mt-1">Queued {new Date(summary.latestTask.created_at).toLocaleString()}{summary.latestTask.completed_at ? " · Finished " + new Date(summary.latestTask.completed_at).toLocaleString() : ""}</p>{summary.latestTask.error_message && <p className="mt-1 text-red-700">Task error: {summary.latestTask.error_message}</p>}</div>}
           <p className="mt-2 text-xs text-stone-500">This shows the latest recorded task, not a live process heartbeat. If the worker is idle, its current online status cannot be confirmed from this screen.</p>
-        </section>
+        </div></details>
 
         {message && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</div>}
         {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
 
-        <section className="space-y-2">
+<details className="rounded-2xl border border-stone-200 bg-white p-4"><summary className="cursor-pointer list-none font-bold text-stone-900">More dashboard links</summary><div className="mt-3">
           <div className="flex items-center justify-between px-1"><h2 className="font-bold text-stone-900">Quick access</h2><button onClick={refresh} className="min-h-10 px-2 text-sm font-semibold text-orange-700">Refresh</button></div>
           {actions.map((action) => (
             <Link key={action.to} to={action.to} className="flex min-h-20 items-center gap-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm active:bg-stone-50">
@@ -316,7 +316,7 @@ export default function MobileDashboard() {
               <span className="text-xl text-stone-400" aria-hidden="true">›</span>
             </Link>
           ))}
-        </section>
+        </div></details>
       </div>
     </main>
   );
