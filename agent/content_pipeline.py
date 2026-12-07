@@ -47,11 +47,11 @@ def category_checks(topic: str) -> tuple[str, ...]:
         return CATEGORY_CHECKS["gifts"]
     return CATEGORY_CHECKS["general"]
 
-def build_pin_drafts(product_title: str, max_drafts: int = 2) -> list[dict]:
-    """Build a small, configurable set of distinct, source-honest shopping Pins.
+def build_pin_drafts(product_title: str, max_drafts: int = 5) -> list[dict]:
+    """Build up to five distinct, source-honest shopping Pins for a topic.
 
-    Five creative angles are available, but the default batch is two. This keeps
-    early review/storage volume low while allowing the target to be raised later.
+    These are linked-content candidates, not verified product listings. They
+    intentionally have no retailer URL until a permitted destination is checked.
     """
     topic = clean_topic(product_title)
     checks = category_checks(topic)
@@ -71,10 +71,43 @@ def build_pin_drafts(product_title: str, max_drafts: int = 2) -> list[dict]:
     try:
         limit = max(1, min(len(rows), int(max_drafts)))
     except (TypeError, ValueError):
-        limit = 2
+        limit = 5
     return [{
         "title": title[:100], "description": description[:500],
         "creative_angle": angle, "pin_type": "commercial", "status": "draft",
         "destination_url": None, "keywords": [topic, "buying guide", "product comparison"],
+        "agent_generated": True, "board_name": board_for_topic(topic),
+    } for angle, title, description in rows[:limit]]
+
+
+def build_informational_pin_drafts(product_title: str, max_drafts: int = 2) -> list[dict]:
+    """Build a separate set of save-worthy informational Pins without sales claims."""
+    topic = clean_topic(product_title)
+    checks = category_checks(topic)
+    rows = [
+        (
+            "Quick reference",
+            f"Before You Choose {topic}: 3 Things to Think About",
+            f"Save this quick reference for {topic}. Start with {checks[0]}, {checks[1]}, and {checks[2]}. Your needs and the exact details of each option matter more than a generic ranking.",
+        ),
+        (
+            "Planning checklist",
+            f"A Simple {topic} Checklist to Save for Later",
+            f"Use this checklist when researching {topic}: define how you will use it, note your must-haves, check {checks[2]}, and compare the details that matter to you. Revisit it before making a decision.",
+        ),
+        (
+            "Common questions",
+            f"Questions to Ask Yourself About {topic}",
+            f"Before narrowing down {topic}, ask: where and how will I use it? What matters most about {checks[0]}? What trade-offs am I comfortable with? Write down your answers so comparisons stay focused.",
+        ),
+    ]
+    try:
+        limit = max(1, min(len(rows), int(max_drafts)))
+    except (TypeError, ValueError):
+        limit = 2
+    return [{
+        "title": title[:100], "description": description[:500],
+        "creative_angle": angle, "pin_type": "informational", "status": "draft",
+        "destination_url": None, "keywords": [topic, "tips", "checklist", "ideas"],
         "agent_generated": True, "board_name": board_for_topic(topic),
     } for angle, title, description in rows[:limit]]
