@@ -12,7 +12,7 @@ import urllib.request
 from typing import Callable
 from urllib.parse import urlparse
 
-from board_strategy import normalize_board_name
+from board_strategy import board_match_names, normalize_board_name
 
 PINTEREST_API = "https://api.pinterest.com/v5"
 PINTEREST_CREATE_PIN_URL = f"{PINTEREST_API}/pins"
@@ -132,21 +132,17 @@ def find_or_create_board(
     name = " ".join(str(board_name or "").split()).strip()
     if not name or len(name) > 50:
         raise PinterestPublishError("A Pinterest board name of 1–50 characters is required.")
-    target = normalize_board_name(name)
+    target_names = board_match_names(name)
     boards = list_boards(access_token=access_token, opener=opener)
     matches = [
         board for board in boards
-        if normalize_board_name(board.get("name", "")) == target and board.get("id")
+        if normalize_board_name(board.get("name", "")) in target_names and board.get("id")
     ]
-    if matches:
-        # Prefer the user's public board; don't silently route to a secret board.
-        public = [board for board in matches if board.get("privacy", "PUBLIC") == "PUBLIC"]
-        selected = public[0] if public else matches[0]
-        if selected.get("privacy", "PUBLIC") != "PUBLIC":
-            raise PinterestPublishError(
-                f"The matching board '{name}' exists but is not public. No Pin was published."
-            )
-        return selected
+    public = [board for board in matches if board.get("privacy", "PUBLIC") == "PUBLIC"]
+    if public:
+        return public[0]
+    # A private/protected board is not a suitable destination for organic Pins;
+    # create a public board with the canonical name rather than publishing privately.
 
     created = _api_json(
         method="POST",
