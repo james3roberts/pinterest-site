@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import re
-from content_pipeline import clean_topic
-
 
 def normalize_board_name(value: str) -> str:
     """Normalize board names for case/punctuation-insensitive exact matching."""
