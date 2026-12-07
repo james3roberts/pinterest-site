@@ -56,6 +56,16 @@ def storage_bucket_exists(base_url: str, key: str) -> bool:
         return 200 <= response.status < 300
 
 
+
+def pinterest_publisher_config_status() -> str:
+    """Describe local publisher configuration without exposing credentials."""
+    token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
+    board_id = os.getenv("PINTEREST_BOARD_ID", "").strip()
+    if not token or not board_id:
+        return "not configured (requires approved Pinterest API access, token, and board ID)"
+    return "configuration values present (token scopes and board access still require live verification)"
+
+
 def main() -> int:
     # Reuse the worker's local .env parser without starting the worker.
     from worker import db, load_env
@@ -96,6 +106,8 @@ def main() -> int:
     except Exception as exc:
         failures += 1
         print(f"FAIL storage bucket: {type(exc).__name__}: {str(exc)[:220]}")
+
+    print("INFO Pinterest publisher: " + pinterest_publisher_config_status())
 
     if failures:
         print(f"Preflight failed: {failures} check(s) need attention. No data was changed.")
