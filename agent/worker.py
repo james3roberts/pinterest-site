@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""JRC Market Hunter worker: free research, original Pin drafts, and local rendering.
+"""JRC Market Hunter worker: research, original content, rendering, and approved Pin publishing.
 
 Research scores are heuristics, not sales forecasts. Product facts and affiliate
-eligibility remain unverified until supported by an authorized source. Publishing
-is deliberately outside this worker and always requires human approval.
+eligibility remain unverified until supported by an authorized source. Pinterest
+publishing is only queued by an authenticated admin approval and uses official API access.
 """
 from __future__ import annotations
 
