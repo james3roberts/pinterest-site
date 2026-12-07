@@ -3,6 +3,7 @@ Drafts are shopping guides, not claims about an individual listing.
 """
 from __future__ import annotations
 import re
+from board_strategy import board_for_topic
 
 CATEGORY_CHECKS = {
     "bags": ("capacity and dimensions", "compartment layout", "materials and insulation", "cleaning and care", "carrying comfort"),
@@ -75,5 +76,5 @@ def build_pin_drafts(product_title: str, max_drafts: int = 2) -> list[dict]:
         "title": title[:100], "description": description[:500],
         "creative_angle": angle, "pin_type": "commercial", "status": "draft",
         "destination_url": None, "keywords": [topic, "buying guide", "product comparison"],
-        "agent_generated": True,
+        "agent_generated": True, "board_name": board_for_topic(topic),
     } for angle, title, description in rows[:limit]]
