@@ -3,6 +3,7 @@ set -euo pipefail
 
 REPO_DIR="$HOME/JRC/pinterest-site"
 AGENT_DIR="$REPO_DIR/agent"
+PYTHON="$REPO_DIR/.venv/bin/python"
 UNIT_SOURCE="$AGENT_DIR/jrc-market-hunter.service"
 UNIT_DIR="$HOME/.config/systemd/user"
 UNIT_TARGET="$UNIT_DIR/jrc-market-hunter.service"
@@ -18,6 +19,13 @@ if ! command -v systemctl >/dev/null 2>&1 || ! systemctl --user show-environment
   exit 1
 fi
 
+if [[ ! -x "$PYTHON" ]]; then
+  echo "Creating the local Python environment..."
+  python3 -m venv "$REPO_DIR/.venv"
+fi
+echo "Checking free Python dependencies..."
+"$PYTHON" -m pip install -r "$AGENT_DIR/requirements.txt"
+
 mkdir -p "$UNIT_DIR"
 install -m 0644 "$UNIT_SOURCE" "$UNIT_TARGET"
 systemctl --user daemon-reload
@@ -25,6 +33,7 @@ systemctl --user enable --now jrc-market-hunter.service
 
 echo
 echo "JRC Market Hunter service installed and started."
+echo "Python environment: $PYTHON"
 echo "Check status:  systemctl --user status jrc-market-hunter.service"
 echo "View logs:     journalctl --user -u jrc-market-hunter.service -f"
 echo "Stop service:  systemctl --user stop jrc-market-hunter.service"

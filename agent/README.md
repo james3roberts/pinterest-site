@@ -44,11 +44,11 @@ The tests cover product-intent qualification, category-only false positives, spo
 4. Create and activate a virtual environment, then install the image-rendering dependency:
    - `python3 -m venv .venv`
    - `source .venv/bin/activate`
-   - `pip install -r requirements.txt`
+   - `python -m pip install -r agent/requirements.txt`
 After Pinterest approves JRC's API app, register this local OAuth redirect URI in the Pinterest developer app: `http://localhost:8765/callback`. Then run `python3 agent/connect_pinterest.py` from the repository root. It defaults to the isolated Pinterest Sandbox (you can explicitly choose production), opens Pinterest authorization, requests the four board/Pin scopes, receives the callback locally, exchanges the code, and stores the environment, access token, refresh token, app credentials, and expiry in `agent/.env` with owner-only permissions. `PINTEREST_ACCESS_TIER` defaults to `trial`; keep it there until Pinterest explicitly approves Standard access. Do not set it to `standard` just because the API environment is `production`. The worker refreshes access tokens before expiry. Never paste these credentials into ChatGPT or commit the `.env` file. Test board matching and publishing in Sandbox first. Only switch to production after the integration passes and JRC has the appropriate Pinterest Standard access; Trial-created Pins and boards are visible only to the creator and will not receive public distribution.
 
-5. Run `python3 preflight.py` first. This performs read-only checks of the required database columns and Storage bucket; it does not change data.
-6. If preflight passes, run `python3 worker.py`.
+5. From the repository root, run `.venv/bin/python agent/preflight.py`. This performs read-only checks of the required database columns and Storage bucket; it does not change data.
+6. If preflight passes, start the worker with `.venv/bin/python agent/worker.py`, or install the systemd service as described below.
 
 Optional worker settings in `.env`:
 - `POLL_SECONDS` (default `45`; allowed range `5`–`3600`)

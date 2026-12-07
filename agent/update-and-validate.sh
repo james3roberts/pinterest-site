@@ -16,22 +16,33 @@ echo
 echo "Updating agent-foundation..."
 git pull --ff-only origin agent-foundation
 
+PYTHON="$REPO_DIR/.venv/bin/python"
+if [[ ! -x "$PYTHON" ]]; then
+  echo
+  echo "Creating the local Python environment..."
+  python3 -m venv "$REPO_DIR/.venv"
+fi
+
+echo
+echo "Installing the free worker dependency (Pillow)..."
+"$PYTHON" -m pip install -r agent/requirements.txt
+
 echo
 echo "Compiling all worker and setup scripts..."
-python3 -m compileall -q agent
+"$PYTHON" -m compileall -q agent
 
 echo
 echo "Running the full local worker test suite..."
-python3 -m unittest discover -s agent -p 'test_*.py' -v
+"$PYTHON" -m unittest discover -s agent -p 'test_*.py' -v
 
 echo
 echo "Checking the live Supabase schema and Storage configuration..."
-python3 agent/preflight.py
+"$PYTHON" agent/preflight.py
 
 echo
 if systemctl --user is-enabled jrc-market-hunter.service >/dev/null 2>&1; then
   echo "Restarting the existing JRC worker service..."
-  systemctl --user restart jrc-market-hunter.service
+  bash agent/install-user-service.sh
 else
   echo "Installing and starting the JRC worker service..."
   bash agent/install-user-service.sh
