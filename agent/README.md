@@ -12,7 +12,9 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Automatically turns up to five newly qualified opportunities per scan into linked product-topic candidates, two original Pin copy drafts by default (configurable with PIN_DRAFTS_PER_CANDIDATE), and one editable unpublished JRC guide draft per topic. These are shopping-guide topics, not verified individual product listings.
 - Lets a user queue an imported Pinterest trend as an exploratory product-research lead without promoting it to a qualified opportunity; the candidate keeps a foreign-key link to its originating research signal.
 - Recovers stale in-progress tasks after a restart.
-- Assigns each Pin a consistent topic-matched public Pinterest board (for example, Gift Ideas for Women, Work Gear & Tools, or Pet Essentials). At publish time it reuses a matching board or creates the board if it does not exist.\n- Publishes only Pins explicitly approved by an admin through the dashboard, using the official Pinterest API v5. The queue operation is transactional; a queued Pin is published to its matched public board and the resulting Pinterest Pin/board IDs and URL are saved.\n- Generates original 2:3 text-led Pin graphics locally with Pillow. It does not require retailer/manufacturer product photos or image permissions; the artwork is illustrative and does not pretend to depict the actual product.
+- Assigns each Pin a consistent topic-matched public Pinterest board (for example, Gift Ideas for Women, Work Gear & Tools, or Pet Essentials). At publish time it reuses a matching board or creates the board if it does not exist.
+- Publishes only Pins explicitly approved by an admin through the dashboard, using the official Pinterest API v5. The queue operation is transactional; a queued Pin is published to its matched public board and the resulting Pinterest Pin/board IDs and URL are saved.
+- Generates original 2:3 text-led Pin graphics locally with Pillow. It does not require retailer/manufacturer product photos or image permissions; the artwork is illustrative and does not pretend to depict the actual product.
 - The dashboard separately records manually observed Amazon shopping signals ("bought in past month", Amazon's Choice, regular price, deal price, deal label, evidence URL, and observation time); these observations do not count as verified listing facts or unlock Pin generation.
 - Uploads finished graphics to the project's Supabase Storage bucket and attaches them to the corresponding Pin drafts. Rendering is idempotent and can recover drafts whose image-render task needs retrying.
 - Captures explicit rejection reasons for research opportunities and Pins, preserving a 30-day review history so JRC can improve recommendations from your feedback.
@@ -40,7 +42,8 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `202612060005_pin_draft_candidate_status.sql`
    - `202612060006_agent_guide_drafts.sql`
    - `202612060007_agent_decision_feedback.sql`
-   - `202612060008_pin_decision_feedback.sql`\n   - `202612060009_pinterest_publish_queue.sql`
+   - `202612060008_pin_decision_feedback.sql`
+   - `202612060009_pinterest_publish_queue.sql`
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
