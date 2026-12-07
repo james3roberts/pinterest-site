@@ -50,6 +50,8 @@ The tests cover product-intent qualification, category-only false positives, spo
    - `python3 -m venv .venv`
    - `source .venv/bin/activate`
    - `pip install -r requirements.txt`
+After Pinterest approves JRC's API app, register this local OAuth redirect URI in the Pinterest developer app: `http://localhost:8765/callback`. Then run `python3 agent/connect_pinterest.py` from the repository root. It opens Pinterest authorization, requests the four board/Pin scopes, receives the callback locally, exchanges the code, and stores the access token, refresh token, app credentials, and expiry in `agent/.env` with owner-only permissions. The worker refreshes access tokens before expiry. Never paste these credentials into ChatGPT or commit the `.env` file.
+
 5. Run `python3 preflight.py` first. This performs read-only checks of the required database columns and Storage bucket; it does not change data.
 6. If preflight passes, run `python3 worker.py`.
 
