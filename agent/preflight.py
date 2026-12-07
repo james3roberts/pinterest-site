@@ -27,7 +27,8 @@ REQUIRED_MIGRATIONS = (
     "202612060008_pin_decision_feedback.sql",
     "202612060009_pinterest_publish_queue.sql",
     "202612060010_pinterest_pin_analytics.sql",
-    "202612060011_manual_pin_uploads.sql",\n    "202612060012_daily_pin_plan.sql",
+    "202612060011_manual_pin_uploads.sql",
+    "202612060012_daily_pin_plan.sql",
 )
 
 # A zero-row select validates the columns without reading user content.
