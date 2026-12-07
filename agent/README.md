@@ -97,7 +97,7 @@ Automated CI uses mocked database responses; it proves application logic and fro
 
 ## One-command Ubuntu update after migrations
 
-After applying the two new SQL migrations (`202612060007_agent_decision_feedback.sql` and `202612060008_pin_decision_feedback.sql`) in Supabase, return to the repository on the `agent-foundation` branch and run:
+After applying the three new SQL migrations (`202612060007_agent_decision_feedback.sql`, `202612060008_pin_decision_feedback.sql`, and `202612060009_pinterest_publish_queue.sql`) in Supabase, return to the repository on the `agent-foundation` branch and run:
 
 ```bash
 bash agent/update-and-validate.sh
