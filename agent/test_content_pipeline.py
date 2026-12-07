@@ -8,7 +8,7 @@ class ContentPipelineTests(unittest.TestCase):
     def test_default_linked_content_batch_is_five_distinct_drafts(self):
         drafts = build_pin_drafts("best walking shoes")
         self.assertEqual(len(drafts), 5)
-        self.assertEqual(len({row["title"] for row in drafts}), 2)
+        self.assertEqual(len({row["title"] for row in drafts}), 5)
         self.assertTrue(all(row["status"] == "draft" for row in drafts))
         self.assertTrue(all(row["destination_url"] is None for row in drafts))
         self.assertTrue(all(row["agent_generated"] for row in drafts))
