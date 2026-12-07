@@ -129,6 +129,7 @@ def main() -> int:
         values["PINTEREST_REFRESH_TOKEN_EXPIRES_AT"] = str(tokens["refresh_token_expires_at"])
     save_env(values)
     print("\nPinterest OAuth connection saved locally.")
+    print("Environment: " + environment + (" (isolated test account/data)" if environment == "sandbox" else " (production account)"))
     print("Granted scopes: " + str(tokens.get("scope") or "verified by the authorization response"))
     print("Secrets were not printed. The .env file is restricted to your Ubuntu user (mode 0600).")
     print("Run the JRC worker update/validation script after applying the database migrations.")
