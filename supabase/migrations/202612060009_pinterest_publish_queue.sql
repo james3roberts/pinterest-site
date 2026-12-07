@@ -121,7 +121,7 @@ BEGIN
       RAISE EXCEPTION 'The public JRC site URL is required for guide-linked Pins';
     END IF;
     v_expected_destination := rtrim(btrim(p_public_base), '/') || '/guides/' || v_article.slug;
-    IF p_destination_url <> v_expected_destination THEN
+    IF p_destination_url IS NULL OR p_destination_url <> v_expected_destination THEN
       RAISE EXCEPTION 'Pin destination must exactly match the published JRC guide URL';
     END IF;
   END IF;
