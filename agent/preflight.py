@@ -26,7 +26,6 @@ REQUIRED_MIGRATIONS = (
     "202612060007_agent_decision_feedback.sql",
     "202612060008_pin_decision_feedback.sql",
     "202612060009_pinterest_publish_queue.sql",
-    "202612060009_pinterest_publish_queue.sql",
 )
 
 # A zero-row select validates the columns without reading user content.
