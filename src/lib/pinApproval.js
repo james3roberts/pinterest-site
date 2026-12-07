@@ -24,3 +24,19 @@ export function validatePinForApproval({ title, description, imageUrl, destinati
 
   return errors;
 }
+
+export function matchesPublishedGuideDestination({ destinationUrl, publicBase, slug }) {
+  if (!isHttpsUrl(destinationUrl) || !isHttpsUrl(publicBase) || typeof slug !== "string" || !slug.trim()) {
+    return false;
+  }
+  try {
+    const destination = new URL(destinationUrl.trim());
+    const base = new URL(publicBase.trim().replace(/\\/+$/, ""));
+    return destination.origin === base.origin
+      && destination.pathname === `/guides/${slug.trim()}`
+      && !destination.search
+      && !destination.hash;
+  } catch {
+    return false;
+  }
+}
