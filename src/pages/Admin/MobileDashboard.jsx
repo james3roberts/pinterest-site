@@ -5,7 +5,7 @@ import { supabase } from "../../lib/supabaseClient";
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
-  const [summary, setSummary] = useState({ opportunities: 0, pins: 0, pendingTasks: 0, latestRun: null });
+  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], pins: 0, pendingTasks: 0, latestRun: null });
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -14,16 +14,18 @@ export default function MobileDashboard() {
   const refresh = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [opportunities, pins, tasks, runs] = await Promise.all([
+    const [opportunities, opportunityItems, pins, tasks, runs] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
+      supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(3),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).in("status", ["draft", "ready"]),
       supabase.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
     ]);
-    const failed = [opportunities, pins, tasks, runs].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, pins, tasks, runs].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
+      opportunityItems: opportunityItems.data ?? [],
       pins: pins.count ?? 0,
       pendingTasks: tasks.count ?? 0,
       latestRun: runs.data?.[0] ?? null,
@@ -45,6 +47,19 @@ export default function MobileDashboard() {
     if (insertError) setError(insertError.message);
     else {
       setMessage("Market scan queued. Your Ubuntu worker will pick it up when it is running.");
+      await refresh();
+    }
+    setWorking(false);
+  }
+
+  async function decideOpportunity(id, status) {
+    setWorking(true);
+    setError("");
+    setMessage("");
+    const { error: updateError } = await supabase.from("agent_opportunities").update({ status }).eq("id", id).eq("status", "discovered");
+    if (updateError) setError(updateError.message);
+    else {
+      setMessage(status === "approved" ? "Approved for content planning. This does not publish anything or spend money." : "Opportunity dismissed.");
       await refresh();
     }
     setWorking(false);
@@ -81,8 +96,31 @@ export default function MobileDashboard() {
           <p className="mt-1 break-all text-sm font-medium">{user?.email}</p>
           <div className="mt-5 grid grid-cols-3 gap-2">
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">To review</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pin drafts</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins in review</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pendingTasks}</p><p className="mt-1 text-xs leading-tight text-stone-300">Queued tasks</p></div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-stone-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 className="font-bold text-stone-900">Needs your decision</h2><p className="mt-1 text-sm text-stone-600">The strongest newly discovered opportunities, ready for a quick review.</p></div>
+            <Link to="/admin/agent" className="shrink-0 text-sm font-semibold text-orange-700">All research</Link>
+          </div>
+          {loading ? <p className="mt-3 text-sm text-stone-500">Loading recommendations…</p> : summary.opportunityItems.length === 0 ? <p className="mt-3 rounded-xl bg-stone-50 p-3 text-sm text-stone-600">Nothing is waiting for a decision right now. New opportunities will appear here after research.</p> : <div className="mt-3 space-y-3">
+            {summary.opportunityItems.map((item) => (
+              <article key={item.id} className="rounded-xl border border-stone-200 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0"><h3 className="font-semibold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-500">{item.niche}</p></div>
+                  <span className="shrink-0 text-sm font-bold text-stone-700">{Number(item.score || 0).toFixed(0)}<span className="text-xs font-normal text-stone-400"> signal</span></span>
+                </div>
+                {item.score_explanation?.qualification_reason && <p className="mt-2 text-xs leading-relaxed text-stone-500">{item.score_explanation.qualification_reason}</p>}
+                <p className="mt-2 text-xs text-stone-400">Research signal score only — not a sales or profit prediction.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button onClick={() => decideOpportunity(item.id, "approved")} disabled={working} className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Approve for planning</button>
+                  <button onClick={() => decideOpportunity(item.id, "rejected")} disabled={working} className="min-h-11 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50">Dismiss</button>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
 
