@@ -234,10 +234,11 @@ export default function MobileDashboard() {
             const informational = todayPins.filter((pin) => (pin.daily_slot || pin.pin_type) === "informational").length;
             const nextDays = new Set(summary.planPins.map((pin) => pin.planned_publish_date)).size;
             return <div className="mt-3">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-xl bg-stone-50 p-3"><p className="text-xl font-bold text-stone-900">{loading ? "—" : commercial}/5</p><p className="text-xs text-stone-600">Commercial today</p></div>
                 <div className="rounded-xl bg-stone-50 p-3"><p className="text-xl font-bold text-stone-900">{loading ? "—" : informational}/2</p><p className="text-xs text-stone-600">Informational today</p></div>
                 <div className="rounded-xl bg-stone-50 p-3"><p className="text-xl font-bold text-stone-900">{loading ? "—" : summary.planPins.length}</p><p className="text-xs text-stone-600">Planned Pins</p></div>
+                <div className="rounded-xl bg-stone-50 p-3"><p className="text-xl font-bold text-stone-900">{loading ? "—" : summary.queuedPins}</p><p className="text-xs text-stone-600">Approved queue</p></div>
               </div>
               {todayPins.length === 0 && !loading && <p className="mt-3 text-sm text-stone-500">Today's plan is empty or the worker has not filled it yet. Drafts are not automatically approved.</p>}
               {todayPins.length > 0 && <div className="mt-3 space-y-2">{todayPins.slice(0, 7).map((pin) => <div key={pin.id} className="flex items-center justify-between gap-3 rounded-lg border border-stone-100 px-3 py-2 text-sm"><span className="font-medium text-stone-800">{pin.daily_slot === "informational" ? "Informational" : "Commercial"} · #{pin.daily_slot_position || "—"}</span><span className="text-right text-xs text-stone-500">{pin.board_name || "Board not assigned"} · {pin.status.replaceAll("_", " ")}</span></div>)}</div>}
