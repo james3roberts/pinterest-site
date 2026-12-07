@@ -126,6 +126,7 @@ class TaskRecoveryTests(unittest.TestCase):
             return []
 
         with (
+            patch.dict(worker.os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}, clear=False),
             patch.object(worker, "db", side_effect=fake_db),
             patch.object(worker, "process_pin_publish") as publish,
         ):
@@ -133,6 +134,31 @@ class TaskRecoveryTests(unittest.TestCase):
 
         self.assertTrue(worked)
         publish.assert_called_once_with({"id": "task-publish", "task_type": "pin_publish", "input": {"pin_id": "pin-1"}})
+
+
+    def test_pin_publish_tasks_remain_queued_until_credentials_are_configured(self):
+        queries = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            queries.append(query)
+            return []
+
+        with (
+            patch.dict(worker.os.environ, {
+                "PINTEREST_ACCESS_TOKEN": "",
+                "PINTEREST_CLIENT_ID": "",
+                "PINTEREST_CLIENT_SECRET": "",
+                "PINTEREST_REFRESH_TOKEN": "",
+            }, clear=False),
+            patch.object(worker, "db", side_effect=fake_db),
+            patch.object(worker, "process_pin_publish") as publish,
+        ):
+            worked = worker.run_once()
+
+        self.assertFalse(worked)
+        self.assertTrue(queries)
+        self.assertNotIn("pin_publish", queries[0])
+        publish.assert_not_called()
 
     def test_run_once_does_not_process_task_when_conditional_claim_loses_race(self):
         calls = []
