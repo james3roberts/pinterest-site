@@ -44,6 +44,8 @@ def main() -> int:
     print(f"  {DEFAULT_REDIRECT}")
     client_id = input("Pinterest app ID: ").strip()
     client_secret = getpass.getpass("Pinterest app secret (hidden): ").strip()
+    if not client_id or not client_secret:
+        raise SystemExit("Pinterest app ID and app secret are required.")
     redirect_uri = input(f"Redirect URI [{DEFAULT_REDIRECT}]: ").strip() or DEFAULT_REDIRECT
     parsed_redirect = urllib.parse.urlparse(redirect_uri)
     if parsed_redirect.scheme != "http" or parsed_redirect.hostname not in ("localhost", "127.0.0.1"):
