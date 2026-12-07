@@ -1,19 +1,23 @@
 import json
 import unittest
 from unittest.mock import Mock
+from urllib.parse import parse_qs, urlparse
 
 from pinterest_publisher import (
     PINTEREST_CREATE_PIN_URL,
+    PINTEREST_BOARDS_URL,
     PinterestPublishError,
     create_image_pin,
+    find_or_create_board,
+    list_boards,
+    publish_image_pin,
 )
 
 
 class FakeResponse:
-    status = 201
-
-    def __init__(self, payload):
+    def __init__(self, payload, status=200):
         self.payload = json.dumps(payload).encode("utf-8")
+        self.status = status
 
     def __enter__(self):
         return self
@@ -26,7 +30,7 @@ class FakeResponse:
 
 
 class PinterestPublisherTests(unittest.TestCase):
-    def valid_args(self):
+    def valid_pin_args(self):
         return {
             "access_token": "test-secret-token",
             "board_id": "board-123",
@@ -37,8 +41,8 @@ class PinterestPublisherTests(unittest.TestCase):
         }
 
     def test_posts_one_image_pin_to_official_v5_endpoint(self):
-        opener = Mock(return_value=FakeResponse({"id": "pin-456", "created_at": "2026-12-06T00:00:00Z"}))
-        result = create_image_pin(**self.valid_args(), opener=opener)
+        opener = Mock(return_value=FakeResponse({"id": "pin-456"}, 201))
+        result = create_image_pin(**self.valid_pin_args(), opener=opener)
         self.assertEqual(result["id"], "pin-456")
         opener.assert_called_once()
         request = opener.call_args.args[0]
@@ -51,6 +55,71 @@ class PinterestPublisherTests(unittest.TestCase):
         self.assertEqual(body["media_source"]["url"], "https://cdn.example/pin.png")
         self.assertEqual(body["link"], "https://jrc.example/guides/example")
 
+    def test_existing_board_is_reused_case_and_punctuation_insensitively(self):
+        opener = Mock(return_value=FakeResponse({
+            "items": [{"id": "board-existing", "name": "Gift Ideas for Women", "privacy": "PUBLIC"}],
+            "bookmark": None,
+        }))
+        board = find_or_create_board(
+            access_token="token",
+            board_name=" gift ideas FOR women! ",
+            opener=opener,
+        )
+        self.assertEqual(board["id"], "board-existing")
+        opener.assert_called_once()
+        self.assertEqual(opener.call_args.args[0].get_method(), "GET")
+
+    def test_missing_board_is_created_publicly_before_pin_is_created(self):
+        opener = Mock(side_effect=[
+            FakeResponse({"items": [], "bookmark": None}),
+            FakeResponse({"id": "board-new", "name": "Work Gear & Tools", "privacy": "PUBLIC"}, 201),
+            FakeResponse({"id": "pin-new"}, 201),
+        ])
+        board, pin = publish_image_pin(
+            access_token="token",
+            board_name="Work Gear & Tools",
+            title="Work gloves buying checklist",
+            description="Compare fit and materials.",
+            image_url="https://cdn.example/work.png",
+            link="https://jrc.example/guides/work-gloves",
+            opener=opener,
+        )
+        self.assertEqual(board["id"], "board-new")
+        self.assertEqual(pin["id"], "pin-new")
+        self.assertEqual(opener.call_count, 3)
+        create_board_request = opener.call_args_list[1].args[0]
+        self.assertEqual(create_board_request.full_url, PINTEREST_BOARDS_URL)
+        self.assertEqual(create_board_request.get_method(), "POST")
+        board_body = json.loads(create_board_request.data.decode("utf-8"))
+        self.assertEqual(board_body["name"], "Work Gear & Tools")
+        self.assertEqual(board_body["privacy"], "PUBLIC")
+        pin_request = opener.call_args_list[2].args[0]
+        self.assertEqual(json.loads(pin_request.data.decode("utf-8"))["board_id"], "board-new")
+
+    def test_board_listing_follows_pagination(self):
+        opener = Mock(side_effect=[
+            FakeResponse({"items": [{"id": "a", "name": "A"}], "bookmark": "next"}),
+            FakeResponse({"items": [{"id": "b", "name": "B"}], "bookmark": None}),
+        ])
+        boards = list_boards(access_token="token", opener=opener)
+        self.assertEqual([b["id"] for b in boards], ["a", "b"])
+        self.assertEqual(parse_qs(urlparse(opener.call_args_list[1].args[0].full_url).query)["bookmark"], ["next"])
+
+    def test_no_duplicate_board_created_when_board_list_is_incomplete(self):
+        opener = Mock(return_value=FakeResponse({"items": [], "bookmark": "more"}))
+        with self.assertRaisesRegex(PinterestPublishError, "safe lookup limit"):
+            find_or_create_board(access_token="token", board_name="New Board", opener=opener, )
+        opener.assert_called_once()
+
+    def test_private_matching_board_is_not_used(self):
+        opener = Mock(return_value=FakeResponse({
+            "items": [{"id": "private-1", "name": "Gift Ideas", "privacy": "SECRET"}],
+            "bookmark": None,
+        }))
+        with self.assertRaisesRegex(PinterestPublishError, "not public"):
+            find_or_create_board(access_token="token", board_name="Gift Ideas", opener=opener)
+        opener.assert_called_once()
+
     def test_missing_credentials_and_invalid_urls_are_blocked_before_network(self):
         for patch in (
             {"access_token": ""},
@@ -60,19 +129,21 @@ class PinterestPublisherTests(unittest.TestCase):
         ):
             opener = Mock()
             with self.subTest(patch=patch), self.assertRaises(PinterestPublishError):
-                create_image_pin(**{**self.valid_args(), **patch}, opener=opener)
+                create_image_pin(**{**self.valid_pin_args(), **patch}, opener=opener)
             opener.assert_not_called()
 
-    def test_timeout_or_lost_response_is_never_retried(self):
+    def test_timeout_after_write_is_never_retried_and_marked_unknown(self):
         opener = Mock(side_effect=TimeoutError("network timeout"))
-        with self.assertRaisesRegex(PinterestPublishError, "Do not retry"):
-            create_image_pin(**self.valid_args(), opener=opener)
+        with self.assertRaises(PinterestPublishError) as caught:
+            create_image_pin(**self.valid_pin_args(), opener=opener)
+        self.assertTrue(caught.exception.outcome_unknown)
         opener.assert_called_once()
 
     def test_response_without_remote_pin_id_is_not_reported_as_success(self):
-        opener = Mock(return_value=FakeResponse({"status": "created"}))
-        with self.assertRaisesRegex(PinterestPublishError, "did not include a Pin ID"):
-            create_image_pin(**self.valid_args(), opener=opener)
+        opener = Mock(return_value=FakeResponse({"status": "created"}, 201))
+        with self.assertRaises(PinterestPublishError) as caught:
+            create_image_pin(**self.valid_pin_args(), opener=opener)
+        self.assertTrue(caught.exception.outcome_unknown)
         opener.assert_called_once()
 
 
