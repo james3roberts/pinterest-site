@@ -548,8 +548,15 @@ def create_article_draft_for_candidate(candidate_id: str, title: str, opportunit
 def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
     """Idempotently complete the configured Pin batch and queue missing graphics."""
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
+    candidate_rows = db(
+        "agent_product_candidates", "GET", None,
+        "select=id,amazon_search_url& id=eq.".replace(" ", "") + candidate_filter + "&limit=1",
+    )
+    if not candidate_rows or not candidate_rows[0].get("amazon_search_url"):
+        raise RuntimeError("Candidate is missing its ordinary Amazon search destination.")
+    amazon_search_url = str(candidate_rows[0]["amazon_search_url"]).strip()
     existing = db("pinterest_pins", "GET", None,
-        "select=id,title,image_url&product_candidate_id=eq." + candidate_filter
+        "select=id,title,image_url,destination_url,pin_type&product_candidate_id=eq." + candidate_filter
         + "&agent_generated=eq.true&order=created_at.asc") or []
     pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "5")
     info_pin_limit = os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2")
@@ -570,9 +577,15 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
             row["product_candidate_id"] = candidate_id
             row["opportunity_id"] = opportunity_id
             row["board_name"] = row.get("board_name") or board_for_topic(" ".join((title, row.get("title", ""), row.get("description", ""), " ".join(row.get("keywords") or []))))
+            if row.get("pin_type", "commercial") == "commercial":
+                row["destination_url"] = amazon_search_url
         created = db("pinterest_pins", "POST", missing) or []
         existing.extend(created)
     for row in existing:
+        if row.get("pin_type", "commercial") == "commercial" and not row.get("destination_url"):
+            db("pinterest_pins", "PATCH", {"destination_url": amazon_search_url},
+               "id=eq." + str(row["id"]) + "&destination_url=is.null")
+            row["destination_url"] = amazon_search_url
         if not row.get("board_name"):
             board_name = board_for_topic(" ".join((title, row.get("title", ""), row.get("description", ""), " ".join(row.get("keywords") or []))))
             db("pinterest_pins", "PATCH", {"board_name": board_name}, "id=eq." + str(row["id"]) + "&board_name=is.null")
