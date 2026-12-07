@@ -151,10 +151,13 @@ export default function PinReview() {
       return;
     }
     setBusy(pin.id); setError(""); setNotice("");
+    const manualUrl = manualPinUrls[pin.id]?.trim() || "";
+    const verifiedPinterestId = manualUrl.match(/\\/pin\\/(\\d+)/)?.[1] || null;
     const { error: updateError } = await supabase.from("pinterest_pins").update({
       status: "manual_published",
       manual_published_at: new Date().toISOString(),
-      manual_pinterest_url: manualPinUrls[pin.id]?.trim() || null,
+      manual_pinterest_url: manualUrl || null,
+      pinterest_pin_id: verifiedPinterestId,
     }).eq("id", pin.id).in("status", ["draft", "ready"]);
     if (updateError) setError("Could not record the manual upload: " + updateError.message);
     else {
