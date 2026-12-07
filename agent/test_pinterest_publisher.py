@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch, patch
 from urllib.parse import parse_qs, urlparse
 
 from pinterest_publisher import (
