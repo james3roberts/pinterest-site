@@ -159,7 +159,8 @@ from content_pipeline import build_informational_pin_drafts, build_pin_drafts, c
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt
-from daily_pin_plan import build_daily_assignments\nfrom board_strategy import board_for_topic, board_description
+from daily_pin_plan import build_daily_assignments
+from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 
 
@@ -1194,7 +1195,8 @@ def run_once() -> bool:
 def ensure_daily_pin_plan() -> None:
     """Fill a rolling 30-day plan at 5 commercial + 2 informational Pins/day."""
     from datetime import date
-    today = date.today()
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo(os.getenv('JRC_TIMEZONE', 'America/Denver'))).date()
     eligible = db(
         "pinterest_pins", "GET", None,
         "select=id,pin_type,created_at&status=in.(draft,ready)&planned_publish_date=is.null"
@@ -1298,6 +1300,7 @@ def main() -> None:
             if time.time() - last_schedule_check >= 300:
                 ensure_scheduled_market_scan()
                 ensure_scheduled_pin_analytics_sync()
+                ensure_daily_pin_plan()
                 last_schedule_check = time.time()
             worked = run_once()
             if not worked:
