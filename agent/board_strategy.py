@@ -9,34 +9,33 @@ def normalize_board_name(value: str) -> str:
 
 
 def board_for_topic(topic: str) -> str:
-    """Choose a small, reusable public board taxonomy from the Pin topic."""
+    """Choose a reusable board using whole-word audience and product-topic matches."""
     value = str(topic or "").casefold()
-    if any(word in value for word in ("gift", "gifts", "present", "stocking stuffer")):
-        if any(word in value for word in ("women", "woman", "mom", "mother", "wife", "her")):
+    if re.search(r"\\b(?:gift|gifts|present|stocking stuffer)\\b", value):
+        if re.search(r"\\b(?:women|woman|mom|mother|wife|her)\\b", value):
             return "Gift Ideas for Women"
-        if any(word in value for word in ("men", "man", "dad", "father", "husband", "him")):
+        if re.search(r"\\b(?:men|man|dad|father|husband|him)\\b", value):
             return "Gift Ideas for Men"
-        if any(word in value for word in ("kids", "children", "child", "teen")):
+        if re.search(r"\\b(?:kids|children|child|teen)\\b", value):
             return "Gift Ideas for Kids"
         return "Gift Ideas"
-    if any(word in value for word in ("work glove", "workwear", "construction", "tool", "drill", "saw", "safety vest")):
+    if re.search(r"\\b(?:work glove|work gloves|workwear|construction|tool|tools|drill|saw|safety vest)\\b", value):
         return "Work Gear & Tools"
-    if any(word in value for word in ("dog", "cat", "pet", "puppy", "kitten")):
+    if re.search(r"\\b(?:dog|cat|pet|puppy|kitten)\\b", value):
         return "Pet Essentials"
-    if any(word in value for word in ("kitchen", "cookware", "blender", "air fryer", "coffee maker", "lunch bag", "food storage")):
+    if re.search(r"\\b(?:kitchen|cookware|blender|air fryer|coffee maker|lunch bag|food storage)\\b", value):
         return "Kitchen Finds"
-    if any(word in value for word in ("home", "storage", "organizer", "shelf", "lamp", "bedding", "furniture")):
+    if re.search(r"\\b(?:home|storage|organizer|shelf|lamp|bedding|furniture)\\b", value):
         return "Home & Organization"
-    if any(word in value for word in ("skincare", "skin care", "makeup", "serum", "shampoo", "beauty", "hair care")):
+    if re.search(r"\\b(?:skincare|skin care|makeup|serum|shampoo|beauty|hair care)\\b", value):
         return "Beauty & Self-Care"
-    if any(word in value for word in ("headphone", "earbud", "phone", "laptop", "keyboard", "monitor", "gaming", "tech")):
+    if re.search(r"\\b(?:headphone|headphones|earbud|earbuds|phone|laptop|keyboard|monitor|gaming|tech)\\b", value):
         return "Tech & Everyday Gadgets"
-    if any(word in value for word in ("shoe", "shoes", "boot", "boots", "sneaker", "sock", "socks", "clothing", "fashion", "apparel")):
+    if re.search(r"\\b(?:shoe|shoes|boot|boots|sneaker|sneakers|sock|socks|clothing|fashion|apparel)\\b", value):
         return "Style & Everyday Essentials"
-    if any(word in value for word in ("fitness", "exercise", "hiking", "camping", "outdoor", "running", "bike")):
+    if re.search(r"\\b(?:fitness|exercise|hiking|camping|outdoor|running|bike|bikes)\\b", value):
         return "Fitness & Outdoor Gear"
     return "Everyday Buying Guides"
-
 
 def board_description(board_name: str) -> str:
     return f"JRC shopping guides and useful finds about {board_name.casefold()}. Compare details and check current information before buying."
