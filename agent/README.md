@@ -38,19 +38,7 @@ python3 -m unittest discover -s agent -p 'test_*.py' -v
 The tests cover product-intent qualification, category-only false positives, sports/broadcast exclusions, gift intent, and the rule that affiliate fit remains unverified until checked.
 
 ## Setup
-1. Apply migrations in order:
-   - `202612060001_agent_market_hunter.sql`
-   - `202612060002_product_scout.sql`
-   - `202612060003_research_signal_product_scout.sql`
-   - `202612060004_amazon_signal_evidence.sql`
-   - `202612060005_pin_draft_candidate_status.sql`
-   - `202612060006_agent_guide_drafts.sql`
-   - `202612060007_agent_decision_feedback.sql`
-   - `202612060008_pin_decision_feedback.sql`
-   - `202612060009_pinterest_publish_queue.sql`
-   - `202612060010_pinterest_pin_analytics.sql`
-   - `202612060011_manual_pin_uploads.sql`
-   - `202612060012_daily_pin_plan.sql`
+1. In Supabase SQL Editor, run the entire `supabase/setup_all.sql` file once. It contains migrations 001–012 in the correct order. This assumes the existing base schema migration `202611010001_initial_schema.sql` is already applied. Do not run the consolidated file and the twelve individual migrations both; the individual files remain the source-of-truth history.
 2. Copy `.env.example` to `.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
