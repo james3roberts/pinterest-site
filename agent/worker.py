@@ -950,6 +950,9 @@ def process_pin_publish(task: dict) -> None:
             return
         if pin.get("status") != "queued":
             raise ValueError(f"Pin status is {pin.get('status')!r}; only queued Pins may publish.")
+        access_tier = os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().casefold() or "trial"
+        if access_tier not in {"trial", "standard"}:
+            raise ValueError("PINTEREST_ACCESS_TIER must be 'trial' or 'standard'.")
         token = get_pinterest_access_token()
         title = str(pin.get("title") or "").strip()
         description = str(pin.get("description") or "").strip()
@@ -985,6 +988,7 @@ def process_pin_publish(task: dict) -> None:
             "board_name": board_name,
             "publish_attempted_at": now(),
             "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
+            "publish_access_tier": access_tier,
             "publish_error": None,
         }, f"id=eq.{pin_id}&status=eq.queued")
         if not claimed_pin:
@@ -1023,6 +1027,7 @@ def process_pin_publish(task: dict) -> None:
             "pinterest_board_id": board_id,
             "published_at": now(),
             "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
+            "publish_access_tier": access_tier,
             "publish_error": None,
         }, f"id=eq.{pin_id}&status=eq.publishing")
         if not saved_pin:
@@ -1040,6 +1045,7 @@ def process_pin_publish(task: dict) -> None:
                 "pinterest_board_id": board_id,
                 "board_name": board_name,
                 "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
+                "publish_access_tier": access_tier,
             },
             "error_message": None,
         }, f"id=eq.{task['id']}")
