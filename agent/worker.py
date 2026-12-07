@@ -950,7 +950,7 @@ def process_pin_publish(task: dict) -> None:
             raise ValueError("pin_publish task requires input.pin_id")
         rows = db(
             "pinterest_pins", "GET", None,
-            "select=id,title,description,image_url,destination_url,board_name,status,article_id,pinterest_pin_id,pinterest_url"
+            "select=id,title,description,image_url,destination_url,board_name,status,article_id,pinterest_pin_id,pinterest_url,pin_type"
             + "&id=eq." + urllib.parse.quote(str(pin_id), safe="") + "&limit=1",
         )
         if not rows:
@@ -977,8 +977,13 @@ def process_pin_publish(task: dict) -> None:
             raise ValueError("Pin title must contain 1–100 characters.")
         if len(description) > 800:
             raise ValueError("Pin description must be 800 characters or fewer.")
-        if not image_url.startswith("https://") or not destination_url.startswith("https://"):
-            raise ValueError("Pin image and destination must both use HTTPS.")
+        informational_pin = str(pin.get("pin_type") or "commercial").strip().casefold() == "informational"
+        if not image_url.startswith("https://"):
+            raise ValueError("Pin image must use HTTPS.")
+        if destination_url and not destination_url.startswith("https://"):
+            raise ValueError("Pin destination must use HTTPS when supplied.")
+        if not informational_pin and not destination_url:
+            raise ValueError("Commercial Pins require an HTTPS destination URL.")
         if pin.get("article_id"):
             articles = db("articles", "GET", None,
                 "select=status,slug&id=eq." + urllib.parse.quote(str(pin["article_id"]), safe="") + "&limit=1")

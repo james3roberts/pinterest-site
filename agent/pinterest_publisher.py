@@ -300,10 +300,10 @@ def create_image_pin(
     title: str,
     description: str,
     image_url: str,
-    link: str,
+    link: str = "",
     opener: Callable = urllib.request.urlopen,
 ) -> dict:
-    """Create one original image Pin. Never retry this POST automatically."""
+    """Create one original image Pin, with an optional destination link."""
     clean_title = title.strip() if isinstance(title, str) else ""
     clean_description = description.strip() if isinstance(description, str) else ""
     if not board_id or not str(board_id).strip():
@@ -314,23 +314,22 @@ def create_image_pin(
         raise PinterestPublishError("Pin description must be 800 characters or fewer.")
     if not _https_url(image_url):
         raise PinterestPublishError("Pin image must be an absolute HTTPS URL.")
-    if not _https_url(link):
-        raise PinterestPublishError("Pin destination must be an absolute HTTPS URL.")
+    clean_link = str(link or "").strip()
+    if clean_link and not _https_url(clean_link):
+        raise PinterestPublishError("Pin destination must be an absolute HTTPS URL when supplied.")
+    payload = {
+        "board_id": str(board_id).strip(),
+        "title": clean_title,
+        "description": clean_description,
+        "media_source": {"source_type": "image_url", "url": image_url.strip(), "is_standard": True},
+    }
+    if clean_link:
+        payload["link"] = clean_link
     result = _api_json(
         method="POST",
         url=pinterest_endpoint("pins"),
         access_token=access_token,
-        payload={
-            "board_id": str(board_id).strip(),
-            "title": clean_title,
-            "description": clean_description,
-            "link": link.strip(),
-            "media_source": {
-                "source_type": "image_url",
-                "url": image_url.strip(),
-                "is_standard": True,
-            },
-        },
+        payload=payload,
         opener=opener,
     )
     if not result.get("id"):
@@ -348,7 +347,7 @@ def publish_image_pin(
     title: str,
     description: str,
     image_url: str,
-    link: str,
+    link: str = "",
     opener: Callable = urllib.request.urlopen,
 ) -> tuple[dict, dict]:
     """Find/create the correct public board, then publish one image Pin."""

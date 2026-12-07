@@ -245,6 +245,23 @@ class PinterestPublisherTests(unittest.TestCase):
                 create_image_pin(**{**self.valid_pin_args(), **patch}, opener=opener)
             opener.assert_not_called()
 
+    def test_informational_pin_can_be_created_without_a_destination_link(self):
+        opener = Mock(return_value=FakeResponse({"id": "info-pin-1"}, 201))
+        args = self.valid_pin_args()
+        args.pop("link")
+        result = create_image_pin(**args, opener=opener)
+        self.assertEqual(result["id"], "info-pin-1")
+        body = json.loads(opener.call_args.args[0].data.decode("utf-8"))
+        self.assertNotIn("link", body)
+
+    def test_optional_destination_is_validated_when_present(self):
+        opener = Mock()
+        args = self.valid_pin_args()
+        args["link"] = "javascript:alert(1)"
+        with self.assertRaisesRegex(PinterestPublishError, "when supplied"):
+            create_image_pin(**args, opener=opener)
+        opener.assert_not_called()
+
     def test_timeout_after_write_is_never_retried_and_marked_unknown(self):
         opener = Mock(side_effect=TimeoutError("network timeout"))
         with self.assertRaises(PinterestPublishError) as caught:

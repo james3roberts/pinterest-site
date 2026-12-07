@@ -16,6 +16,7 @@ class PinPublishWorkflowTests(unittest.TestCase):
             "description": "Compare fit and materials.",
             "image_url": "https://cdn.example/pin.png",
             "destination_url": "https://jrc.example/guides/work-gloves",
+            "pin_type": "commercial",
             "board_name": "Work Gear & Tools",
             "status": "queued",
             "article_id": None,
@@ -76,6 +77,25 @@ class PinPublishWorkflowTests(unittest.TestCase):
         self.assertEqual(published["pinterest_url"], "https://www.pinterest.com/pin/pinterest-123/")
         self.assertEqual(published["publish_environment"], "production")
         self.assertEqual(published["publish_access_tier"], "trial")
+
+    def test_approved_informational_pin_publishes_without_a_destination_link(self):
+        pin = self.approved_pin()
+        pin.update({"pin_type": "informational", "destination_url": None})
+        calls = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET": return [pin]
+            return [{"id": "row-1"}]
+        with patch.dict(os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}, clear=False), \\
+             patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "find_or_create_board", return_value={"id": "board-info", "name": "Everyday Buying Guides"}), \\
+             patch.object(worker, "create_image_pin", return_value={"id": "info-123"}) as create_pin, \\
+             patch.object(worker, "log"):
+            worker.process_pin_publish({"id": "task-info", "input": {"pin_id": "pin-row-1"}})
+        create_pin.assert_called_once()
+        self.assertEqual(create_pin.call_args.kwargs["link"], "")
+        updates = [call[2] for call in calls if call[0] == "pinterest_pins" and call[1] == "PATCH"]
+        self.assertIn("published", [item.get("status") for item in updates])
 
     def test_ambiguous_pinterest_write_is_not_retried_and_pin_becomes_unknown(self):
         calls = []
