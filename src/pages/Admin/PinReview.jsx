@@ -253,7 +253,7 @@ export default function PinReview() {
                   <button type="button" onClick={() => copyPinText(value(pin, "description"), "Description")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy description</button>
                   <button type="button" onClick={() => copyPinText(value(pin, "destination_url"), "Amazon link")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy Amazon link</button>
                   <button type="button" onClick={() => copyPinText(boardForPin(pin), "Board name")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy board</button>
-                  <button type="button" onClick={() => copyPinText([value(pin, "title"), value(pin, "description"), value(pin, "destination_url"), "Board: " + boardForPin(pin)].join("\\n\\n"), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
+                  <button type="button" onClick={() => copyPinText([value(pin, "title"), value(pin, "description"), value(pin, "destination_url"), "Board: " + boardForPin(pin)].join("\n\n"), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
                   {value(pin, "image_url") && <a href={value(pin, "image_url")} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-blue-300 bg-white px-3 text-sm font-semibold">Open image to save</a>}
                 </div>
                 <label className="mt-3 block text-xs font-semibold text-stone-700">Pinterest Pin URL after upload (optional)
