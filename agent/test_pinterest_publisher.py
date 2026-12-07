@@ -8,6 +8,7 @@ from pinterest_publisher import (
     PINTEREST_BOARDS_URL,
     PinterestPublishError,
     create_image_pin,
+    exchange_authorization_code,
     find_or_create_board,
     list_boards,
     publish_image_pin,
@@ -42,6 +43,32 @@ class PinterestPublisherTests(unittest.TestCase):
             "link": "https://jrc.example/guides/example",
         }
 
+
+
+    def test_authorization_code_exchange_requires_and_stores_scoped_tokens(self):
+        opener = Mock(return_value=FakeResponse({
+            "access_token": "access-token",
+            "refresh_token": "refresh-token",
+            "expires_in": 2592000,
+            "scope": "boards:read boards:write pins:read pins:write",
+        }))
+        result = exchange_authorization_code(
+            client_id="app-id",
+            client_secret="app-secret",
+            code="one-time-code",
+            redirect_uri="http://localhost:8765/callback",
+            opener=opener,
+        )
+        self.assertEqual(result["access_token"], "access-token")
+        self.assertEqual(result["refresh_token"], "refresh-token")
+        self.assertGreater(result["access_token_expires_at"], 0)
+        request = opener.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertTrue(request.get_header("Authorization").startswith("Basic "))
+        body = parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(body["grant_type"], ["authorization_code"])
+        self.assertEqual(body["code"], ["one-time-code"])
+        self.assertEqual(body["redirect_uri"], ["http://localhost:8765/callback"])
 
     def test_refresh_token_uses_basic_auth_and_requests_required_scopes(self):
         opener = Mock(return_value=FakeResponse({
