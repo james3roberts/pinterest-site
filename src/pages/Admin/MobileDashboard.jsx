@@ -82,7 +82,7 @@ export default function MobileDashboard() {
       const { data: savedFeedback, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
         opportunity_id: selected.id,
         decision: "rejected",
-        reason_category: "Not useful for JRC",
+        reason_category: "Skipped — no reason given",
         opportunity_title_snapshot: selected.opportunity_title,
         niche_snapshot: selected.niche,
       }).select("id").single();
