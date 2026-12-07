@@ -23,6 +23,7 @@ REQUIRED_MIGRATIONS = (
     "202612060004_amazon_signal_evidence.sql",
     "202612060005_pin_draft_candidate_status.sql",
     "202612060006_agent_guide_drafts.sql",
+    "202612060007_agent_decision_feedback.sql",
 )
 
 # A zero-row select validates the columns without reading user content.
@@ -36,6 +37,7 @@ REQUIRED_COLUMNS = {
     "articles": "id,product_candidate_id,opportunity_id,agent_generated,title,slug,status,content",
     "media_assets": "id,bucket,storage_path,public_url,alt_text,mime_type,file_size",
     "agent_activity_logs": "id,task_id,actor_type,action,details",
+    "agent_decision_feedback": "id,opportunity_id,decision,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at",
 }
 
 
