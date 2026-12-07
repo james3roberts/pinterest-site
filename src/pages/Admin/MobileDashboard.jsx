@@ -6,7 +6,7 @@ import { rankOpportunities } from "../../lib/opportunityRanking";
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
-  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, queuedPins: 0, publishedPins: 0, manualPublishedPins: 0, publishIssues: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [] });
+  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, queuedPins: 0, publishedPins: 0, manualPublishedPins: 0, publishIssues: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [], planPins: [] });
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -17,7 +17,7 @@ export default function MobileDashboard() {
     setLoading(true);
     setError("");
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
-    const [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems] = await Promise.all([
+    const [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft"),
@@ -30,8 +30,9 @@ export default function MobileDashboard() {
       supabase.from("agent_research_runs").select("status,created_at,metrics").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_tasks").select("task_type,status,created_at,completed_at,error_message,result").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_decision_feedback").select("id,opportunity_title_snapshot,niche_snapshot,reason_category,reason_notes,created_at,reviewed_at").gte("created_at", since).order("created_at", { ascending: false }).limit(30),
+      supabase.from("pinterest_pins").select("id,pin_type,planned_publish_date,daily_slot,daily_slot_position,status,board_name").not("planned_publish_date", "is", null).gte("planned_publish_date", new Date().toLocaleDateString("en-CA")).order("planned_publish_date", { ascending: true }).order("daily_slot_position", { ascending: true }).limit(250),
     ]);
-    const failed = [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems, planPins].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
@@ -46,6 +47,7 @@ export default function MobileDashboard() {
       latestRun: runs.data?.[0] ?? null,
       latestTask: latestTask.data?.[0] ?? null,
       feedbackItems: feedbackItems.data ?? [],
+      planPins: planPins.data ?? [],
     });
     setLoading(false);
   }, [feedbackWindow]);
@@ -211,6 +213,30 @@ export default function MobileDashboard() {
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Needs attention</p></div>
           </div>
           <Link to="/admin/pins" className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-4 text-sm font-bold text-white">Review Pins and approve publishing</Link>
+        </section>
+
+        <section className="rounded-2xl border border-stone-200 bg-white p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div><h2 className="font-bold text-stone-900">Publishing plan</h2><p className="mt-1 text-sm text-stone-600">Daily target: 5 commercial + 2 informational Pins. Every Pin still needs your approval.</p></div>
+            <Link to="/admin/pins" className="shrink-0 text-sm font-semibold text-orange-700">Review</Link>
+          </div>
+          {(() => {
+            const today = new Date().toLocaleDateString("en-CA");
+            const todayPins = summary.planPins.filter((pin) => pin.planned_publish_date === today);
+            const commercial = todayPins.filter((pin) => (pin.daily_slot || pin.pin_type) === "commercial").length;
+            const informational = todayPins.filter((pin) => (pin.daily_slot || pin.pin_type) === "informational").length;
+            const nextDays = new Set(summary.planPins.map((pin) => pin.planned_publish_date)).size;
+            return <div className="mt-3">
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-stone-50 p-3"><p className="text-xl font-bold text-stone-900">{loading ? "—" : commercial}/5</p><p className="text-xs text-stone-600">Commercial today</p></div>
+                <div className="rounded-xl bg-stone-50 p-3"><p className="text-xl font-bold text-stone-900">{loading ? "—" : informational}/2</p><p className="text-xs text-stone-600">Informational today</p></div>
+                <div className="rounded-xl bg-stone-50 p-3"><p className="text-xl font-bold text-stone-900">{loading ? "—" : summary.planPins.length}</p><p className="text-xs text-stone-600">Planned Pins</p></div>
+              </div>
+              {todayPins.length === 0 && !loading && <p className="mt-3 text-sm text-stone-500">Today's plan is empty or the worker has not filled it yet. Drafts are not automatically approved.</p>}
+              {todayPins.length > 0 && <div className="mt-3 space-y-2">{todayPins.slice(0, 7).map((pin) => <div key={pin.id} className="flex items-center justify-between gap-3 rounded-lg border border-stone-100 px-3 py-2 text-sm"><span className="font-medium text-stone-800">{pin.daily_slot === "informational" ? "Informational" : "Commercial"} · #{pin.daily_slot_position || "—"}</span><span className="text-right text-xs text-stone-500">{pin.board_name || "Board not assigned"} · {pin.status.replaceAll("_", " ")}</span></div>)}</div>}
+              <p className="mt-3 text-xs text-stone-500">Plan covers {nextDays} scheduled date(s) in the current rolling window. Approval remains individual.</p>
+            </div>;
+          })()}
         </section>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
