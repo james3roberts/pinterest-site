@@ -17,6 +17,10 @@ echo "Updating agent-foundation..."
 git pull --ff-only origin agent-foundation
 
 echo
+echo "Compiling all worker and setup scripts..."
+python3 -m compileall -q agent
+
+echo
 echo "Running the full local worker test suite..."
 python3 -m unittest discover -s agent -p 'test_*.py' -v
 
