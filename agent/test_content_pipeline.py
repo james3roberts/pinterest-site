@@ -12,6 +12,7 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "draft" for row in drafts))
         self.assertTrue(all(row["destination_url"] is None for row in drafts))
         self.assertTrue(all(row["agent_generated"] for row in drafts))
+        self.assertTrue(all(row["board_name"] == "Style & Everyday Essentials" for row in drafts))
         self.assertTrue(all(len(row["title"]) <= 100 for row in drafts))
         self.assertTrue(all(len(row["description"]) <= 500 for row in drafts))
 
@@ -32,6 +33,11 @@ class ContentPipelineTests(unittest.TestCase):
         combined = " ".join(row["title"] + " " + row["description"] for row in drafts).lower()
         for unsupported in ("4.8 stars", "five-star", "$19.99", "amazon's choice", "bestseller"):
             self.assertNotIn(unsupported, combined)
+
+    def test_board_assignment_is_topic_matched(self):
+        self.assertEqual(build_pin_drafts("best gifts for women")[0]["board_name"], "Gift Ideas for Women")
+        self.assertEqual(build_pin_drafts("construction work gloves")[0]["board_name"], "Work Gear & Tools")
+        self.assertEqual(build_pin_drafts("dog beds")[0]["board_name"], "Pet Essentials")
 
 if __name__ == "__main__":
     unittest.main()
