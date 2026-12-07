@@ -65,13 +65,16 @@ def pinterest_publisher_config_status() -> str:
         "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
     ))
     environment = os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold()
+    access_tier = os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().casefold()
     if environment not in {"sandbox", "production"}:
         return "invalid environment setting (use sandbox or production)"
+    if access_tier not in {"trial", "standard"}:
+        return "invalid access tier setting (use trial or standard; Standard must be explicitly approved by Pinterest)"
     if refresh_ready:
-        return f"{environment} OAuth refresh configured (required scopes and account access still require live verification)"
+        return f"{environment} / {access_tier} OAuth refresh configured (required scopes and account access still require live verification)"
     if token:
-        return f"{environment} access token present; automatic refresh is not configured (token expiry may interrupt publishing)"
-    return f"{environment} not configured (requires approved Pinterest API access and OAuth credentials)"
+        return f"{environment} / {access_tier} access token present; automatic refresh is not configured (token expiry may interrupt publishing)"
+    return f"{environment} / {access_tier} not configured (requires approved Pinterest API access and OAuth credentials)"
 
 
 def main() -> int:
