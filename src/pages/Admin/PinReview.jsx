@@ -120,7 +120,7 @@ export default function PinReview() {
       });
       if (queueError) setError("Approval could not be queued for publishing: " + queueError.message);
       else {
-        setNotice("Approved. Publishing is queued for the " + boardName + " board. The worker will reuse that board or create it if it does not exist, then publish the Pin.");
+        setNotice("Approved. Publishing is queued for the " + boardName + " board. The Ubuntu worker will reuse that board or create it, then publish in its configured Pinterest environment. Sandbox is test-only; public distribution requires production access.");
         await load();
       }
     } else {
