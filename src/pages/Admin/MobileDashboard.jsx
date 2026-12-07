@@ -6,7 +6,7 @@ import { rankOpportunities } from "../../lib/opportunityRanking";
 
 export default function MobileDashboard() {
   const { user, signOut } = useAuth();
-  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, queuedPins: 0, publishedPins: 0, publishIssues: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [] });
+  const [summary, setSummary] = useState({ opportunities: 0, opportunityItems: [], draftPins: 0, readyPins: 0, queuedPins: 0, publishedPins: 0, manualPublishedPins: 0, publishIssues: 0, pendingTasks: 0, latestRun: null, latestTask: null, feedbackItems: [] });
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -17,7 +17,7 @@ export default function MobileDashboard() {
     setLoading(true);
     setError("");
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
-    const [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, publishIssues, tasks, runs, latestTask, feedbackItems] = await Promise.all([
+    const [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems] = await Promise.all([
       supabase.from("agent_opportunities").select("id", { count: "exact", head: true }).eq("status", "discovered"),
       supabase.from("agent_opportunities").select("id,opportunity_title,niche,score,score_explanation,last_seen_at").eq("status", "discovered").order("score", { ascending: false }).limit(40),
       supabase.from("pinterest_pins").select("id", { count: "exact", head: true }).eq("status", "draft"),
@@ -30,7 +30,7 @@ export default function MobileDashboard() {
       supabase.from("agent_tasks").select("task_type,status,created_at,completed_at,error_message,result").order("created_at", { ascending: false }).limit(1),
       supabase.from("agent_decision_feedback").select("id,opportunity_title_snapshot,niche_snapshot,reason_category,reason_notes,created_at,reviewed_at").gte("created_at", since).order("created_at", { ascending: false }).limit(30),
     ]);
-    const failed = [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, publishIssues, tasks, runs, latestTask, feedbackItems].find((result) => result.error);
+    const failed = [opportunities, opportunityItems, draftPins, readyPins, queuedPins, publishedPins, manualPublishedPins, publishIssues, tasks, runs, latestTask, feedbackItems].find((result) => result.error);
     if (failed) setError(failed.error.message);
     setSummary({
       opportunities: opportunities.count ?? 0,
@@ -202,10 +202,10 @@ export default function MobileDashboard() {
         <section className="rounded-2xl bg-stone-900 p-5 text-white">
           <p className="text-sm text-stone-300">Your JRC workspace</p>
           <p className="mt-1 break-all text-sm font-medium">{user?.email}</p>
-          <div className="mt-4 grid grid-cols-3 gap-2">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ideas to decide</p></div>
             <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.draftPins + summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins to review</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Needs attention</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.manualPublishedPins + summary.publishedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Uploaded Pins</p></div>\n            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Needs attention</p></div>
           </div>
           <Link to="/admin/pins" className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-4 text-sm font-bold text-white">Review Pins and approve publishing</Link>
         </section>
