@@ -2,10 +2,11 @@ import unittest
 from unittest.mock import patch
 
 import worker
+from content_pipeline import build_informational_pin_drafts, build_pin_drafts
 
 
 class ProductScoutPipelineTests(unittest.TestCase):
-    def test_opportunity_creates_candidate_two_pins_private_guide_and_render_task(self):
+    def test_opportunity_creates_five_linked_and_two_informational_pins_private_guide_and_render_task(self):
         calls = []
         pin_rows = []
 
@@ -39,10 +40,7 @@ class ProductScoutPipelineTests(unittest.TestCase):
                 return []
             if table == "pinterest_pins" and method == "POST":
                 pin_rows.extend(payload)
-                return [
-                    {"id": "pin-1", "image_url": None},
-                    {"id": "pin-2", "image_url": None},
-                ]
+                return [{"id": f"pin-{index}", "image_url": None} for index, _ in enumerate(payload, start=1)]
             if table == "agent_tasks" and method == "GET":
                 return []
             if table == "agent_tasks" and method == "POST":
@@ -63,7 +61,7 @@ class ProductScoutPipelineTests(unittest.TestCase):
              patch.object(worker, "log"):
             worker.process_product_scout(task)
 
-        self.assertEqual(len(pin_rows), 2)
+        self.assertEqual(len(pin_rows), 7)
         self.assertTrue(all(row["agent_generated"] for row in pin_rows))
         self.assertTrue(all(row["status"] == "draft" for row in pin_rows))
         self.assertTrue(all(row.get("destination_url") is None for row in pin_rows))
@@ -76,7 +74,7 @@ class ProductScoutPipelineTests(unittest.TestCase):
             if table == "agent_tasks" and method == "PATCH" and "task-1" in query
         )
         self.assertEqual(completion["status"], "completed")
-        self.assertEqual(completion["result"]["pin_drafts_created"], 2)
+        self.assertEqual(completion["result"]["pin_drafts_created"], 7)
         self.assertFalse(completion["result"]["affiliate_destination_added"])
         self.assertTrue(completion["result"]["listing_verification_required_for_product_claims"])
         self.assertFalse(any(
@@ -103,8 +101,12 @@ class ProductScoutPipelineTests(unittest.TestCase):
                 return [{"id": "candidate-existing"}]
             if table == "pinterest_pins" and method == "GET":
                 return [
-                    {"id": "pin-existing-1", "title": "What to Check Before Buying insulated lunch bags", "image_url": "https://assets.example/pin-1.png"},
-                    {"id": "pin-existing-2", "title": "insulated lunch bags: 5 Details Worth Comparing", "image_url": "https://assets.example/pin-2.png"},
+                    {"id": f"pin-existing-{index}", "title": row["title"], "image_url": f"https://assets.example/pin-{index}.png"}
+                    for index, row in enumerate(
+                        build_pin_drafts("insulated lunch bags", max_drafts=5)
+                        + build_informational_pin_drafts("insulated lunch bags", max_drafts=2),
+                        start=1,
+                    )
                 ]
             if table == "articles" and method == "GET":
                 return [{
@@ -150,10 +152,12 @@ class ProductScoutPipelineTests(unittest.TestCase):
                 return [{"id": "candidate-verified", "status": "verified"}]
             if table == "pinterest_pins" and method == "GET":
                 return [
-                    {"id": "pin-1", "title": "What to Check Before Buying insulated lunch bags",
-                     "image_url": "https://assets.example/one.png"},
-                    {"id": "pin-2", "title": "insulated lunch bags: 5 Details Worth Comparing",
-                     "image_url": "https://assets.example/two.png"},
+                    {"id": f"pin-{index}", "title": row["title"], "image_url": f"https://assets.example/{ 'one' if index == 1 else index }.png"}
+                    for index, row in enumerate(
+                        build_pin_drafts("insulated lunch bags", max_drafts=5)
+                        + build_informational_pin_drafts("insulated lunch bags", max_drafts=2),
+                        start=1,
+                    )
                 ]
             if table == "articles" and method == "GET":
                 return [{"id": "article-1", "title": "Guide", "slug": "guide", "status": "draft"}]
@@ -196,8 +200,8 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET":
                 return [
-                    {"id": "pin-done", "title": "What to Check Before Buying Lunch bags", "image_url": "https://assets.example/done.png"},
-                    {"id": "pin-missing", "title": "Lunch bags: 5 Details Worth Comparing", "image_url": None},
+                    {"id": "pin-done", "title": build_pin_drafts("Lunch bags", max_drafts=1)[0]["title"], "image_url": "https://assets.example/done.png"},
+                    {"id": "pin-missing", "title": build_informational_pin_drafts("Lunch bags", max_drafts=1)[0]["title"], "image_url": None},
                 ]
             if table == "agent_tasks" and method == "GET":
                 return []
@@ -205,7 +209,7 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
                 return [{"id": "render-task"}]
             return []
 
-        with patch.object(worker, "db", side_effect=fake_db):
+        with patch.dict("os.environ", {"PIN_DRAFTS_PER_CANDIDATE": "1", "INFO_PIN_DRAFTS_PER_CANDIDATE": "1"}), patch.object(worker, "db", side_effect=fake_db):
             count = worker.create_pin_drafts_for_candidate("candidate-9", "Lunch bags", None)
 
         self.assertEqual(count["present"], 2)
@@ -227,7 +231,7 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
             if table == "pinterest_pins" and method == "GET":
                 return [{
                     "id": "pin-first",
-                    "title": "What to Check Before Buying Lunch bags",
+                    "title": build_pin_drafts("Lunch bags", max_drafts=1)[0]["title"],
                     "image_url": None,
                 }]
             if table == "pinterest_pins" and method == "POST":
@@ -238,7 +242,7 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
                 return [{"id": "render-task"}]
             return []
 
-        with patch.object(worker, "db", side_effect=fake_db):
+        with patch.dict("os.environ", {"PIN_DRAFTS_PER_CANDIDATE": "1", "INFO_PIN_DRAFTS_PER_CANDIDATE": "1"}), patch.object(worker, "db", side_effect=fake_db):
             state = worker.create_pin_drafts_for_candidate("candidate-partial", "Lunch bags", None)
 
         inserts = [payload for table, method, payload, _ in calls
@@ -255,12 +259,15 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET":
-                return [{"id": "pin-missing", "title": "What to Check Before Buying Lunch bags", "image_url": None}]
+                return [
+                    {"id": "pin-missing", "title": build_pin_drafts("Lunch bags", max_drafts=1)[0]["title"], "image_url": None},
+                    {"id": "pin-info", "title": build_informational_pin_drafts("Lunch bags", max_drafts=1)[0]["title"], "image_url": None},
+                ]
             if table == "agent_tasks" and method == "GET":
                 return [{"id": "render-existing"}]
             return []
 
-        with patch.object(worker, "db", side_effect=fake_db):
+        with patch.dict("os.environ", {"PIN_DRAFTS_PER_CANDIDATE": "1", "INFO_PIN_DRAFTS_PER_CANDIDATE": "1"}), patch.object(worker, "db", side_effect=fake_db):
             count = worker.create_pin_drafts_for_candidate("candidate-10", "Lunch bags", None)
 
         self.assertEqual(count["present"], 1)
