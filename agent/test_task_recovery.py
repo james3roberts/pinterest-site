@@ -55,6 +55,64 @@ class TaskRecoveryTests(unittest.TestCase):
         query = next(query for method, query in calls if method == "GET")
         self.assertIn("2026-12-06T15:32:00", query)
 
+
+    def test_stale_queued_pin_publish_task_is_safe_to_resume(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_tasks" and method == "GET":
+                return [{"id": "task-pin", "task_type": "pin_publish", "input": {"pin_id": "pin-1"}}]
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "pin-1", "status": "queued", "pinterest_pin_id": None}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            worker.recover_stale_tasks()
+
+        task_update = next(call for call in calls if call[0] == "agent_tasks" and call[1] == "PATCH")
+        self.assertEqual(task_update[2], {"status": "pending", "started_at": None})
+        self.assertIn("status=eq.in_progress", task_update[3])
+        self.assertFalse(any(call[0] == "pinterest_pins" and call[1] == "PATCH" for call in calls))
+
+    def test_stale_publishing_pin_is_marked_unknown_and_never_requeued(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_tasks" and method == "GET":
+                return [{"id": "task-pin", "task_type": "pin_publish", "input": {"pin_id": "pin-1"}}]
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "pin-1", "status": "publishing", "pinterest_pin_id": None}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            worker.recover_stale_tasks()
+
+        pin_update = next(call for call in calls if call[0] == "pinterest_pins" and call[1] == "PATCH")
+        self.assertEqual(pin_update[2]["status"], "publish_unknown")
+        task_update = next(call for call in calls if call[0] == "agent_tasks" and call[1] == "PATCH")
+        self.assertEqual(task_update[2]["status"], "failed")
+        self.assertNotEqual(task_update[2]["status"], "pending")
+
+    def test_stale_task_for_already_published_pin_is_reconciled_completed(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_tasks" and method == "GET":
+                return [{"id": "task-pin", "task_type": "pin_publish", "input": {"pin_id": "pin-1"}}]
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "pin-1", "status": "published", "pinterest_pin_id": "123456"}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            worker.recover_stale_tasks()
+
+        task_update = next(call for call in calls if call[0] == "agent_tasks" and call[1] == "PATCH")
+        self.assertEqual(task_update[2]["status"], "completed")
+        self.assertFalse(any(call[0] == "pinterest_pins" and call[1] == "PATCH" for call in calls))
+
     def test_run_once_does_not_process_task_when_conditional_claim_loses_race(self):
         calls = []
 
