@@ -407,6 +407,9 @@ BEGIN
   IF v_pin.status <> 'publish_unknown' THEN
     RAISE EXCEPTION 'Only Pins with an unknown publishing result can be reconciled';
   END IF;
+  IF p_pin_exists IS NULL THEN
+    RAISE EXCEPTION 'Confirm whether the Pin exists in Pinterest before reconciling';
+  END IF;
 
   IF p_pin_exists THEN
     IF p_pinterest_pin_id IS NULL OR p_pinterest_pin_id !~ '^[0-9]+$' THEN
