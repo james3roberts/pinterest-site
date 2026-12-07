@@ -25,16 +25,17 @@ REQUIRED_MIGRATIONS = (
     "202612060006_agent_guide_drafts.sql",
     "202612060007_agent_decision_feedback.sql",
     "202612060008_pin_decision_feedback.sql",
+    "202612060009_pinterest_publish_queue.sql",
 )
 
 # A zero-row select validates the columns without reading user content.
 REQUIRED_COLUMNS = {
-    "agent_tasks": "id,task_type,status,input,started_at,created_at",
+    "agent_tasks": "id,task_type,status,input,started_at,created_at,approved_by,approved_at",
     "agent_research_runs": "id,run_type,status,metrics,created_at",
     "agent_opportunities": "id,niche,opportunity_title,score,evidence,source_urls,last_seen_at",
     "agent_research_items": "id,run_id,opportunity_id,source_name,source_url,headline,summary,metadata,observed_at",
     "agent_product_candidates": "id,opportunity_id,research_item_id,product_title,status,marketplace,amazon_search_url,affiliate_status",
-    "pinterest_pins": "id,product_candidate_id,opportunity_id,agent_generated,status,image_url,title,creative_angle,article_id,destination_url",
+    "pinterest_pins": "id,product_candidate_id,opportunity_id,agent_generated,status,image_url,title,creative_angle,article_id,destination_url,board_name,pinterest_board_id,pinterest_pin_id,publish_attempted_at,publish_error",
     "articles": "id,product_candidate_id,opportunity_id,agent_generated,title,slug,status,content",
     "media_assets": "id,bucket,storage_path,public_url,alt_text,mime_type,file_size",
     "agent_activity_logs": "id,task_id,actor_type,action,details",
@@ -60,10 +61,9 @@ def storage_bucket_exists(base_url: str, key: str) -> bool:
 def pinterest_publisher_config_status() -> str:
     """Describe local publisher configuration without exposing credentials."""
     token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
-    board_id = os.getenv("PINTEREST_BOARD_ID", "").strip()
-    if not token or not board_id:
-        return "not configured (requires approved Pinterest API access, token, and board ID)"
-    return "configuration values present (token scopes and board access still require live verification)"
+    if not token:
+        return "not configured (requires approved Pinterest API access and an authorized access token)"
+    return "access token present (boards:read, boards:write, pins:write scopes and account access still require live verification)"
 
 
 def main() -> int:
