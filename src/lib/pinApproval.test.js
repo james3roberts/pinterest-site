@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isHttpsUrl, validatePinForApproval } from "./pinApproval.js";
+import { isHttpsUrl, matchesPublishedGuideDestination, validatePinForApproval } from "./pinApproval.js";
 
 test("accepts absolute HTTPS destinations", () => {
   assert.equal(isHttpsUrl("https://jrc.example/guides/boots"), true);
@@ -47,4 +47,17 @@ test("approval rejects blank title and description", () => {
   });
   assert.match(errors[0], /title/);
   assert.match(errors[1], /description/);
+});
+
+test("published guide destination must match the configured JRC origin and exact guide path", () => {
+  const expected = {
+    destinationUrl: "https://jrc.example/guides/surveyor-vests",
+    publicBase: "https://jrc.example/",
+    slug: "surveyor-vests",
+  };
+  assert.equal(matchesPublishedGuideDestination(expected), true);
+  assert.equal(matchesPublishedGuideDestination({ ...expected, destinationUrl: "https://attacker.example/guides/surveyor-vests" }), false);
+  assert.equal(matchesPublishedGuideDestination({ ...expected, destinationUrl: "https://jrc.example/guides/other" }), false);
+  assert.equal(matchesPublishedGuideDestination({ ...expected, destinationUrl: "https://jrc.example/guides/surveyor-vests?redirect=elsewhere" }), false);
+  assert.equal(matchesPublishedGuideDestination({ ...expected, publicBase: "" }), false);
 });
