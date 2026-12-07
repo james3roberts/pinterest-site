@@ -221,20 +221,17 @@ export default function MobileDashboard() {
         <section className="rounded-2xl bg-stone-900 p-5 text-white">
           <p className="text-sm text-stone-300">Your JRC workspace</p>
           <p className="mt-1 break-all text-sm font-medium">{user?.email}</p>
-          <div className="mt-5 grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">New opportunities</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.draftPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Draft Pins</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ready to approve</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.queuedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Publishing queue</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishedPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins created</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Publishing issues</p></div>
-            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.pendingTasks}</p><p className="mt-1 text-xs leading-tight text-stone-300">Queued tasks</p></div>
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.opportunities}</p><p className="mt-1 text-xs leading-tight text-stone-300">Ideas to decide</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.draftPins + summary.readyPins}</p><p className="mt-1 text-xs leading-tight text-stone-300">Pins to review</p></div>
+            <div className="rounded-xl bg-white/10 p-3"><p className="text-2xl font-bold">{loading ? "—" : summary.publishIssues}</p><p className="mt-1 text-xs leading-tight text-stone-300">Needs attention</p></div>
           </div>
+          <Link to="/admin/pins" className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-orange-500 px-4 text-sm font-bold text-white">Review Pins and approve publishing</Link>
         </section>
 
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
           <div className="flex items-start justify-between gap-3">
-            <div><h2 className="font-bold text-stone-900">Needs your decision</h2><p className="mt-1 text-sm text-stone-600">Approve one to start product research and draft preparation. Dismiss anything that is not worth pursuing.</p></div>
+            <div><h2 className="font-bold text-stone-900">Needs your decision</h2><p className="mt-1 text-sm text-stone-600">A simple yes starts research and prepares drafts. Nothing publishes until you approve an individual Pin.</p></div>
             <Link to="/admin/agent" className="shrink-0 text-sm font-semibold text-orange-700">All research</Link>
           </div>
           {loading ? <p className="mt-3 text-sm text-stone-500">Loading recommendations…</p> : summary.opportunityItems.length === 0 ? <p className="mt-3 rounded-xl bg-stone-50 p-3 text-sm text-stone-600">Nothing is waiting for a decision right now. New opportunities will appear here after research.</p> : <div className="mt-3 space-y-3">
@@ -248,8 +245,8 @@ export default function MobileDashboard() {
                 <p className="mt-2 text-xs text-stone-500">Affiliate route: <strong className={item.priority.affiliateVerified ? "text-emerald-700" : "text-amber-700"}>{item.priority.affiliateVerified ? "Verified" : "Not verified"}</strong></p>
                 <p className="mt-1 text-xs text-stone-400">Priority is a research triage score, not a sales or profit prediction.</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <button onClick={() => decideOpportunity(item.id, "approved")} disabled={working} className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Approve & prepare drafts</button>
-                  <button onClick={() => decideOpportunity(item.id, "rejected")} disabled={working} className="min-h-11 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50">Dismiss</button>
+                  <button onClick={() => decideOpportunity(item.id, "approved")} disabled={working} className="min-h-11 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">Yes — research it</button>
+                  <button onClick={() => decideOpportunity(item.id, "rejected")} disabled={working} className="min-h-11 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50">No — skip it</button>
                 </div>
               </article>
             ))}
