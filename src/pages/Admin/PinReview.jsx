@@ -16,10 +16,11 @@ export default function PinReview() {
   const [rejectCategory, setRejectCategory] = useState("Graphic or layout is not good enough");
   const [rejectNotes, setRejectNotes] = useState("");
   const [articlesById, setArticlesById] = useState({});
+  const [feedbackWindow, setFeedbackWindow] = useState(30);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
     const [pinResult, feedbackResult] = await Promise.all([
       supabase.from("pinterest_pins")
         .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id")
@@ -43,7 +44,7 @@ export default function PinReview() {
       } else setArticlesById({});
     }
     setLoading(false);
-  }, []);
+  }, [feedbackWindow]);
   useEffect(() => { load(); }, [load]);
 
   function change(id, field, value) {
@@ -194,7 +195,7 @@ export default function PinReview() {
           </div>
         </section>}
         <section className="rounded-xl border border-stone-200 bg-white p-5">
-          <div className="flex items-center justify-between gap-3"><div><h2 className="font-bold text-stone-900">Pin improvement history</h2><p className="mt-1 text-sm text-stone-500">Rejections and feedback from the last 30 days.</p></div><span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">{feedback.length}</span></div>
+          <div className="flex items-center justify-between gap-3"><div><h2 className="font-bold text-stone-900">Pin improvement history</h2><p className="mt-1 text-sm text-stone-500">Rejections and feedback from the selected period.</p></div><div className="flex items-center gap-1"><button onClick={() => setFeedbackWindow(7)} className={feedbackWindow === 7 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>7 days</button><button onClick={() => setFeedbackWindow(30)} className={feedbackWindow === 30 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>30 days</button><span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">{feedback.length}</span></div></div>
           {feedback.length === 0 ? <p className="mt-3 text-sm text-stone-500">No rejected Pins recorded yet. Reasons you give will appear here.</p> : <div className="mt-3 space-y-3">
             {feedback.map((item) => <article key={item.id} className="rounded-lg border border-stone-200 p-3">
               <div className="flex items-start justify-between gap-2"><div><p className="font-semibold text-stone-900">{item.opportunity_title_snapshot}</p><p className="text-xs text-stone-500">{item.niche_snapshot || "Pin"} · {new Date(item.created_at).toLocaleDateString()}</p></div><span className="shrink-0 rounded-full bg-stone-100 px-2 py-1 text-xs text-stone-600">{item.reviewed_at ? "Reviewed" : "To review"}</span></div>
