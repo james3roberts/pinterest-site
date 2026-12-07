@@ -159,7 +159,7 @@ from content_pipeline import build_informational_pin_drafts, build_pin_drafts, c
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt
-from board_strategy import board_for_topic, board_description
+from daily_pin_plan import build_daily_assignments\nfrom board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 
 
@@ -1189,6 +1189,35 @@ def run_once() -> bool:
         process_pin_analytics_sync(task)
     return True
 
+
+
+def ensure_daily_pin_plan() -> None:
+    """Fill a rolling 30-day plan at 5 commercial + 2 informational Pins/day."""
+    from datetime import date
+    today = date.today()
+    eligible = db(
+        "pinterest_pins", "GET", None,
+        "select=id,pin_type,created_at&status=in.(draft,ready)&planned_publish_date=is.null"
+        "&order=created_at.asc&limit=500",
+    ) or []
+    if not eligible:
+        return
+    planned = db(
+        "pinterest_pins", "GET", None,
+        "select=id,pin_type,planned_publish_date,daily_slot,daily_slot_position"
+        "&status=in.(draft,ready)&planned_publish_date=not.is.null"
+        "&planned_publish_date=gte." + today.isoformat()
+        + "&order=planned_publish_date.asc&limit=1000",
+    ) or []
+    assignments = build_daily_assignments(eligible, planned, today, horizon_days=30)
+    for assignment in assignments:
+        pin_id = urllib.parse.quote(str(assignment.pop("id")), safe="")
+        updated = db("pinterest_pins", "PATCH", assignment,
+                     "id=eq." + pin_id + "&planned_publish_date=is.null")
+        if not updated:
+            print(f"[{now()}] Daily plan assignment skipped for Pin {pin_id}; it may have changed")
+    if assignments:
+        print(f"[{now()}] Added {len(assignments)} Pins to the rolling daily content plan")
 
 
 def ensure_scheduled_pin_analytics_sync() -> None:
