@@ -558,8 +558,27 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
     verified = bool(product_url)
 
     existing = db("pinterest_pins", "GET", None,
-        "select=id,title,image_url,destination_url,pin_type,board_name&product_candidate_id=eq." + candidate_filter
+        "select=id,title,image_url,destination_url,pin_type,board_name,status,creative_angle&product_candidate_id=eq." + candidate_filter
         + "&agent_generated=eq.true&order=created_at.asc") or []
+
+    # Repair legacy drafts created before listing verification was enforced.
+    # Only untouched drafts are eligible: never rewrite a queued, approved,
+    # published, or manually published Pin.
+    repaired_legacy = 0
+    if not verified:
+        for row in existing:
+            if row.get("pin_type") == "commercial" and row.get("status") == "draft":
+                repaired = db("pinterest_pins", "PATCH", {
+                    "pin_type": "informational",
+                    "destination_url": None,
+                    "creative_angle": "Informational checklist — product listing not yet verified",
+                }, "id=eq." + str(row["id"]) + "&status=eq.draft&pin_type=eq.commercial")
+                if repaired:
+                    row["pin_type"] = "informational"
+                    row["destination_url"] = None
+                    row["creative_angle"] = "Informational checklist — product listing not yet verified"
+                    repaired_legacy += 1
+
     pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "5")
     info_pin_limit = os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2")
     expected = build_informational_pin_drafts(title, max_drafts=info_pin_limit)
@@ -615,6 +634,7 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
         "commercial_ready": sum(1 for row in existing if row.get("pin_type") == "commercial"
                                 and verified and row.get("destination_url") == product_url),
         "commercial_blocked": not verified,
+        "legacy_commercial_repaired": repaired_legacy,
         "unrendered": len(unrendered),
         "render_task_queued": render_task_queued,
     }
@@ -696,6 +716,8 @@ def process_product_scout(task: dict) -> None:
         pin_state = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
         if pin_state["commercial_ready"] and candidate_status == "needs_listing_review":
             db("agent_product_candidates", "PATCH", {"status": "pin_drafts_created"}, "id=eq." + str(candidate_id))
+        elif pin_state["commercial_blocked"] and candidate_status == "pin_drafts_created":
+            db("agent_product_candidates", "PATCH", {"status": "needs_listing_review"}, "id=eq." + str(candidate_id))
         db("agent_tasks", "PATCH", {
             "status": "completed",
             "result": {
