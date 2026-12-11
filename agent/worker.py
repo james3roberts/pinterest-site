@@ -158,7 +158,7 @@ from pinterest_trends import fetch_trending_keywords, to_research_items
 from content_pipeline import build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
-from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt
+from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url
 from daily_pin_plan import build_daily_assignments
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
@@ -547,29 +547,27 @@ def create_article_draft_for_candidate(candidate_id: str, title: str, opportunit
 
 
 def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
-    """Idempotently complete the configured Pin batch and queue missing graphics."""
+    """Create informational drafts for search leads; commercial drafts require a verified listing."""
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
     candidate_rows = db(
         "agent_product_candidates", "GET", None,
-        "select=id,amazon_search_url&id=eq." + candidate_filter + "&limit=1",
+        "select=id,amazon_url,asin,listing_verified_at,status,product_title&id=eq." + candidate_filter + "&limit=1",
     )
-    # The candidate normally stores this exact search URL. A title-based
-    # fallback keeps recovery/test fixtures and older candidate rows usable.
-    amazon_search_url = (
-        str(candidate_rows[0].get("amazon_search_url") or "").strip()
-        if candidate_rows else ""
-    ) or ("https://www.amazon.com/s?" + urllib.parse.urlencode({"k": title}))
+    candidate = candidate_rows[0] if candidate_rows else {}
+    product_url = verified_amazon_product_url(candidate)
+    verified = bool(product_url)
+
     existing = db("pinterest_pins", "GET", None,
-        "select=id,title,image_url,destination_url,pin_type&product_candidate_id=eq." + candidate_filter
+        "select=id,title,image_url,destination_url,pin_type,board_name&product_candidate_id=eq." + candidate_filter
         + "&agent_generated=eq.true&order=created_at.asc") or []
     pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "5")
     info_pin_limit = os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2")
-    expected = (
-        build_pin_drafts(title, max_drafts=pin_limit)
-        + build_informational_pin_drafts(title, max_drafts=info_pin_limit)
-    )
-    # A task may have stopped after inserting only part of its batch. Match
-    # deterministic draft titles and add only the missing variants.
+    expected = build_informational_pin_drafts(title, max_drafts=info_pin_limit)
+    if verified:
+        expected = build_pin_drafts(candidate.get("product_title") or title, max_drafts=pin_limit) + expected
+
+    # A search lead is not a product. Never create or repair a commercial Pin
+    # with an Amazon search-results URL or any other unverified destination.
     known_titles = {
         str(row.get("title") or "").strip().casefold()
         for row in existing if str(row.get("title") or "").strip()
@@ -580,20 +578,25 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
         for row in missing:
             row["product_candidate_id"] = candidate_id
             row["opportunity_id"] = opportunity_id
-            row["board_name"] = row.get("board_name") or board_for_topic(" ".join((title, row.get("title", ""), row.get("description", ""), " ".join(row.get("keywords") or []))))
-            if row.get("pin_type", "commercial") == "commercial":
-                row["destination_url"] = amazon_search_url
+            row["board_name"] = row.get("board_name") or board_for_topic(
+                " ".join((title, row.get("title", ""), row.get("description", ""),
+                          " ".join(row.get("keywords") or [])))
+            )
+            if row.get("pin_type") == "commercial":
+                row["destination_url"] = product_url
         created = db("pinterest_pins", "POST", missing) or []
         existing.extend(created)
+
     for row in existing:
-        if row.get("pin_type", "commercial") == "commercial" and not row.get("destination_url"):
-            db("pinterest_pins", "PATCH", {"destination_url": amazon_search_url},
-               "id=eq." + str(row["id"]) + "&destination_url=is.null")
-            row["destination_url"] = amazon_search_url
         if not row.get("board_name"):
-            board_name = board_for_topic(" ".join((title, row.get("title", ""), row.get("description", ""), " ".join(row.get("keywords") or []))))
-            db("pinterest_pins", "PATCH", {"board_name": board_name}, "id=eq." + str(row["id"]) + "&board_name=is.null")
+            board_name = board_for_topic(
+                " ".join((title, row.get("title", ""), row.get("description", ""),
+                          " ".join(row.get("keywords") or [])))
+            )
+            db("pinterest_pins", "PATCH", {"board_name": board_name},
+               "id=eq." + str(row["id"]) + "&board_name=is.null")
             row["board_name"] = board_name
+
     unrendered = [row for row in existing if not row.get("image_url")]
     render_task_queued = False
     render_enabled = os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
@@ -609,6 +612,9 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
     return {
         "created": len(created),
         "present": len(existing),
+        "commercial_ready": sum(1 for row in existing if row.get("pin_type") == "commercial"
+                                and verified and row.get("destination_url") == product_url),
+        "commercial_blocked": not verified,
         "unrendered": len(unrendered),
         "render_task_queued": render_task_queued,
     }
@@ -688,7 +694,7 @@ def process_product_scout(task: dict) -> None:
             candidate_id = created[0]["id"]
             candidate_status = candidate_payload["status"]
         pin_state = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
-        if pin_state["present"] and candidate_status == "needs_listing_review":
+        if pin_state["commercial_ready"] and candidate_status == "needs_listing_review":
             db("agent_product_candidates", "PATCH", {"status": "pin_drafts_created"}, "id=eq." + str(candidate_id))
         db("agent_tasks", "PATCH", {
             "status": "completed",
@@ -697,6 +703,8 @@ def process_product_scout(task: dict) -> None:
                 "amazon_search_url": search,
                 "pin_drafts_created": pin_state["created"],
                 "pin_drafts_present": pin_state["present"],
+                "commercial_drafts_ready": pin_state["commercial_ready"],
+                "commercial_drafts_blocked_pending_listing_verification": pin_state["commercial_blocked"],
                 "pin_graphics_pending": pin_state["unrendered"],
                 "graphics_queued": pin_state["render_task_queued"],
                 "listing_verification_required_for_product_claims": True,
