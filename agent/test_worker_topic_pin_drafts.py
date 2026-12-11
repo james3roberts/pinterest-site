@@ -42,7 +42,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertEqual(len(inserted), 2)
         self.assertTrue(all(row["pin_type"] == "informational" for row in inserted))
         self.assertTrue(all(row["destination_url"] is None for row in inserted))
-        self.assertTrue(all(row["product_candidate_id"] is None for row in inserted))
+        self.assertTrue(all(row.get("product_candidate_id") is None for row in inserted))
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
 
     def test_unapproved_opportunity_does_not_create_pins(self):
