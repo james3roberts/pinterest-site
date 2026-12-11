@@ -54,11 +54,13 @@ def _item_record(item):
     price = item.get("price") or {}
     seller = item.get("seller") or {}
     shipping = item.get("shippingOptions") or []
+    aspects = item.get("localizedAspects") or []
+    brand = next((str(row.get("value") or "")[:120] for row in aspects
+                  if str(row.get("name") or "").strip().lower() == "brand"), None)
     return {
         "provider_item_id": str(item.get("itemId") or ""),
         "product_title": str(item.get("title") or "").strip()[:500],
-        "brand": str((item.get("localizedAspects") or [{}])[0].get("value") or "")[:120]
-            if (item.get("localizedAspects") or [{}])[0].get("name", "").lower() == "brand" else None,
+        "brand": brand,
         "item_url": str(item.get("itemWebUrl") or ""),
         "price": price.get("value"),
         "currency": price.get("currency"),
@@ -109,5 +111,10 @@ def search_products(query, *, limit=12, opener=None):
         opener=opener,
     )
     records = [_item_record(item) for item in result.get("itemSummaries", [])]
-    records = [row for row in records if row["provider_item_id"] and row["product_title"] and row["item_url"].startswith("https://")]
+    records = [row for row in records if row["provider_item_id"] and row["product_title"]
+               and urllib.parse.urlparse(row["item_url"]).scheme == "https"
+               and (urllib.parse.urlparse(row["item_url"]).hostname or "").lower().endswith(".ebay.com")
+               or (row["provider_item_id"] and row["product_title"]
+                   and urllib.parse.urlparse(row["item_url"]).scheme == "https"
+                   and (urllib.parse.urlparse(row["item_url"]).hostname or "").lower() == "ebay.com")]
     return sorted(records, key=lambda row: row["discovery_score"], reverse=True)
