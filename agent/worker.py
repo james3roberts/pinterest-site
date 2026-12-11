@@ -1327,6 +1327,64 @@ def startup_recovery_with_retry(max_attempts: int | None = None) -> bool:
     return False
 
 
+
+def repair_legacy_unverified_commercial_drafts() -> dict:
+    """Safely downgrade legacy commercial drafts whose candidate lacks a verified listing.
+
+    Runs once at worker startup. Only agent-generated Pins still in draft status
+    are eligible; queued, approved, publishing, published, and manual Pins are
+    never modified.
+    """
+    candidates = db(
+        "agent_product_candidates", "GET", None,
+        "select=id,status,asin,amazon_url,listing_verified_at"
+        "&status=in.(pin_drafts_created,needs_listing_review)&limit=500",
+    ) or []
+    repaired = 0
+    candidates_reset = 0
+    skipped_verified = 0
+    for candidate in candidates:
+        if verified_amazon_product_url(candidate):
+            skipped_verified += 1
+            continue
+        candidate_id = urllib.parse.quote(str(candidate["id"]), safe="")
+        pins = db(
+            "pinterest_pins", "GET", None,
+            "select=id&product_candidate_id=eq." + candidate_id
+            + "&agent_generated=eq.true&pin_type=eq.commercial&status=eq.draft&limit=100",
+        ) or []
+        for pin in pins:
+            changed = db(
+                "pinterest_pins", "PATCH",
+                {
+                    "pin_type": "informational",
+                    "destination_url": None,
+                    "creative_angle": "Informational checklist — product listing not yet verified",
+                },
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&status=eq.draft&pin_type=eq.commercial",
+            )
+            if changed:
+                repaired += 1
+        if candidate.get("status") == "pin_drafts_created":
+            changed = db(
+                "agent_product_candidates", "PATCH",
+                {"status": "needs_listing_review"},
+                "id=eq." + candidate_id + "&status=eq.pin_drafts_created",
+            )
+            if changed:
+                candidates_reset += 1
+    result = {
+        "candidates_checked": len(candidates),
+        "legacy_pins_repaired": repaired,
+        "candidate_statuses_reset": candidates_reset,
+        "verified_candidates_skipped": skipped_verified,
+    }
+    if repaired or candidates_reset:
+        print(f"[{now()}] Repaired legacy unverified commercial drafts: {result}")
+    return result
+
+
 def main() -> None:
     load_env()
     missing = [name for name in ("SUPABASE_URL",) if not os.getenv(name)]
@@ -1339,6 +1397,7 @@ def main() -> None:
         raise SystemExit("POLL_SECONDS must be between 5 and 3600")
     print(f"[{now()}] JRC Market Hunter worker starting")
     startup_recovery_with_retry()
+    repair_legacy_unverified_commercial_drafts()
     last_schedule_check = 0.0
     while True:
         try:
