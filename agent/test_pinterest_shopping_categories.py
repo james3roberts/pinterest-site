@@ -45,7 +45,7 @@ class PinterestShoppingCategoryTests(unittest.TestCase):
                 fetch_product_category_details(categories)
         url = request.call_args.args[0]
         self.assertIn("/trends/product_categories/details?", url)
-        self.assertEqual(url.count("CATEGORY_"), 20)
+        self.assertEqual(url.count("product_categories="), 20)
         self.assertIn("lookback_window=365", url)
 
     def test_combines_metrics_and_category_details_without_claiming_sales(self):
