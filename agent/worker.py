@@ -154,7 +154,9 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 
 from research_scoring import score_term, score_with_evidence
 from opportunity_dedup import find_duplicate_opportunity
-from pinterest_trends import (fetch_trending_keywords, to_research_items,\n                              fetch_trending_product_categories, fetch_product_category_details,\n                              to_product_category_items)
+from pinterest_trends import (fetch_trending_keywords, to_research_items,
+                              fetch_trending_product_categories, fetch_product_category_details,
+                              to_product_category_items)
 from content_pipeline import build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
