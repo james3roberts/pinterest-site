@@ -473,7 +473,8 @@ def process_pinterest_trends_scan(task: dict) -> None:
     """Collect Pinterest shopping categories, category details, and keyword trends."""
     run = get_or_create_research_run(task, "pinterest_trends_scan", 5)
     try:
-        get_pinterest_access_token()\n        options = task.get("input") or {}
+        get_pinterest_access_token()
+        options = task.get("input") or {}
         region = str(options.get("region") or "US").upper()
         source_errors = []
         category_responses = []
@@ -792,7 +793,8 @@ def process_product_scout(task: dict) -> None:
                 "product_discoveries_saved": discovery_count,
                 "product_discovery_provider": None,
                 "product_discovery_error": discovery_error,
-                "product_discovery_is_listing_verification": False,\n                "phase": "pinterest_first",
+                "product_discovery_is_listing_verification": False,
+                "phase": "pinterest_first",
                 "pin_drafts_created": pin_state["created"],
                 "pin_drafts_present": pin_state["present"],
                 "commercial_drafts_ready": pin_state["commercial_ready"],
