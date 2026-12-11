@@ -154,7 +154,7 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
 
 from research_scoring import score_term, score_with_evidence
 from opportunity_dedup import find_duplicate_opportunity
-from pinterest_trends import fetch_trending_keywords, to_research_items
+from pinterest_trends import (fetch_trending_keywords, to_research_items,\n                              fetch_trending_product_categories, fetch_product_category_details,\n                              to_product_category_items)
 from content_pipeline import build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
@@ -353,7 +353,7 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
            f"id=eq.{research_existing[0]['id']}")
     else:
         db("agent_research_items", "POST", research_payload)
-    if opportunity_id:
+    if opportunity_id and not str(item.get("source") or "").startswith("Pinterest"):
         queue_automatic_product_scout(opportunity_id, run_id, score, item.get("source"))
     return bool(niche)
 
@@ -469,57 +469,115 @@ def recover_stale_tasks() -> None:
 
 
 def process_pinterest_trends_scan(task: dict) -> None:
-    """Collect authorized Pinterest keyword trends and retain all raw signals."""
-    run = get_or_create_research_run(task, "pinterest_trends_scan", 1)
+    """Collect Pinterest shopping categories, category details, and keyword trends."""
+    run = get_or_create_research_run(task, "pinterest_trends_scan", 5)
     try:
         options = task.get("input") or {}
-        region = str(options.get("region") or "US")
-        trend_type = str(options.get("trend_type") or "growing")
-        limit = int(options.get("limit") or 50)
-        response = fetch_trending_keywords(
-            region=region,
-            trend_type=trend_type,
-            limit=limit,
-            interests=options.get("interests"),
-            genders=options.get("genders"),
-            ages=options.get("ages"),
-            normalize_against_group=bool(options.get("normalize_against_group", False)),
-        )
-        signals = to_research_items(response, region=region, trend_type=trend_type)
+        region = str(options.get("region") or "US").upper()
+        source_errors = []
+        category_responses = []
+        category_names = []
+
+        # Three independent rankings reveal what is attracting engagement,
+        # outbound clicks, and saves. A failure in one metric does not discard the others.
+        for metric in ("ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"):
+            try:
+                rows = fetch_trending_product_categories(
+                    region=region,
+                    engagement_type=metric,
+                    verticals=options.get("verticals"),
+                    ages=options.get("ages"),
+                    genders=options.get("genders"),
+                )
+                category_responses.append(rows)
+                category_names.extend(
+                    str(row.get("product_category") or "").strip()
+                    for row in rows if row.get("product_category")
+                )
+            except Exception as exc:
+                source_errors.append({"source": f"Pinterest shopping categories ({metric})", "error": str(exc)[:500]})
+
+        details = []
+        unique_categories = list(dict.fromkeys(category_names))[:20]
+        if unique_categories:
+            try:
+                details = fetch_product_category_details(
+                    unique_categories,
+                    region=region,
+                    lookback_window=int(options.get("lookback_window") or 365),
+                    engagement_type="ENGAGEMENT",
+                )
+            except Exception as exc:
+                source_errors.append({"source": "Pinterest shopping category details", "error": str(exc)[:500]})
+
+        category_signals = to_product_category_items(category_responses, details, region=region)
+        keyword_signals = []
+        if options.get("include_keywords", True):
+            try:
+                keyword_response = fetch_trending_keywords(
+                    region=region,
+                    trend_type=str(options.get("trend_type") or "growing"),
+                    limit=max(1, min(int(options.get("limit") or 50), 50)),
+                    interests=options.get("interests"),
+                    genders=options.get("genders"),
+                    ages=options.get("ages"),
+                    normalize_against_group=bool(options.get("normalize_against_group", False)),
+                )
+                keyword_signals = to_research_items(
+                    keyword_response,
+                    region=region,
+                    trend_type=str(options.get("trend_type") or "growing"),
+                )
+            except Exception as exc:
+                source_errors.append({"source": "Pinterest trending keywords", "error": str(exc)[:500]})
+
+        signals = category_signals + keyword_signals
+        if not signals:
+            raise RuntimeError("Pinterest returned no usable shopping-category or keyword data: " + json.dumps(source_errors))
+
         qualified_count = 0
         for signal in signals:
             if upsert_opportunity(signal, run["id"]):
                 qualified_count += 1
+
         db("agent_research_runs", "PATCH", {
             "status": "completed",
             "completed_at": now(),
             "summary": (
-                f"Saved {len(signals)} raw Pinterest keyword trends; "
-                f"{qualified_count} met the initial commercial-intent screen."
+                f"Saved {len(category_signals)} Pinterest shopping categories and "
+                f"{len(keyword_signals)} Pinterest keyword trends; {qualified_count} passed the initial topic screen."
             ),
             "metrics": {
                 "signals_collected": len(signals),
+                "shopping_categories": len(category_signals),
+                "keyword_trends": len(keyword_signals),
+                "category_details": len(details),
                 "raw_signals_saved": len(signals),
                 "qualified_opportunities": qualified_count,
                 "region": region,
-                "trend_type": trend_type,
-                "filters": {
-                    "interests": options.get("interests") or [],
-                    "genders": options.get("genders") or [],
-                    "ages": options.get("ages") or [],
-                },
-                "sources_attempted": 1,
+                "category_metrics_requested": ["ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"],
+                "source_errors": source_errors,
+                "sources_attempted": 5,
             },
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {
             "status": "completed",
-            "result": {"run_id": run["id"], "signals_collected": len(signals)},
+            "result": {
+                "run_id": run["id"],
+                "signals_collected": len(signals),
+                "shopping_categories": len(category_signals),
+                "keyword_trends": len(keyword_signals),
+                "source_errors": source_errors,
+            },
             "completed_at": now(),
+            "error_message": None,
         }, f"id=eq.{task['id']}")
         log(task["id"], "pinterest_trends_scan_completed", {
-            "run_id": run["id"], "signals": len(signals), "qualified": qualified_count
+            "run_id": run["id"], "signals": len(signals),
+            "categories": len(category_signals), "keywords": len(keyword_signals),
+            "qualified": qualified_count, "source_errors": source_errors,
         })
-        print(f"[{now()}] Pinterest Trends scan complete: {len(signals)} signals")
+        print(f"[{now()}] Pinterest discovery complete: {len(category_signals)} shopping categories, {len(keyword_signals)} keywords")
     except Exception as exc:
         message = str(exc)[:1500]
         db("agent_research_runs", "PATCH", {
@@ -529,7 +587,8 @@ def process_pinterest_trends_scan(task: dict) -> None:
             "status": "failed", "error_message": message, "completed_at": now()
         }, f"id=eq.{task['id']}")
         log(task["id"], "pinterest_trends_scan_failed", {"error": message})
-        print(f"[{now()}] Pinterest Trends scan failed: {message}")
+        print(f"[{now()}] Pinterest discovery failed: {message}")
+
 
 def create_article_draft_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
     """Create one editable, unpublished guide draft for a product-topic candidate."""
@@ -1331,27 +1390,28 @@ def ensure_scheduled_pin_analytics_sync() -> None:
         print(f"[{now()}] Queued daily Pinterest Pin analytics refresh")
 
 
-def ensure_scheduled_market_scan() -> None:
-    """Queue a free Google Trends scan once per configured interval (24h by default)."""
+def ensure_scheduled_pinterest_trends_scan() -> None:
+    """Queue one official Pinterest shopping-discovery scan per configured interval."""
     hours = max(1, int(os.getenv("AUTO_SCAN_INTERVAL_HOURS", "24")))
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     recent = db("agent_research_runs", "GET", None,
-        "select=id&run_type=eq.market_scan&status=eq.completed&created_at=gte."
+        "select=id&run_type=eq.pinterest_trends_scan&status=eq.completed&created_at=gte."
         + urllib.parse.quote(since, safe=":") + "&limit=1")
-    # A failed scan should retry, but not every five-minute scheduler tick.
     retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
     recent_failure = db("agent_research_runs", "GET", None,
-        "select=id&run_type=eq.market_scan&status=eq.failed&created_at=gte."
+        "select=id&run_type=eq.pinterest_trends_scan&status=eq.failed&created_at=gte."
         + urllib.parse.quote(retry_after, safe=":") + "&limit=1")
     pending = db("agent_tasks", "GET", None,
-        "select=id&task_type=eq.market_scan&status=in.(pending,in_progress)&limit=1")
+        "select=id&task_type=eq.pinterest_trends_scan&status=in.(pending,in_progress)&limit=1")
     if not recent and not recent_failure and not pending:
         db("agent_tasks", "POST", {
-            "task_type": "market_scan",
+            "task_type": "pinterest_trends_scan",
             "status": "pending",
-            "input": {"requested_from": "automatic_daily_schedule"},
+            "input": {"requested_from": "automatic_pinterest_discovery", "region": "US",
+                      "trend_type": "growing", "limit": 50, "include_keywords": True},
         })
-        print(f"[{now()}] Queued scheduled market scan")
+        print(f"[{now()}] Queued scheduled Pinterest shopping-discovery scan")
+
 
 def startup_recovery_with_retry(max_attempts: int | None = None) -> bool:
     """Retry the initial Supabase recovery if the network is not ready at boot."""
@@ -1444,7 +1504,7 @@ def main() -> None:
     while True:
         try:
             if time.time() - last_schedule_check >= 300:
-                ensure_scheduled_market_scan()
+                ensure_scheduled_pinterest_trends_scan()
                 ensure_scheduled_pin_analytics_sync()
                 ensure_daily_pin_plan()
                 last_schedule_check = time.time()
