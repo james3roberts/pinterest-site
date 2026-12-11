@@ -21,6 +21,7 @@ export default function ProductScout() {
   const [opportunities, setOpportunities] = useState([]);
   const [researchSignals, setResearchSignals] = useState([]);
   const [candidates, setCandidates] = useState([]);
+  const [discoveries, setDiscoveries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
@@ -29,14 +30,16 @@ export default function ProductScout() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [opp, signals, cand] = await Promise.all([
+    const [opp, signals, cand, found] = await Promise.all([
       supabase.from("agent_opportunities").select("id,niche,opportunity_title,score,status,score_explanation,evidence").in("status", ["discovered", "approved"]).order("score", { ascending: false }).limit(30),
       supabase.from("agent_research_items").select("id,headline,summary,source_name,observed_at,metadata").eq("source_name", "Pinterest Trends (manual import)").order("observed_at", { ascending: false }).limit(30),
       supabase.from("agent_product_candidates").select("*").order("created_at", { ascending: false }).limit(50),
+      supabase.from("agent_product_discoveries").select("*").order("discovery_score", { ascending: false }).order("discovered_at", { ascending: false }).limit(100),
     ]);
     if (opp.error) setError(opp.error.message); else setOpportunities(opp.data || []);
     if (signals.error) setError(signals.error.message); else setResearchSignals(signals.data || []);
     if (cand.error) setError(cand.error.message); else setCandidates(cand.data || []);
+    if (found.error) setError(found.error.message); else setDiscoveries(found.data || []);
     setLoading(false);
   }, []);
 
@@ -52,7 +55,7 @@ export default function ProductScout() {
       input: { opportunity_id: opportunity.id, requested_from: "product_scout_dashboard" },
     });
     if (insertError) setError(insertError.message);
-    else setNotice("Product research queued. The Ubuntu worker will create an Amazon search lead when it picks up the task.");
+    else setNotice("Product discovery queued. The worker will search an authorized product-data source and save individual listings when it picks up the task.");
     setBusy("");
   }
 
@@ -64,7 +67,7 @@ export default function ProductScout() {
       input: { research_item_id: signal.id, requested_from: "product_scout_dashboard" },
     });
     if (insertError) setError(insertError.message);
-    else setNotice("Exploratory product research queued. The worker will create a linked Amazon search lead; this does not qualify the trend as a sales opportunity.");
+    else setNotice("Exploratory product discovery queued. The worker will search for individual listings; this does not qualify the trend as a sales opportunity.");
     setBusy("");
   }
 
@@ -244,19 +247,19 @@ export default function ProductScout() {
       </header>
       <div className="mx-auto max-w-7xl space-y-6 px-5 py-8">
         <section className="rounded-xl border border-amber-200 bg-white p-5">
-          <h2 className="font-bold text-stone-900">Amazon listing verification</h2>
-          <p className="mt-1 text-sm text-stone-600">The agent creates Amazon search leads. It does not scrape Amazon or invent ratings, review counts, prices, or delivery dates. Product images must come from an authorized API or a manufacturer/source whose terms permit reuse; do not copy Amazon listing images manually. Shipping is destination-specific and can change.</p>
+          <h2 className="font-bold text-stone-900">Product discovery and listing verification</h2>
+          <p className="mt-1 text-sm text-stone-600">The worker can discover individual listings through the authorized eBay Browse API when its credentials are configured. Provider results are research candidates only: they do not verify an Amazon listing, establish affiliate eligibility, or authorize a Pin destination. The agent does not scrape Amazon or invent product facts. Retailer images are not copied.</p>
         </section>
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
         <section className="rounded-xl border border-stone-200 bg-white">
-          <div className="border-b border-stone-100 p-5"><h2 className="font-bold">Promising opportunities</h2><p className="text-sm text-stone-500">Turn a market signal into an Amazon product search.</p></div>
+          <div className="border-b border-stone-100 p-5"><h2 className="font-bold">Promising opportunities</h2><p className="text-sm text-stone-500">Turn a market signal into actual product listings using the configured discovery provider.</p></div>
           {loading ? <p className="p-5 text-sm text-stone-500">Loading…</p> : opportunities.length === 0 ? <p className="p-5 text-sm text-stone-500">No opportunities yet. Run a market scan first.</p> : <div className="divide-y divide-stone-100">{rankedOpportunities.map((opp, index) => <div key={opp.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center"><div><p className="font-semibold text-stone-900">{opp.opportunity_title}</p><p className="text-xs font-semibold text-orange-700">Priority #{index + 1} · {opp.priority.score}/100</p><p className="text-xs text-stone-500">{opp.priority.rationale}</p><p className="text-xs text-stone-500">{opp.niche} · signal score {Number(opp.score).toFixed(0)} · {opp.status}</p>
 <p className="mt-1 text-xs text-stone-500">Buyer intent {opp.score_explanation?.buyer_intent_score ?? "—"}/100 · Product fit {opp.score_explanation?.product_fit_score ?? "—"}/100 · Evidence {opp.score_explanation?.evidence_quality_score ?? "—"}/100 · Affiliate route: unverified</p>
 <p className="text-xs text-stone-500">Evidence freshness: {opp.score_explanation?.evidence_freshness_score ?? "—"}/20 · Latest observation: {opp.score_explanation?.latest_observation_age_days == null ? "unknown" : Math.round(opp.score_explanation.latest_observation_age_days) + " days ago"}</p>
 <p className="text-xs text-stone-400">Recorded sources: {evidenceSourceLabels(opp.evidence).length || 0}{evidenceSourceLabels(opp.evidence).length ? " · " + evidenceSourceLabels(opp.evidence).join(", ") : ""}</p>
 <p className="text-xs text-stone-400">{opp.score_explanation?.qualification_reason || "Research signal only; product and affiliate checks are still required."}</p>
-</div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Queue Amazon product search"}</button></div>)}</div>}
+</div><button onClick={() => createLead(opp)} disabled={!!busy} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{busy === opp.id ? "Creating…" : "Run product discovery"}</button></div>)}</div>}
         </section>
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="border-b border-stone-100 p-5"><h2 className="font-bold text-stone-900">Pinterest trends to investigate</h2><p className="text-sm text-stone-500">These imported signals are not qualified opportunities. Queue one to create a linked product-search lead and manually investigate whether real products and monetization paths exist.</p></div>
@@ -264,9 +267,13 @@ export default function ProductScout() {
             const audience = [signal.metadata?.age_group, signal.metadata?.gender].filter(Boolean).join(" · ");
             return <div key={signal.id} className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
               <div className="min-w-0"><p className="font-semibold text-stone-900">{signal.headline}</p><p className="mt-1 text-xs text-stone-500">{signal.metadata?.category || "Unspecified category"}{signal.metadata?.growth ? " · " + signal.metadata.growth : ""}{signal.metadata?.metric_label ? " · Ranked by " + signal.metadata.metric_label : ""}{audience ? " · " + audience : ""}</p>{signal.summary && <p className="mt-1 text-xs text-stone-500">{signal.summary}</p>}</div>
-              <button onClick={() => createSignalLead(signal)} disabled={!!busy} className="shrink-0 rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-50">{busy === signal.id ? "Queueing…" : "Investigate products"}</button>
+              <button onClick={() => createSignalLead(signal)} disabled={!!busy} className="shrink-0 rounded-lg border border-orange-300 px-4 py-2 text-sm font-bold text-orange-700 disabled:opacity-50">{busy === signal.id ? "Queueing…" : "Discover actual products"}</button>
             </div>;
           })}</div>}
+        </section>
+        <section className="space-y-3">
+          <div><h2 className="text-xl font-bold text-stone-900">Discovered products</h2><p className="text-sm text-stone-500">Individual listings returned by the authorized provider, ranked by listing quality signals. These are not verified Amazon products or affiliate-ready destinations.</p></div>
+          {discoveries.length === 0 ? <div className="rounded-xl border border-stone-200 bg-white p-5 text-sm text-stone-500">No individual products discovered yet. Queue an opportunity above. If the worker reports that the provider is not configured, add the eBay application keys to the private Ubuntu agent/.env file and rerun the task.</div> : <div className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">{discoveries.map((item) => <article key={item.id} className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"><div className="min-w-0"><p className="font-semibold text-stone-900">{item.product_title}</p><p className="text-xs text-stone-500">{item.provider === "ebay_browse" ? "eBay Browse API" : item.provider} · {item.condition || "Condition not supplied"} · discovery score {Number(item.discovery_score || 0).toFixed(0)}/100</p><p className="text-xs text-stone-500">{item.price != null ? (item.currency || "USD") + " " + Number(item.price).toFixed(2) : "Price not supplied"}{item.seller_username ? " · Seller: " + item.seller_username : ""}{item.seller_feedback_percentage != null ? " · " + item.seller_feedback_percentage + "% feedback" : ""}</p><p className="text-xs text-stone-400">Listing discovery only · {new Date(item.discovered_at).toLocaleString()}</p></div><a href={item.item_url} target="_blank" rel="noreferrer" className="h-fit shrink-0 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Inspect source listing ↗</a></article>)}</div>}
         </section>
         <section className="space-y-4">
           <div><h2 className="text-xl font-bold text-stone-900">Product candidates</h2><p className="text-sm text-stone-500">Check the exact listing before creating product-related drafts. Listing verification and affiliate approval are separate; this screen does not create affiliate tracking links.</p></div>
