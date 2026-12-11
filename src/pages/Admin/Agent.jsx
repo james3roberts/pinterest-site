@@ -163,7 +163,7 @@ export default function Agent() {
             <h1 className="mt-1 text-2xl font-bold text-stone-900">JRC Market Hunter</h1>
             <p className="mt-1 text-sm text-stone-500">Research, opportunity memory, and content planning</p>
           </div>
-          <div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin/product-scout" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Product Scout</Link><Link to="/admin" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">Dashboard</Link></div>
+          <div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">Dashboard</Link></div>
         </div>
       </header>
 
