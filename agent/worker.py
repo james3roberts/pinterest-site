@@ -592,6 +592,70 @@ def process_pinterest_trends_scan(task: dict) -> None:
         print(f"[{now()}] Pinterest discovery failed: {message}")
 
 
+def process_topic_pin_drafts(task: dict) -> None:
+    """Create source-honest informational Pins directly from an approved Pinterest topic."""
+    try:
+        options = task.get("input") or {}
+        opportunity_id = str(options.get("opportunity_id") or "").strip()
+        if not opportunity_id:
+            raise ValueError("topic_pin_drafts task requires input.opportunity_id")
+        rows = db(
+            "agent_opportunities", "GET", None,
+            "select=id,opportunity_title,niche,status,score,evidence&id=eq."
+            + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
+        )
+        if not rows:
+            raise ValueError(f"Opportunity not found: {opportunity_id}")
+        opportunity = rows[0]
+        if opportunity.get("status") != "approved":
+            raise ValueError("Approve the Pinterest opportunity before generating its topic Pins.")
+
+        existing = db(
+            "pinterest_pins", "GET", None,
+            "select=id,title&opportunity_id=eq." + urllib.parse.quote(opportunity_id, safe="")
+            + "&agent_generated=eq.true&order=created_at.asc",
+        ) or []
+        drafts = build_informational_pin_drafts(
+            opportunity["opportunity_title"],
+            max_drafts=os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2"),
+        )
+        known = {str(row.get("title") or "").strip().casefold() for row in existing}
+        missing = []
+        for draft in drafts:
+            if draft["title"].strip().casefold() in known:
+                continue
+            draft["opportunity_id"] = opportunity_id
+            draft["board_name"] = draft.get("board_name") or board_for_topic(
+                " ".join((opportunity["opportunity_title"], opportunity.get("niche") or ""))
+            )
+            draft["destination_url"] = None
+            draft["pin_type"] = "informational"
+            draft["agent_generated"] = True
+            missing.append(draft)
+
+        created = db("pinterest_pins", "POST", missing) if missing else []
+        result = {
+            "opportunity_id": opportunity_id,
+            "topic": opportunity["opportunity_title"],
+            "pin_drafts_created": len(created or []),
+            "pin_drafts_present": len(existing) + len(created or []),
+            "destination_policy": "No retailer or affiliate destination; informational Pinterest topic content only.",
+        }
+        db("agent_tasks", "PATCH", {
+            "status": "completed", "result": result, "completed_at": now(),
+            "error_message": None,
+        }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
+        log(task["id"], "pinterest_topic_pin_drafts_created", result)
+        print(f"[{now()}] Created {len(created or [])} Pinterest topic Pins for {opportunity['opportunity_title']}")
+    except Exception as exc:
+        message = str(exc)[:1200]
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": message, "completed_at": now(),
+        }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
+        log(task["id"], "pinterest_topic_pin_drafts_failed", {"error": message})
+        print(f"[{now()}] Pinterest topic Pin drafting failed: {message}")
+
+
 def create_article_draft_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
     """Create one editable, unpublished guide draft for a product-topic candidate."""
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
@@ -1261,7 +1325,7 @@ def process_pin_analytics_sync(task: dict) -> None:
 
 
 def run_once() -> bool:
-    task_types = "market_scan,pinterest_trends_scan,product_scout,pin_analytics_sync"
+    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync"
     if os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"):
         task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
@@ -1296,6 +1360,8 @@ def run_once() -> bool:
         process_scan(task)
     elif task["task_type"] == "pinterest_trends_scan":
         process_pinterest_trends_scan(task)
+    elif task["task_type"] == "topic_pin_drafts":
+        process_topic_pin_drafts(task)
     elif task["task_type"] == "product_scout":
         process_product_scout(task)
     elif task["task_type"] == "pin_render":
