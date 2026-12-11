@@ -215,8 +215,14 @@ export default function Agent() {
             <div><h2 className="font-bold text-stone-900">Raw research signals</h2><p className="text-xs text-stone-500">Every collected trend is retained, including unclassified signals that may reveal a new niche.</p></div>
             <span className="text-xs text-stone-400">{researchItems.length} recent</span>
           </div>
-          {researchItems.length === 0 ? <p className="p-6 text-sm text-stone-500">No raw signals saved yet. Run a new scan to populate this feed.</p> : <div className="divide-y divide-stone-100">{researchItems.map((item) => {
+          {researchItems.length === 0 ? <p className="p-6 text-sm text-stone-500">No raw signals saved yet. Run Pinterest discovery to populate this feed.</p> : <div className="divide-y divide-stone-100">{researchItems.map((item) => {
             const qualified = Boolean(item.metadata?.qualified);
+            const categoryMetrics = item.metadata?.metrics || {};
+            const audience = item.metadata?.demographics || {};
+            const audienceParts = [
+              ...Object.entries(audience.gender || {}).map(([key, value]) => "Gender " + key + ": " + value),
+              ...Object.entries(audience.age || {}).map(([key, value]) => "Age " + key + ": " + value),
+            ];
             return <article key={item.id} className="p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2 py-1 text-xs font-semibold ${qualified ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-600"}`}>{qualified ? "Potential opportunity" : "Raw signal"}</span>
@@ -227,6 +233,9 @@ export default function Agent() {
               </div>
               <h3 className="mt-2 font-semibold text-stone-900">{item.headline}</h3>
               {item.summary && <p className="mt-1 text-sm text-stone-600">{item.summary}</p>}
+              {Object.keys(categoryMetrics).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{Object.entries(categoryMetrics).map(([metric, values]) => <span key={metric} className="rounded-md bg-orange-50 px-2 py-1 text-xs text-orange-800">{metric.replaceAll("_", " ")} · MoM {values?.pct_change_mom ?? "—"}% · relative volume {values?.percent_relative_volume ?? "—"}</span>)}</div>}
+              {audienceParts.length > 0 && <p className="mt-2 text-xs text-stone-500">Pinterest audience breakdown: {audienceParts.join(" · ")}</p>}
+              {(item.metadata?.time_series || item.metadata?.predicted_time_series) && <p className="mt-1 text-xs text-stone-500">Trend history points: {Object.keys(item.metadata?.time_series || {}).length} · Forecast points: {Object.keys(item.metadata?.predicted_time_series || {}).length}</p>}
               {item.metadata?.score_explanation?.qualification_reason && <p className="mt-2 text-xs text-stone-500">{item.metadata.score_explanation.qualification_reason}</p>}
               <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-stone-400">
                 <span>{new Date(item.observed_at).toLocaleString()}</span>
