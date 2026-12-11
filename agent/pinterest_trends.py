@@ -32,7 +32,7 @@ def _access_token() -> str:
     return token
 
 
-def _request_json(url: str, token: str) -> dict[str, Any]:
+def _request_json(url: str, token: str) -> Any:
     request = urllib.request.Request(
         url,
         headers={
@@ -63,7 +63,7 @@ def _request_json(url: str, token: str) -> dict[str, Any]:
         data = json.loads(payload.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise PinterestAPIError("Pinterest API returned invalid JSON.") from None
-    if not isinstance(data, dict):
+    if not isinstance(data, (dict, list)):
         raise PinterestAPIError("Pinterest API returned an unexpected response.")
     return data
 
@@ -174,3 +174,145 @@ def to_research_items(
             },
         })
     return items
+
+
+
+def _response_rows(response: Any, key: str | None = None) -> list[dict[str, Any]]:
+    """Accept Pinterest's documented bare-array responses and wrapped list responses."""
+    rows = response.get(key, []) if isinstance(response, dict) and key else response
+    if isinstance(rows, dict) and key is None:
+        rows = rows.get("data", [])
+    if not isinstance(rows, list):
+        return []
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def fetch_trending_product_categories(
+    *,
+    region: str = "US",
+    engagement_type: str = "ENGAGEMENT",
+    verticals: list[str] | None = None,
+    ages: list[str] | None = None,
+    genders: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch Pinterest's ranked shopping categories using the official v5 endpoint."""
+    region = region.strip().upper()
+    engagement_type = engagement_type.strip().upper()
+    if region not in {"US", "GB+IE", "CA"}:
+        raise ValueError("region must be US, GB+IE, or CA")
+    if engagement_type not in {"ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"}:
+        raise ValueError("engagement_type must be ENGAGEMENT, OUTBOUND_CLICK, or SAVE")
+    params: list[tuple[str, str]] = [("region", region), ("engagement_type", engagement_type)]
+    for key, values in (("verticals", verticals), ("ages", ages), ("genders", genders)):
+        for value in values or []:
+            cleaned = str(value).strip()
+            if cleaned:
+                params.append((key, cleaned))
+    url = f"{API_BASE}/trends/product_categories/trending?{urllib.parse.urlencode(params)}"
+    return _response_rows(_request_json(url, _access_token()))
+
+
+def fetch_product_category_details(
+    product_categories: list[str],
+    *,
+    region: str = "US",
+    lookback_window: int = 365,
+    engagement_type: str = "ENGAGEMENT",
+) -> list[dict[str, Any]]:
+    """Fetch demographic, related-search, and historical details for up to 20 categories."""
+    categories = list(dict.fromkeys(str(value).strip() for value in product_categories if str(value).strip()))
+    if not categories:
+        return []
+    if len(categories) > 20:
+        categories = categories[:20]
+    region = region.strip().upper()
+    if region not in {"US", "GB+IE", "CA"}:
+        raise ValueError("region must be US, GB+IE, or CA")
+    if int(lookback_window) not in {90, 180, 365, 730}:
+        raise ValueError("lookback_window must be 90, 180, 365, or 730")
+    if engagement_type not in {"ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"}:
+        raise ValueError("engagement_type must be ENGAGEMENT, OUTBOUND_CLICK, or SAVE")
+    params = urllib.parse.urlencode(
+        [("product_categories", category) for category in categories]
+        + [("region", region), ("lookback_window", str(int(lookback_window))), ("engagement_type", engagement_type)]
+    )
+    url = f"{API_BASE}/trends/product_categories/details?{params}"
+    return _response_rows(_request_json(url, _access_token()))
+
+
+def _category_title(value: str) -> str:
+    return " ".join(part.capitalize() for part in str(value or "").replace("&", " and ").replace("_", " ").split())
+
+
+def to_product_category_items(
+    category_responses: list[Any],
+    detail_rows: list[dict[str, Any]] | None = None,
+    *,
+    region: str = "US",
+) -> list[dict[str, Any]]:
+    """Combine engagement, outbound-click, save, and detail responses into one signal per category."""
+    combined: dict[str, dict[str, Any]] = {}
+    for response in category_responses:
+        for row in _response_rows(response):
+            category = str(row.get("product_category") or "").strip()
+            if not category:
+                continue
+            item = combined.setdefault(category, {
+                "category": category,
+                "pinterest_product_category_id": row.get("pinterest_product_category_id"),
+                "verticals": row.get("verticals") or [],
+                "metrics": {},
+            })
+            metric = str(row.get("engagement_type") or "ENGAGEMENT").upper()
+            item["metrics"][metric] = {
+                "pct_change_mom": row.get("pct_change_mom"),
+                "percent_relative_volume": row.get("percent_relative_volume"),
+            }
+    details_by_category = {
+        str(row.get("product_category") or "").strip(): row
+        for row in (detail_rows or []) if row.get("product_category")
+    }
+    output = []
+    for category, item in combined.items():
+        detail = details_by_category.get(category, {})
+        metrics = item["metrics"]
+        label = _category_title(category)
+        highlights = detail.get("metrics_highlights") or {}
+        detail_demographics = detail.get("demographics") or {}
+        summary_parts = [f"Pinterest shopping category in {region}."]
+        for key, label_metric in (("ENGAGEMENT", "engagement"), ("OUTBOUND_CLICK", "outbound clicks"), ("SAVE", "saves")):
+            metric = metrics.get(key)
+            detail_key = {"ENGAGEMENT": "engagement", "OUTBOUND_CLICK": "outbound_clicks", "SAVE": "pin_saves"}[key]
+            pct = metric.get("pct_change_mom") if metric else (highlights.get(detail_key) or {}).get("pct_change_mom")
+            if isinstance(pct, (int, float)):
+                summary_parts.append(f"{label_metric} month-over-month change: {pct}%.")
+        related = detail.get("related_searches") or []
+        if related:
+            summary_parts.append("Related searches: " + ", ".join(str(value) for value in related[:8]) + ".")
+        output.append({
+            "title": label,
+            "url": TRENDS_URL,
+            "summary": " ".join(summary_parts)[:900],
+            "source": "Pinterest Shopping Categories API",
+            "metadata": {
+                "record_type": "pinterest_shopping_category",
+                "platform": "Pinterest",
+                "region": region,
+                "pinterest_product_category": category,
+                "pinterest_product_category_id": item.get("pinterest_product_category_id"),
+                "verticals": item.get("verticals") or [],
+                "metrics": metrics,
+                "metrics_highlights": highlights,
+                "demographics": detail_demographics,
+                "related_searches": related,
+                "time_series": detail.get("time_series") or {},
+                "predicted_time_series": detail.get("predicted_time_series") or {},
+                "has_prediction": bool(detail.get("has_prediction", False)),
+                "qualified": False,
+                "measurement_note": (
+                    "Pinterest shopping-category engagement, outbound-click, save, and demographic signals. "
+                    "These are platform interest signals, not confirmed purchases, sales, or product-level conversion data."
+                ),
+            },
+        })
+    return output

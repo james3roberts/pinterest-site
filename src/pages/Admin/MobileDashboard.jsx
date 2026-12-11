@@ -116,40 +116,6 @@ export default function MobileDashboard() {
       return;
     }
 
-    if (status === "approved") {
-      // Avoid duplicate queued work if the user taps twice or returns to the page.
-      const { data: existingTasks, error: taskLookupError } = await supabase
-        .from("agent_tasks")
-        .select("id")
-        .eq("task_type", "product_scout")
-        .in("status", ["pending", "in_progress"])
-        .filter("input->>opportunity_id", "eq", id)
-        .limit(1);
-
-      if (taskLookupError) {
-        setError("Could not check the preparation queue: " + taskLookupError.message);
-        setWorking(false);
-        return;
-      }
-
-      if (!existingTasks?.length) {
-        const { error: queueError } = await supabase.from("agent_tasks").insert({
-          task_type: "product_scout",
-          status: "pending",
-          input: {
-            opportunity_id: id,
-            requested_from: "mobile_dashboard_approval",
-            approved_at: new Date().toISOString(),
-          },
-        });
-        if (queueError) {
-          setError("The opportunity was not approved because the preparation task could not be queued: " + queueError.message);
-          setWorking(false);
-          return;
-        }
-      }
-    }
-
     const { data: updatedOpportunity, error: updateError } = await supabase
       .from("agent_opportunities")
       .update({ status })
@@ -159,18 +125,39 @@ export default function MobileDashboard() {
       .maybeSingle();
 
     if (updateError) {
-      setError(status === "approved"
-        ? "The preparation task is queued, but the opportunity status could not be updated: " + updateError.message
-        : updateError.message);
+      setError(updateError.message);
     } else if (!updatedOpportunity) {
-      setError(status === "approved"
-        ? "The preparation task is queued, but this opportunity was already changed elsewhere. Refresh to see its current status."
-        : "This opportunity was already changed elsewhere. Refresh to see its current status.");
+      setError("This opportunity was already changed elsewhere. Refresh to see its current status.");
+      await refresh();
+    } else if (status === "approved") {
+      const { data: existingTasks, error: taskLookupError } = await supabase
+        .from("agent_tasks")
+        .select("id")
+        .eq("task_type", "topic_pin_drafts")
+        .in("status", ["pending", "in_progress"])
+        .filter("input->>opportunity_id", "eq", id)
+        .limit(1);
+
+      if (taskLookupError) {
+        setError("Opportunity approved, but the Pin drafting queue could not be checked: " + taskLookupError.message);
+      } else if (!existingTasks?.length) {
+        const { error: queueError } = await supabase.from("agent_tasks").insert({
+          task_type: "topic_pin_drafts",
+          status: "pending",
+          input: {
+            opportunity_id: id,
+            requested_from: "mobile_dashboard_approval",
+            approved_at: new Date().toISOString(),
+          },
+        });
+        if (queueError) setError("Opportunity approved, but Pinterest Pin drafting could not be queued: " + queueError.message);
+        else setMessage("Approved. Pinterest-only informational Pin drafts are queued. No Amazon products or affiliate links are involved.");
+      } else {
+        setMessage("Approved. Pinterest topic Pin drafting is already queued.");
+      }
       await refresh();
     } else {
-      setMessage(status === "approved"
-        ? "Approved. Product research, Pin drafts, and graphics have been queued for preparation. Nothing is published and no affiliate links are added automatically."
-        : "Opportunity dismissed.");
+      setMessage("Opportunity dismissed.");
       await refresh();
     }
     setWorking(false);
@@ -193,7 +180,6 @@ export default function MobileDashboard() {
   const actions = [
     { to: "/admin/pins", title: "Review Pins", description: "Copy the ready-to-upload Pin package, save its image, and record manual uploads.", symbol: "01" },
     { to: "/admin/agent", title: "Market Hunter", description: "Explore opportunities and detailed research.", symbol: "02" },
-    { to: "/admin/product-scout", title: "Product Scout", description: "Review product candidates and monetization routes.", symbol: "03" },
     { to: "/admin/articles", title: "Articles & Guides", description: "Edit the shopping guides behind your Pins.", symbol: "04" },
     { to: "/admin", title: "Full Admin Dashboard", description: "Open the complete desktop-style workspace.", symbol: "05" },
   ];

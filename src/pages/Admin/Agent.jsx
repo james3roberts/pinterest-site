@@ -56,20 +56,6 @@ export default function Agent() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function queueScan() {
-    setWorking(true);
-    setNotice("");
-    setError("");
-    const { error: insertError } = await supabase.from("agent_tasks").insert({
-      task_type: "market_scan",
-      status: "pending",
-      input: { source: "admin_dashboard", requested_at: new Date().toISOString() },
-    });
-    if (insertError) setError(insertError.message);
-    else setNotice("Market scan queued. The Ubuntu worker will pick it up when running.");
-    setWorking(false);
-  }
-
   async function queuePinterestScan() {
     setWorking(true);
     setNotice("");
@@ -77,10 +63,10 @@ export default function Agent() {
     const { error: insertError } = await supabase.from("agent_tasks").insert({
       task_type: "pinterest_trends_scan",
       status: "pending",
-      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50 },
+      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true },
     });
     if (insertError) setError(insertError.message);
-    else setNotice("Pinterest Trends API scan queued. It requires an approved API access token in the Ubuntu worker's private agent/.env file.");
+    else setNotice("Pinterest discovery queued. The worker will collect shopping categories ranked by engagement, outbound clicks, and saves, plus category demographics and related searches.");
     setWorking(false);
   }
 
@@ -145,11 +131,22 @@ export default function Agent() {
 
   async function setOpportunityStatus(id, status) {
     const { error: updateError } = await supabase.from("agent_opportunities").update({ status }).eq("id", id);
-    if (updateError) setError(updateError.message);
-    else {
-      setNotice(status === "approved" ? "Opportunity approved for content planning." : "Opportunity dismissed.");
-      await load();
+    if (updateError) {
+      setError(updateError.message);
+      return;
     }
+    if (status === "approved") {
+      const { error: taskError } = await supabase.from("agent_tasks").insert({
+        task_type: "topic_pin_drafts",
+        status: "pending",
+        input: { opportunity_id: id, requested_from: "pinterest_opportunity_approval" },
+      });
+      if (taskError) setError("Opportunity approved, but Pin drafting could not be queued: " + taskError.message);
+      else setNotice("Opportunity approved. Pinterest-only informational Pin drafts are queued; no Amazon products or affiliate links are involved.");
+    } else {
+      setNotice("Opportunity dismissed.");
+    }
+    await load();
   }
 
   const discovered = opportunities.filter((item) => item.status === "discovered").length;
@@ -166,7 +163,7 @@ export default function Agent() {
             <h1 className="mt-1 text-2xl font-bold text-stone-900">JRC Market Hunter</h1>
             <p className="mt-1 text-sm text-stone-500">Research, opportunity memory, and content planning</p>
           </div>
-          <div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin/product-scout" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Product Scout</Link><Link to="/admin" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">Dashboard</Link></div>
+          <div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">Dashboard</Link></div>
         </div>
       </header>
 
@@ -179,12 +176,11 @@ export default function Agent() {
         </section>
 
         <section className="flex flex-col justify-between gap-4 rounded-xl border border-orange-200 bg-white p-5 sm:flex-row sm:items-center">
-          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Queue a scan from your phone. The local Ubuntu worker performs the research and writes findings to Supabase. No computer-side login is required once its service is configured.</p>
+          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run Pinterest-only discovery from your phone. The Ubuntu worker collects shopping categories, category demographics, related searches, and growing keywords, then ranks the findings for JRC.</p>
             {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
           </div>
           <div className="flex shrink-0 flex-col gap-2">
-            <button onClick={queueScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Queue market scan"}</button>
-            <button onClick={queuePinterestScan} disabled={working} className="rounded-lg border border-stone-300 px-5 py-3 text-sm font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-50">Queue Pinterest Trends API scan</button>
+            <button onClick={queuePinterestScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Run Pinterest discovery"}</button>
           </div>
         </section>
 
@@ -219,8 +215,14 @@ export default function Agent() {
             <div><h2 className="font-bold text-stone-900">Raw research signals</h2><p className="text-xs text-stone-500">Every collected trend is retained, including unclassified signals that may reveal a new niche.</p></div>
             <span className="text-xs text-stone-400">{researchItems.length} recent</span>
           </div>
-          {researchItems.length === 0 ? <p className="p-6 text-sm text-stone-500">No raw signals saved yet. Run a new scan to populate this feed.</p> : <div className="divide-y divide-stone-100">{researchItems.map((item) => {
+          {researchItems.length === 0 ? <p className="p-6 text-sm text-stone-500">No raw signals saved yet. Run Pinterest discovery to populate this feed.</p> : <div className="divide-y divide-stone-100">{researchItems.map((item) => {
             const qualified = Boolean(item.metadata?.qualified);
+            const categoryMetrics = item.metadata?.metrics || {};
+            const audience = item.metadata?.demographics || {};
+            const audienceParts = [
+              ...Object.entries(audience.gender || {}).map(([key, value]) => "Gender " + key + ": " + value),
+              ...Object.entries(audience.age || {}).map(([key, value]) => "Age " + key + ": " + value),
+            ];
             return <article key={item.id} className="p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2 py-1 text-xs font-semibold ${qualified ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-600"}`}>{qualified ? "Potential opportunity" : "Raw signal"}</span>
@@ -231,6 +233,9 @@ export default function Agent() {
               </div>
               <h3 className="mt-2 font-semibold text-stone-900">{item.headline}</h3>
               {item.summary && <p className="mt-1 text-sm text-stone-600">{item.summary}</p>}
+              {Object.keys(categoryMetrics).length > 0 && <div className="mt-3 flex flex-wrap gap-2">{Object.entries(categoryMetrics).map(([metric, values]) => <span key={metric} className="rounded-md bg-orange-50 px-2 py-1 text-xs text-orange-800">{metric.replaceAll("_", " ")} · MoM {values?.pct_change_mom ?? "—"}% · relative volume {values?.percent_relative_volume ?? "—"}</span>)}</div>}
+              {audienceParts.length > 0 && <p className="mt-2 text-xs text-stone-500">Pinterest audience breakdown: {audienceParts.join(" · ")}</p>}
+              {(item.metadata?.time_series || item.metadata?.predicted_time_series) && <p className="mt-1 text-xs text-stone-500">Trend history points: {Object.keys(item.metadata?.time_series || {}).length} · Forecast points: {Object.keys(item.metadata?.predicted_time_series || {}).length}</p>}
               {item.metadata?.score_explanation?.qualification_reason && <p className="mt-2 text-xs text-stone-500">{item.metadata.score_explanation.qualification_reason}</p>}
               <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-stone-400">
                 <span>{new Date(item.observed_at).toLocaleString()}</span>
