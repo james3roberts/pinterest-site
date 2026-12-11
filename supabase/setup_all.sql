@@ -1,5 +1,6 @@
 -- JRC Market Hunter: consolidated database setup
 -- Run this entire file once in the Supabase SQL Editor.
+-- Includes migrations 001–013 in order. The individual files remain the source-of-truth history.
 -- Prerequisite: the existing JRC base schema migration 202611010001_initial_schema.sql
 -- must already be applied. Do not also run the twelve individual files after this.
 
