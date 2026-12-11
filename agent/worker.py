@@ -1325,7 +1325,7 @@ def process_pin_analytics_sync(task: dict) -> None:
 
 
 def run_once() -> bool:
-    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync"
+    task_types = "pinterest_trends_scan,topic_pin_drafts,pin_analytics_sync"
     if os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"):
         task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
