@@ -6,29 +6,21 @@ from content_pipeline import build_informational_pin_drafts, build_pin_drafts
 
 
 class ProductScoutPipelineTests(unittest.TestCase):
-    def test_opportunity_creates_five_linked_and_two_informational_pins_and_render_task(self):
+    def test_unverified_opportunity_creates_only_two_informational_pins(self):
         calls = []
         pin_rows = []
 
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
             if table == "agent_opportunities" and method == "GET":
-                return [{
-                    "id": "opportunity-1",
-                    "niche": "Kitchen",
-                    "opportunity_title": "insulated lunch bags",
-                    "score": 52,
-                }]
+                return [{"id": "opportunity-1", "niche": "Kitchen",
+                         "opportunity_title": "insulated lunch bags", "score": 52}]
             if table == "agent_research_items" and method == "GET":
-                return [{
-                    "id": "signal-1",
-                    "source_name": "Google Trends RSS",
-                    "source_url": "https://trends.google.com/trending",
-                    "headline": "insulated lunch bags",
-                    "summary": "A discovery signal, not product evidence",
-                    "observed_at": "2026-12-06T12:00:00Z",
-                    "metadata": {},
-                }]
+                return [{"id": "signal-1", "source_name": "Google Trends RSS",
+                         "source_url": "https://trends.google.com/trending",
+                         "headline": "insulated lunch bags",
+                         "summary": "A discovery signal, not product evidence",
+                         "observed_at": "2026-12-06T12:00:00Z", "metadata": {}}]
             if table == "agent_product_candidates" and method == "GET":
                 return []
             if table == "agent_product_candidates" and method == "POST":
@@ -57,33 +49,26 @@ class ProductScoutPipelineTests(unittest.TestCase):
             return []
 
         task = {"id": "task-1", "input": {"opportunity_id": "opportunity-1"}}
-        with patch.object(worker, "db", side_effect=fake_db), \
+        with patch.object(worker, "db", side_effect=fake_db), \\
              patch.object(worker, "log"):
             worker.process_product_scout(task)
 
-        self.assertEqual(len(pin_rows), 7)
+        self.assertEqual(len(pin_rows), 2)
         self.assertTrue(all(row["agent_generated"] for row in pin_rows))
         self.assertTrue(all(row["status"] == "draft" for row in pin_rows))
-        commercial = [row for row in pin_rows if row.get("pin_type") == "commercial"]
-        informational = [row for row in pin_rows if row.get("pin_type") == "informational"]
-        self.assertEqual(len(commercial), 5)
-        self.assertEqual(len(informational), 2)
-        self.assertTrue(all(row["destination_url"].startswith("https://www.amazon.com/s?") for row in commercial))
-        self.assertTrue(all(row.get("destination_url") is None for row in informational))
-        completion = next(
-            payload for table, method, payload, query in calls
-            if table == "agent_tasks" and method == "PATCH" and "task-1" in query
-        )
+        self.assertTrue(all(row.get("pin_type") == "informational" for row in pin_rows))
+        self.assertTrue(all(row.get("destination_url") is None for row in pin_rows))
+        completion = next(payload for table, method, payload, query in calls
+                          if table == "agent_tasks" and method == "PATCH" and "task-1" in query)
         self.assertEqual(completion["status"], "completed")
-        self.assertEqual(completion["result"]["pin_drafts_created"], 7)
+        self.assertEqual(completion["result"]["pin_drafts_created"], 2)
+        self.assertTrue(completion["result"]["commercial_drafts_blocked_pending_listing_verification"])
         self.assertFalse(completion["result"]["affiliate_destination_added"])
         self.assertTrue(completion["result"]["listing_verification_required_for_product_claims"])
-        destination_repairs = [
-            payload for table, method, payload, _ in calls
-            if table == "pinterest_pins" and method == "PATCH" and payload and payload.get("destination_url")
-        ]
-        self.assertTrue(destination_repairs)
-        self.assertTrue(all(payload["destination_url"].startswith("https://www.amazon.com/s?") for payload in destination_repairs))
+        destination_repairs = [payload for table, method, payload, _ in calls
+                               if table == "pinterest_pins" and method == "PATCH"
+                               and payload and payload.get("destination_url")]
+        self.assertFalse(destination_repairs)
 
 
     def test_retry_reuses_existing_candidate_pins_without_duplicate_inserts(self):
