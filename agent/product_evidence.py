@@ -63,3 +63,22 @@ def next_render_attempt(task_input: dict | None, max_retries: int = 2) -> tuple[
         updated["retry_count"] = attempts + 1
         return "pending", updated
     return "failed", updated
+
+
+def verified_amazon_product_url(candidate: dict | None) -> str:
+    """Return a product URL only when an Amazon listing has an ASIN and verification timestamp."""
+    import re
+    from urllib.parse import urlparse
+
+    row = candidate or {}
+    asin = str(row.get("asin") or "").strip().upper()
+    url = str(row.get("amazon_url") or "").strip()
+    verified_at = row.get("listing_verified_at")
+    if not verified_at or not re.fullmatch(r"[A-Z0-9]{10}", asin):
+        return ""
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or parsed.hostname not in {"amazon.com", "www.amazon.com"}:
+        return ""
+    if not re.search(rf"/(?:dp|gp/product)/{re.escape(asin)}(?:[/?]|$)", parsed.path, re.I):
+        return ""
+    return url
