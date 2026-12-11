@@ -225,18 +225,17 @@ def fetch_product_category_details(
         return []
     if len(categories) > 20:
         categories = categories[:20]
+    region = region.strip().upper()
     if region not in {"US", "GB+IE", "CA"}:
         raise ValueError("region must be US, GB+IE, or CA")
     if int(lookback_window) not in {90, 180, 365, 730}:
         raise ValueError("lookback_window must be 90, 180, 365, or 730")
     if engagement_type not in {"ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"}:
         raise ValueError("engagement_type must be ENGAGEMENT, OUTBOUND_CLICK, or SAVE")
-    params = urllib.parse.urlencode({
-        "product_categories": ",".join(categories),
-        "region": region,
-        "lookback_window": int(lookback_window),
-        "engagement_type": engagement_type,
-    })
+    params = urllib.parse.urlencode(
+        [("product_categories", category) for category in categories]
+        + [("region", region), ("lookback_window", str(int(lookback_window))), ("engagement_type", engagement_type)]
+    )
     url = f"{API_BASE}/trends/product_categories/details?{params}"
     return _response_rows(_request_json(url, _access_token()))
 
@@ -246,7 +245,7 @@ def _category_title(value: str) -> str:
 
 
 def to_product_category_items(
-    category_responses: list[dict[str, Any]],
+    category_responses: list[Any],
     detail_rows: list[dict[str, Any]] | None = None,
     *,
     region: str = "US",
