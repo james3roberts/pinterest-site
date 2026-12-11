@@ -161,7 +161,6 @@ from content_pipeline import build_informational_pin_drafts, build_pin_drafts, c
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url
-from product_discovery import search_products, ProductProviderNotConfigured
 from daily_pin_plan import build_daily_assignments
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
@@ -474,7 +473,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
     """Collect Pinterest shopping categories, category details, and keyword trends."""
     run = get_or_create_research_run(task, "pinterest_trends_scan", 5)
     try:
-        options = task.get("input") or {}
+        get_pinterest_access_token()\n        options = task.get("input") or {}
         region = str(options.get("region") or "US").upper()
         source_errors = []
         category_responses = []
@@ -775,42 +774,10 @@ def process_product_scout(task: dict) -> None:
             created = db("agent_product_candidates", "POST", candidate_payload)
             candidate_id = created[0]["id"]
             candidate_status = candidate_payload["status"]
-        # Discover actual listings through an authorized provider. eBay records are
-        # research evidence only: they never verify an Amazon listing or create a destination.
+        # Marketplace product discovery is intentionally disabled in the Pinterest-first phase.
+        # Pinterest shopping trends identify categories and demand signals; they do not verify retailer listings.
         discovery_count = 0
-        discovery_error = None
-        try:
-            discovered = search_products(search_query, limit=int(os.getenv("PRODUCT_DISCOVERY_LIMIT", "12")))
-            discovery_rows = []
-            for item in discovered:
-                discovery_rows.append({
-                    "opportunity_id": opportunity_id,
-                    "research_item_id": research_item_id,
-                    "task_id": task.get("id"),
-                    "provider": item["provider"],
-                    "provider_item_id": item["provider_item_id"],
-                    "product_title": item["product_title"],
-                    "brand": item.get("brand"),
-                    "item_url": item["item_url"],
-                    "marketplace": item.get("marketplace") or "EBAY_US",
-                    "price": item.get("price") if item.get("price") not in (None, "") else None,
-                    "currency": item.get("currency"),
-                    "condition": item.get("condition"),
-                    "seller_username": item.get("seller_username"),
-                    "seller_feedback_percentage": item.get("seller_feedback_percentage"),
-                    "seller_feedback_score": item.get("seller_feedback_score"),
-                    "discovery_score": item.get("discovery_score", 0),
-                    "provider_data": item,
-                    "discovered_at": now(),
-                })
-            if discovery_rows:
-                db("agent_product_discoveries", "POST", discovery_rows,
-                   "on_conflict=provider,provider_item_id")
-                discovery_count = len(discovery_rows)
-        except ProductProviderNotConfigured as exc:
-            discovery_error = str(exc)
-        except Exception as exc:
-            discovery_error = f"Product provider search failed: {str(exc)[:400]}"
+        discovery_error = "Marketplace product discovery is deferred until JRC is approved for Amazon Associates."
 
         pin_state = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
         if pin_state["commercial_ready"] and candidate_status == "needs_listing_review":
@@ -823,9 +790,9 @@ def process_product_scout(task: dict) -> None:
                 "candidate_id": candidate_id,
                 "amazon_search_url": search,
                 "product_discoveries_saved": discovery_count,
-                "product_discovery_provider": "ebay_browse",
+                "product_discovery_provider": None,
                 "product_discovery_error": discovery_error,
-                "product_discovery_is_listing_verification": False,
+                "product_discovery_is_listing_verification": False,\n                "phase": "pinterest_first",
                 "pin_drafts_created": pin_state["created"],
                 "pin_drafts_present": pin_state["present"],
                 "commercial_drafts_ready": pin_state["commercial_ready"],
@@ -1394,6 +1361,10 @@ def ensure_scheduled_pin_analytics_sync() -> None:
 
 def ensure_scheduled_pinterest_trends_scan() -> None:
     """Queue one official Pinterest shopping-discovery scan per configured interval."""
+    has_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_refresh = all(os.getenv(key, "").strip() for key in ("PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"))
+    if not (has_token or has_refresh):
+        return
     hours = max(1, int(os.getenv("AUTO_SCAN_INTERVAL_HOURS", "24")))
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     recent = db("agent_research_runs", "GET", None,
