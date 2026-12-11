@@ -56,20 +56,6 @@ export default function Agent() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function queueScan() {
-    setWorking(true);
-    setNotice("");
-    setError("");
-    const { error: insertError } = await supabase.from("agent_tasks").insert({
-      task_type: "market_scan",
-      status: "pending",
-      input: { source: "admin_dashboard", requested_at: new Date().toISOString() },
-    });
-    if (insertError) setError(insertError.message);
-    else setNotice("Market scan queued. The Ubuntu worker will pick it up when running.");
-    setWorking(false);
-  }
-
   async function queuePinterestScan() {
     setWorking(true);
     setNotice("");
@@ -77,10 +63,10 @@ export default function Agent() {
     const { error: insertError } = await supabase.from("agent_tasks").insert({
       task_type: "pinterest_trends_scan",
       status: "pending",
-      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50 },
+      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true },
     });
     if (insertError) setError(insertError.message);
-    else setNotice("Pinterest Trends API scan queued. It requires an approved API access token in the Ubuntu worker's private agent/.env file.");
+    else setNotice("Pinterest discovery queued. The worker will collect shopping categories ranked by engagement, outbound clicks, and saves, plus category demographics and related searches.");
     setWorking(false);
   }
 
@@ -179,12 +165,11 @@ export default function Agent() {
         </section>
 
         <section className="flex flex-col justify-between gap-4 rounded-xl border border-orange-200 bg-white p-5 sm:flex-row sm:items-center">
-          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Queue a scan from your phone. The local Ubuntu worker performs the research and writes findings to Supabase. No computer-side login is required once its service is configured.</p>
+          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run Pinterest-only discovery from your phone. The Ubuntu worker collects shopping categories, category demographics, related searches, and growing keywords, then ranks the findings for JRC.</p>
             {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
           </div>
           <div className="flex shrink-0 flex-col gap-2">
-            <button onClick={queueScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Queue market scan"}</button>
-            <button onClick={queuePinterestScan} disabled={working} className="rounded-lg border border-stone-300 px-5 py-3 text-sm font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-50">Queue Pinterest Trends API scan</button>
+            <button onClick={queuePinterestScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Run Pinterest discovery"}</button>
           </div>
         </section>
 
