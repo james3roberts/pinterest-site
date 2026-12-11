@@ -51,7 +51,8 @@ class ProductDiscoveryTests(unittest.TestCase):
                 {"itemId":"v1|456|0","title":"Used lunch tote","itemWebUrl":"https://www.ebay.com/itm/456",
                  "price":{"value":"5.00","currency":"USD"},"condition":"Used","buyingOptions":["AUCTION"]},
             ]})
-        rows = search_products("insulated lunch bags", opener=opener)
+        with patch.dict("os.environ", {"EBAY_CLIENT_ID": "app", "EBAY_CLIENT_SECRET": "secret"}):
+            rows = search_products("insulated lunch bags", opener=opener)
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["product_title"], "Actual insulated lunch bag")
         self.assertEqual(rows[0]["provider"], "ebay_browse")
