@@ -131,11 +131,22 @@ export default function Agent() {
 
   async function setOpportunityStatus(id, status) {
     const { error: updateError } = await supabase.from("agent_opportunities").update({ status }).eq("id", id);
-    if (updateError) setError(updateError.message);
-    else {
-      setNotice(status === "approved" ? "Opportunity approved for content planning." : "Opportunity dismissed.");
-      await load();
+    if (updateError) {
+      setError(updateError.message);
+      return;
     }
+    if (status === "approved") {
+      const { error: taskError } = await supabase.from("agent_tasks").insert({
+        task_type: "topic_pin_drafts",
+        status: "pending",
+        input: { opportunity_id: id, requested_from: "pinterest_opportunity_approval" },
+      });
+      if (taskError) setError("Opportunity approved, but Pin drafting could not be queued: " + taskError.message);
+      else setNotice("Opportunity approved. Pinterest-only informational Pin drafts are queued; no Amazon products or affiliate links are involved.");
+    } else {
+      setNotice("Opportunity dismissed.");
+    }
+    await load();
   }
 
   const discovered = opportunities.filter((item) => item.status === "discovered").length;
