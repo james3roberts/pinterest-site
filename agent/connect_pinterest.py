@@ -16,7 +16,7 @@ from pinterest_publisher import exchange_authorization_code
 ROOT = Path(__file__).resolve().parent
 ENV_FILE = ROOT / ".env"
 DEFAULT_REDIRECT = "http://localhost:8765/callback"
-SCOPES = "boards:read,boards:write,pins:read,pins:write"
+SCOPES = "user_accounts:read,boards:read,boards:write,pins:read,pins:write"
 
 
 def save_env(values: dict[str, str]) -> None:
@@ -42,7 +42,7 @@ def main() -> int:
     print("JRC Pinterest connection")
     print("Register this exact redirect URI in your Pinterest developer app:")
     print(f"  {DEFAULT_REDIRECT}")
-    environment = (input("Pinterest environment [sandbox/production, default sandbox]: ").strip().casefold() or "sandbox")
+    environment = (input("Pinterest environment [production for live Trends data; sandbox for isolated publishing tests, default production]: ").strip().casefold() or "production")
     if environment not in {"sandbox", "production"}:
         raise SystemExit("Choose either sandbox or production.")
     os.environ["PINTEREST_ENVIRONMENT"] = environment
