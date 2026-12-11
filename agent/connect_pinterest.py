@@ -19,6 +19,18 @@ DEFAULT_REDIRECT = "http://localhost:8765/callback"
 SCOPES = "user_accounts:read,boards:read,boards:write,pins:read,pins:write"
 
 
+def load_existing_env() -> None:
+    """Reuse existing local app credentials when reauthorizing additional OAuth scopes."""
+    if not ENV_FILE.exists():
+        return
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
 def save_env(values: dict[str, str]) -> None:
     lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
     pending = dict(values)
@@ -39,6 +51,7 @@ def save_env(values: dict[str, str]) -> None:
 
 
 def main() -> int:
+    load_existing_env()
     print("JRC Pinterest connection")
     print("Register this exact redirect URI in your Pinterest developer app:")
     print(f"  {DEFAULT_REDIRECT}")
@@ -49,8 +62,8 @@ def main() -> int:
     access_tier = (input("Pinterest access tier [trial/standard, default trial; choose standard only after approval]: ").strip().casefold() or "trial")
     if access_tier not in {"trial", "standard"}:
         raise SystemExit("PINTEREST_ACCESS_TIER must be trial or standard.")
-    client_id = input("Pinterest app ID: ").strip()
-    client_secret = getpass.getpass("Pinterest app secret (hidden): ").strip()
+    client_id = os.getenv("PINTEREST_CLIENT_ID", "").strip() or input("Pinterest app ID: ").strip()
+    client_secret = os.getenv("PINTEREST_CLIENT_SECRET", "").strip() or getpass.getpass("Pinterest app secret (hidden): ").strip()
     if not client_id or not client_secret:
         raise SystemExit("Pinterest app ID and app secret are required.")
     redirect_uri = input(f"Redirect URI [{DEFAULT_REDIRECT}]: ").strip() or DEFAULT_REDIRECT
