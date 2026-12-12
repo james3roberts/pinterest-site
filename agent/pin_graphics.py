@@ -77,12 +77,11 @@ def _headline(title: str) -> str:
 
 
 def _gradient_background(image: Image.Image, top, bottom):
-    pixels = image.load()
+    draw = ImageDraw.Draw(image)
     for y in range(H):
         t = y / max(1, H - 1)
         color = tuple(round(top[i] * (1 - t) + bottom[i] * t) for i in range(3))
-        for x in range(W):
-            pixels[x, y] = color
+        draw.line((0, y, W, y), fill=color)
 
 
 def _gift_art(draw, p):
@@ -247,7 +246,7 @@ def render_pin_png(title: str, angle: str, variant: int = 0, product_image_url: 
     for line in title_lines:
         draw.text((76, y), line, font=title_face, fill=p["ink"])
         y += size + 10
-    draw.text((78, max(480, y + 18)), "A practical guide to choosing with confidence",
+    draw.text((78, max(420, y + 18)), "A practical guide to choosing with confidence",
               font=_font(22), fill=p["muted"])
 
     # Hero panel: layered shape and category-specific vector illustration.
