@@ -247,7 +247,7 @@ def render_pin_png(title: str, angle: str, variant: int = 0, product_image_url: 
     for line in title_lines:
         draw.text((76, y), line, font=title_face, fill=p["ink"])
         y += size + 10
-    draw.text((78, max(470, y + 2)), "A practical guide to choosing with confidence",
+    draw.text((78, max(480, y + 18)), "A practical guide to choosing with confidence",
               font=_font(22), fill=p["muted"])
 
     # Hero panel: layered shape and category-specific vector illustration.
