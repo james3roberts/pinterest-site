@@ -178,7 +178,7 @@ export default function MobileDashboard() {
   }
 
   const actions = [
-    { to: "/admin/pins", title: "Review Pins", description: "Copy the ready-to-upload Pin package, save its image, and record manual uploads.", symbol: "01" },
+    { to: "/admin/pins", title: "Review Pins", description: "Swipe through finished Pins and tap YES or NO. Approved Pins enter the publishing queue.", symbol: "01" },
     { to: "/admin/agent", title: "Market Hunter", description: "Explore opportunities and detailed research.", symbol: "02" },
     { to: "/admin/articles", title: "Articles & Guides", description: "Edit the shopping guides behind your Pins.", symbol: "04" },
     { to: "/admin", title: "Full Admin Dashboard", description: "Open the complete desktop-style workspace.", symbol: "05" },
