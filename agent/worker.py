@@ -763,7 +763,7 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
 
     unrendered = [row for row in existing if not row.get("image_url")]
     render_task_queued = False
-    render_enabled = os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
+    render_enabled = os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
     if unrendered and render_enabled:
         pending = db("agent_tasks", "GET", None,
             "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)&input->>candidate_id=eq." + candidate_filter + "&limit=1")
@@ -928,109 +928,9 @@ def fetch_authorized_product_image(image_url: str):
 
 
 def render_pin_png(title: str, angle: str, variant: int, product_image_url: str = "") -> bytes:
-    """Create a clean, readable 2:3 editorial shopping graphic with safe text areas."""
-    from PIL import Image, ImageDraw, ImageFont
-    from content_pipeline import category_checks
-
-    palettes = [
-        ((31, 43, 53), (190, 104, 72), (247, 244, 237), (255, 255, 255)),
-        ((39, 48, 64), (184, 137, 73), (246, 243, 235), (255, 255, 255)),
-        ((39, 58, 53), (185, 111, 83), (246, 244, 236), (255, 255, 255)),
-        ((55, 45, 49), (178, 119, 92), (248, 244, 238), (255, 255, 255)),
-    ]
-    ink, accent, paper, white = palettes[variant % len(palettes)]
-    image = Image.new("RGB", (1000, 1500), paper)
-    draw = ImageDraw.Draw(image)
-    font_root = Path("/usr/share/fonts/truetype/dejavu")
-
-    def font(name: str, size: int):
-        try:
-            return ImageFont.truetype(str(font_root / name), size)
-        except OSError:
-            return ImageFont.load_default()
-
-    def wrap(text: str, face, max_width: int) -> list[str]:
-        lines, current = [], ""
-        for word in str(text).split():
-            candidate = f"{current} {word}".strip()
-            if draw.textbbox((0, 0), candidate, font=face)[2] <= max_width:
-                current = candidate
-            else:
-                if current:
-                    lines.append(current)
-                current = word
-        if current:
-            lines.append(current)
-        return lines
-
-    # Editorial masthead and restrained color system; no clip-prone banner.
-    draw.rectangle((0, 0, 1000, 18), fill=accent)
-    draw.text((76, 72), "JRC  /  SHOPPING GUIDE", font=font("DejaVuSans-Bold.ttf", 25), fill=ink)
-    draw.line((76, 120, 924, 120), fill=(211, 205, 194), width=2)
-    draw.text((76, 158), str(angle or "BUYING GUIDE").upper()[:38],
-              font=font("DejaVuSans-Bold.ttf", 24), fill=accent)
-
-    # Fit the full title into a measured area. Never silently truncate lines.
-    title_text = re.sub(r"\s+", " ", str(title or "Shopping Guide")).strip()
-    title_face = None
-    title_lines = []
-    for size in range(70, 23, -2):
-        candidate_face = font("DejaVuSans-Bold.ttf", size)
-        candidate_lines = wrap(title_text, candidate_face, 840)
-        line_height = size + 18
-        if len(candidate_lines) <= 4 and len(candidate_lines) * line_height <= 360:
-            title_face, title_lines = candidate_face, candidate_lines
-            break
-    if title_face is None:
-        # Keep the complete title readable rather than silently slicing it.
-        title_face = font("DejaVuSans-Bold.ttf", 24)
-        title_lines = wrap(title_text, title_face, 840)
-        if len(title_lines) > 5:
-            raise ValueError("Pin title is too long to fit the graphic safely")
-    y = 218
-    title_size = getattr(title_face, "size", 48)
-    for line in title_lines:
-        draw.text((76, y), line, font=title_face, fill=ink)
-        y += title_size + 18
-
-    # A clear content panel with real category-specific buying considerations.
-    panel_top = max(620, y + 42)
-    panel_bottom = 1275
-    draw.rounded_rectangle((60, panel_top, 940, panel_bottom), radius=24,
-                           fill=white, outline=(224, 218, 207), width=2)
-    draw.text((104, panel_top + 38), "WHAT TO COMPARE", font=font("DejaVuSans-Bold.ttf", 25), fill=accent)
-    checks = category_checks(title_text)
-    row_top = panel_top + 100
-    available = panel_bottom - 42 - row_top
-    row_height = min(96, max(76, available // max(1, len(checks))))
-    label_face = font("DejaVuSans.ttf", 27)
-    number_face = font("DejaVuSans-Bold.ttf", 22)
-    for index, label in enumerate(checks[:5], start=1):
-        top = row_top + (index - 1) * row_height
-        if top + row_height > panel_bottom - 20:
-            break
-        draw.rounded_rectangle((104, top + 12, 154, top + 62), radius=14, fill=ink)
-        number = str(index)
-        bbox = draw.textbbox((0, 0), number, font=number_face)
-        draw.text((129 - (bbox[2] - bbox[0]) / 2, top + 22), number, font=number_face, fill=white)
-        label_lines = wrap(label.capitalize(), label_face, 700)
-        label_y = top + 8
-        for label_line in label_lines[:2]:
-            draw.text((184, label_y), label_line, font=label_face, fill=ink)
-            label_y += 34
-        if index < len(checks):
-            draw.line((184, top + row_height - 2, 896, top + row_height - 2),
-                      fill=(232, 227, 218), width=2)
-
-    # Footer is separated from the content panel by a generous fixed safe zone.
-    draw.rectangle((0, 1360, 1000, 1500), fill=ink)
-    draw.rectangle((76, 1360, 924, 1367), fill=accent)
-    draw.text((76, 1400), "Independent shopping research", font=font("DejaVuSans-Bold.ttf", 24), fill=white)
-    draw.text((76, 1442), "Check current listing details before buying", font=font("DejaVuSans.ttf", 20), fill=(230, 225, 215))
-
-    output = io.BytesIO()
-    image.save(output, format="PNG", optimize=True)
-    return output.getvalue()
+    """Render the current premium JRC original graphic template."""
+    from pin_graphics import render_pin_png as render_premium_pin
+    return render_premium_pin(title, angle, variant, product_image_url)
 
 
 def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
@@ -1062,7 +962,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         "bucket": "jrc-pins",
         "storage_path": path,
         "public_url": public_url,
-        "alt_text": f"JRC Gear Guide Pin graphic: {pin['title']}",
+        "alt_text": f"JRC Gear Guide Pin graphic v2: {pin['title']}",
         "mime_type": "image/png",
         "file_size": len(content),
     }
@@ -1085,12 +985,17 @@ def process_pin_render(task: dict) -> None:
         )
         if not candidates:
             raise ValueError(f"Product candidate not found: {candidate_id}")
-        # Render only agent-generated drafts that do not already have an image.
-        # This avoids touching manually created Pins or regenerating finished assets.
-        pins = db(
-            "pinterest_pins", "GET", None,
-            f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&agent_generated=eq.true&status=eq.draft&image_url=is.null&order=created_at.asc",
+        # Only agent-generated drafts are eligible. Premium refreshes are limited
+        # to informational Pins; ordinary render tasks fill missing images only.
+        pin_filter = (
+            f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}"
+            "&agent_generated=eq.true&status=eq.draft&order=created_at.asc"
         )
+        if (task.get("input") or {}).get("regenerate_existing"):
+            pin_filter += "&pin_type=eq.informational"
+        else:
+            pin_filter += "&image_url=is.null"
+        pins = db("pinterest_pins", "GET", None, pin_filter)
         rendered = 0
         for index, pin in enumerate(pins or []):
             public_url = upload_pin_asset(candidate_id, pin, index)
@@ -1343,9 +1248,65 @@ def process_pin_analytics_sync(task: dict) -> None:
         log(task["id"], "pinterest_pin_analytics_failed", {"error": str(exc)[:1200]})
 
 
+
+def ensure_premium_pin_graphics() -> dict:
+    """Refresh old agent-generated informational draft artwork in small batches.
+
+    Supports both candidate-linked drafts and Pinterest-topic drafts, which are
+    linked directly to an opportunity. Only unapproved informational drafts
+    are eligible; a v2 media marker makes each refresh idempotent.
+    """
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,product_candidate_id,opportunity_id,title,creative_angle,image_url"
+        "&agent_generated=eq.true&pin_type=eq.informational&status=eq.draft"
+        "&image_url=not.is.null&order=created_at.asc&limit=100",
+    ) or []
+    assets = db(
+        "media_assets", "GET", None,
+        "select=id,public_url,alt_text&bucket=eq.jrc-pins&limit=500",
+    ) or []
+    alt_by_url = {
+        str(row.get("public_url") or ""): str(row.get("alt_text") or "")
+        for row in assets if row.get("public_url")
+    }
+    checked = 0
+    refreshed = 0
+    errors = []
+    for pin in pins:
+        image_url = str(pin.get("image_url") or "").strip()
+        if not image_url:
+            continue
+        checked += 1
+        if alt_by_url.get(image_url, "").startswith("JRC Gear Guide Pin graphic v2:"):
+            continue
+        # Topic-generated Pins use opportunity_id as their storage folder;
+        # candidate-generated Pins use product_candidate_id.
+        asset_owner_id = pin.get("product_candidate_id") or pin.get("opportunity_id")
+        if not asset_owner_id:
+            continue
+        if refreshed >= 6:
+            break
+        try:
+            new_url = upload_pin_asset(str(asset_owner_id), pin, refreshed % 4)
+            updated = db(
+                "pinterest_pins", "PATCH", {"image_url": new_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&status=eq.draft&pin_type=eq.informational",
+            )
+            if updated:
+                refreshed += 1
+                alt_by_url[new_url] = "JRC Gear Guide Pin graphic v2: refreshed"
+        except Exception as exc:
+            errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
+    if refreshed:
+        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with the premium design")
+    return {"pins_checked": checked, "graphics_refreshed": refreshed, "errors": errors[:10]}
+
+
 def run_once() -> bool:
     task_types = "pinterest_trends_scan,topic_pin_drafts,pin_analytics_sync"
-    if os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"):
+    if os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on"):
         task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
     has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
@@ -1567,6 +1528,7 @@ def main() -> None:
                 ensure_scheduled_pinterest_trends_scan()
                 ensure_scheduled_pin_analytics_sync()
                 ensure_daily_pin_plan()
+                ensure_premium_pin_graphics()
                 last_schedule_check = time.time()
             worked = run_once()
             if not worked:
