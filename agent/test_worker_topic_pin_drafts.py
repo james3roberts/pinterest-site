@@ -7,6 +7,7 @@ import worker
 class PinterestTopicPinDraftTests(unittest.TestCase):
     def test_approved_opportunity_creates_only_informational_pins(self):
         inserted = []
+        image_updates = []
 
         def fake_db(table, method="GET", payload=None, query=""):
             if table == "agent_opportunities" and method == "GET":
@@ -23,6 +24,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             if table == "pinterest_pins" and method == "POST":
                 inserted.extend(payload)
                 return [{"id": f"pin-{index}"} for index, _ in enumerate(payload)]
+            if table == "pinterest_pins" and method == "PATCH" and payload and "image_url" in payload:
+                image_updates.append(payload)
             return [{"id": "ok"}]
 
         drafts = [
@@ -35,7 +38,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
              "destination_url": None, "keywords": ["dog beds"], "agent_generated": True,
              "board_name": "Pet Essentials"},
         ]
-        with patch.object(worker, "db", side_effect=fake_db) as db_mock, \
+        with patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "build_informational_pin_drafts", return_value=drafts), \
              patch.object(worker, "upload_pin_asset", return_value="https://example.test/pin.png") as upload:
             worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1"}})
@@ -46,9 +49,6 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertTrue(all(row.get("product_candidate_id") is None for row in inserted))
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
         self.assertEqual(upload.call_count, 2)
-        image_updates = [payload for call in db_mock.call_args_list
-                         for table, method, payload, query in [call.args]
-                         if table == "pinterest_pins" and method == "PATCH" and "image_url" in payload]
         self.assertEqual(len(image_updates), 2)
 
     def test_unapproved_opportunity_does_not_create_pins(self):
