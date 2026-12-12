@@ -1250,55 +1250,58 @@ def process_pin_analytics_sync(task: dict) -> None:
 
 
 def ensure_premium_pin_graphics() -> dict:
-    """Queue a one-time refresh of old agent-generated informational draft artwork.
+    """Refresh old agent-generated informational draft artwork in small batches.
 
-    Only unapproved draft Pins are eligible. Pins with the v2 media marker are
-    left untouched, so this is safe to run repeatedly from the worker schedule.
+    Supports both candidate-linked drafts and Pinterest-topic drafts, which are
+    linked directly to an opportunity. Only unapproved informational drafts
+    are eligible; a v2 media marker makes each refresh idempotent.
     """
     pins = db(
         "pinterest_pins", "GET", None,
-        "select=id,product_candidate_id,image_url&agent_generated=eq.true"
-        "&pin_type=eq.informational&status=eq.draft&image_url=not.is.null"
-        "&product_candidate_id=not.is.null&order=created_at.asc&limit=200",
+        "select=id,product_candidate_id,opportunity_id,title,creative_angle,image_url"
+        "&agent_generated=eq.true&pin_type=eq.informational&status=eq.draft"
+        "&image_url=not.is.null&order=created_at.asc&limit=100",
     ) or []
-    queued_candidates = set()
+    assets = db(
+        "media_assets", "GET", None,
+        "select=id,public_url,alt_text&bucket=eq.jrc-pins&limit=500",
+    ) or []
+    alt_by_url = {
+        str(row.get("public_url") or ""): str(row.get("alt_text") or "")
+        for row in assets if row.get("public_url")
+    }
     checked = 0
+    refreshed = 0
+    errors = []
     for pin in pins:
-        candidate_id = str(pin.get("product_candidate_id") or "").strip()
         image_url = str(pin.get("image_url") or "").strip()
-        if not candidate_id or not image_url:
+        if not image_url:
             continue
         checked += 1
-        asset_query = (
-            "select=id,alt_text&bucket=eq.jrc-pins&public_url=eq."
-            + urllib.parse.quote(image_url, safe="") + "&limit=1"
-        )
-        assets = db("media_assets", "GET", None, asset_query) or []
-        if assets and str(assets[0].get("alt_text") or "").startswith("JRC Gear Guide Pin graphic v2:"):
+        if alt_by_url.get(image_url, "").startswith("JRC Gear Guide Pin graphic v2:"):
             continue
-        if candidate_id in queued_candidates:
+        # Topic-generated Pins use opportunity_id as their storage folder;
+        # candidate-generated Pins use product_candidate_id.
+        asset_owner_id = pin.get("product_candidate_id") or pin.get("opportunity_id")
+        if not asset_owner_id:
             continue
-        pending_query = (
-            "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)"
-            "&input->>candidate_id=eq." + urllib.parse.quote(candidate_id, safe="") + "&limit=1"
-        )
-        if db("agent_tasks", "GET", None, pending_query):
-            queued_candidates.add(candidate_id)
-            continue
-        db("agent_tasks", "POST", {
-            "task_type": "pin_render",
-            "status": "pending",
-            "input": {
-                "candidate_id": candidate_id,
-                "regenerate_existing": True,
-                "requested_from": "premium_graphics_refresh",
-            },
-        })
-        queued_candidates.add(candidate_id)
-    if queued_candidates:
-        print(f"[{now()}] Queued premium graphic refresh for {len(queued_candidates)} candidate(s); checked {checked} Pins")
-    return {"pins_checked": checked, "candidates_queued": len(queued_candidates)}
-
+        if refreshed >= 6:
+            break
+        try:
+            new_url = upload_pin_asset(str(asset_owner_id), pin, refreshed % 4)
+            updated = db(
+                "pinterest_pins", "PATCH", {"image_url": new_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&status=eq.draft&pin_type=eq.informational",
+            )
+            if updated:
+                refreshed += 1
+                alt_by_url[new_url] = "JRC Gear Guide Pin graphic v2: refreshed"
+        except Exception as exc:
+            errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
+    if refreshed:
+        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with the premium design")
+    return {"pins_checked": checked, "graphics_refreshed": refreshed, "errors": errors[:10]}
 
 
 def run_once() -> bool:
