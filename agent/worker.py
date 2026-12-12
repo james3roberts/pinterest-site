@@ -612,7 +612,7 @@ def process_topic_pin_drafts(task: dict) -> None:
 
         existing = db(
             "pinterest_pins", "GET", None,
-            "select=id,title&opportunity_id=eq." + urllib.parse.quote(opportunity_id, safe="")
+            "select=id,title,creative_angle,image_url,status&opportunity_id=eq." + urllib.parse.quote(opportunity_id, safe="")
             + "&agent_generated=eq.true&order=created_at.asc",
         ) or []
         drafts = build_informational_pin_drafts(
@@ -633,12 +633,31 @@ def process_topic_pin_drafts(task: dict) -> None:
             draft["agent_generated"] = True
             missing.append(draft)
 
-        created = db("pinterest_pins", "POST", missing) if missing else []
+        created_rows = db("pinterest_pins", "POST", missing) if missing else []
+        created = [
+            {**draft, **(created_rows[index] if index < len(created_rows or []) else {})}
+            for index, draft in enumerate(missing)
+        ]
+        if any(not pin.get("id") for pin in created):
+            raise RuntimeError("Pinterest Pin drafts were created, but their IDs were not returned; graphics were not rendered.")
+        all_pins = existing + created
+        graphics_rendered = 0
+        for index, pin in enumerate(all_pins):
+            if pin.get("image_url") or not pin.get("id") or pin.get("status") not in (None, "draft"):
+                continue
+            image_url = upload_pin_asset(opportunity_id, pin, index)
+            updated = db(
+                "pinterest_pins", "PATCH", {"image_url": image_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
+            )
+            if updated:
+                graphics_rendered += 1
         result = {
             "opportunity_id": opportunity_id,
             "topic": opportunity["opportunity_title"],
-            "pin_drafts_created": len(created or []),
-            "pin_drafts_present": len(existing) + len(created or []),
+            "pin_drafts_created": len(created),
+            "pin_drafts_present": len(all_pins),
+            "graphics_rendered": graphics_rendered,
             "destination_policy": "No retailer or affiliate destination; informational Pinterest topic content only.",
         }
         db("agent_tasks", "PATCH", {
