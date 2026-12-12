@@ -22,6 +22,7 @@ export default function PinReview() {
   const [reconcilePinId, setReconcilePinId] = useState("");
   const [manualPinUrls, setManualPinUrls] = useState({});
   const [copyNotice, setCopyNotice] = useState("");
+  const [touchStartX, setTouchStartX] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,7 +74,7 @@ export default function PinReview() {
   function boardForPin(pin) {
     return value(pin, "board_name") || suggestedBoardForPin(pin);
   }
-  async function save(pin, ready = false) {
+  async function save(pin, ready = false, approvalFromYes = false) {
     const title = value(pin, "title").trim();
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
@@ -109,7 +110,7 @@ export default function PinReview() {
       return;
     }
     const needsDestinationConfirmation = !isInformationalPin(pin) || Boolean(destination_url);
-    if (ready && needsDestinationConfirmation && !destinationConfirmed[pin.id]) {
+    if (ready && needsDestinationConfirmation && !destinationConfirmed[pin.id] && !approvalFromYes) {
       setError("Please confirm that you checked the destination. A normal retailer link is allowed before affiliate approval; use affiliate links only after the program authorizes them.");
       return;
     }
@@ -231,6 +232,28 @@ export default function PinReview() {
   }
 
 
+  async function approveFromSwipe(pin) {
+    await save(pin, true, true);
+  }
+
+  async function rejectFromSwipe(pin) {
+    setBusy(pin.id); setError(""); setNotice("");
+    const { data: saved, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
+      pin_id: pin.id, decision: "rejected", reason_category: "Rejected in quick review",
+      reason_notes: "Rejected using the one-tap Pin review.",
+      opportunity_title_snapshot: pin.title?.trim() || "(Untitled Pin)",
+      niche_snapshot: pin.creative_angle || pin.pin_type || "Pinterest Pin",
+    }).select("id").single();
+    if (feedbackError) { setError("Could not save this decision: " + feedbackError.message); setBusy(""); return; }
+    const { data: updated, error: statusError } = await supabase.from("pinterest_pins")
+      .update({ status: "rejected" }).eq("id", pin.id).in("status", ["draft", "ready"]).select("id").maybeSingle();
+    if (statusError || !updated) {
+      if (saved?.id) await supabase.from("agent_decision_feedback").delete().eq("id", saved.id);
+      setError(statusError?.message || "This Pin was already changed. Refresh and try again.");
+    } else { setNotice("Rejected. Your decision was saved."); await load(); }
+    setBusy("");
+  }
+
   async function reconcileUnknown(pin, pinExists) {
     const verifiedId = reconcilePinId.trim();
     if (pinExists && !/^\d+$/.test(verifiedId)) {
@@ -269,7 +292,38 @@ export default function PinReview() {
         {copyNotice && <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{copyNotice}</div>}
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
-        {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pin drafts…</p> : pins.length === 0 ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">No Pin drafts yet. Market Hunter will create original shopping-guide drafts automatically after a qualifying research scan.</p> : pins.map((pin) => (
+        {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pins for review…</p> : (
+          <section className="mx-auto w-full max-w-xl rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            {(() => {
+              const reviewPins = pins.filter((pin) => ["draft", "ready"].includes(pin.status));
+              const pin = reviewPins[0];
+              if (!pin) return <div className="py-12 text-center"><div className="text-4xl">🎉</div><h2 className="mt-3 text-xl font-bold text-stone-900">You're all caught up</h2><p className="mt-2 text-sm text-stone-500">New Pins will show up here when Market Hunter creates them.</p><button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check for new Pins</button></div>;
+              return <>
+                <div className="mb-3 flex items-center justify-between"><div><h2 className="text-lg font-bold text-stone-900">Your Pin review</h2><p className="text-xs text-stone-500">One at a time. Yes or No.</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{reviewPins.length} waiting</span></div>
+                <article key={pin.id} onTouchStart={(event) => setTouchStartX(event.touches[0].clientX)} onTouchEnd={(event) => {
+                  if (touchStartX === null || busy) return;
+                  const delta = event.changedTouches[0].clientX - touchStartX;
+                  setTouchStartX(null);
+                  if (Math.abs(delta) > 90) delta > 0 ? approveFromSwipe(pin) : rejectFromSwipe(pin);
+                }} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+                  <div className="flex items-center justify-between gap-2 p-3"><span className="text-xs font-semibold uppercase tracking-wide text-stone-500">{pin.pin_type === "informational" ? "Helpful / informational Pin" : "Shopping Pin"}</span><span className="text-xs text-stone-500">Board: {boardForPin(pin)}</span></div>
+                  {value(pin, "image_url") ? <img src={value(pin, "image_url")} alt={value(pin, "title")} className="mx-auto max-h-[62vh] w-full bg-stone-50 object-contain" /> : <div className="flex min-h-64 items-center justify-center bg-stone-100 p-8 text-center text-sm text-stone-500">This Pin has no image yet. It cannot be approved until the agent supplies one.</div>}
+                  <div className="space-y-2 p-4"><h3 className="text-lg font-bold leading-snug text-stone-900">{value(pin, "title") || "Untitled Pin"}</h3><p className="whitespace-pre-wrap text-sm text-stone-600">{value(pin, "description")}</p>{value(pin, "destination_url") && <p className="break-all text-xs text-stone-500">Destination: {value(pin, "destination_url")}</p>}</div>
+                </article>
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <button onClick={() => rejectFromSwipe(pin)} disabled={!!busy} className="flex min-h-16 items-center justify-center gap-2 rounded-2xl border-2 border-red-200 bg-white text-lg font-extrabold text-red-600 disabled:opacity-40"><span className="text-2xl">✕</span> NO</button>
+                  <button onClick={() => approveFromSwipe(pin)} disabled={!!busy || !value(pin, "image_url") || !value(pin, "title") || !value(pin, "description") || (!isInformationalPin(pin) && !value(pin, "destination_url"))} className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-lg font-extrabold text-white disabled:opacity-40"><span className="text-2xl">✓</span> YES</button>
+                </div>
+                <p className="mt-3 text-center text-xs text-stone-400">On your phone: swipe right for YES · swipe left for NO</p>
+                {busy === pin.id && <p className="mt-2 text-center text-sm text-stone-500">Saving your decision…</p>}
+              </>;
+            })()}
+          </section>
+        )}
+        <details className="rounded-xl border border-stone-200 bg-white p-4">
+          <summary className="cursor-pointer font-semibold text-stone-700">Publishing history and advanced Pin controls</summary>
+          <div className="mt-4 space-y-4">
+            {pins.filter((pin) => !["draft", "ready"].includes(pin.status)).map((pin) => (
           <article key={pin.id} className="rounded-xl border border-stone-200 bg-white p-5">
             <div className="mb-3 flex flex-wrap items-center gap-2"><span className="rounded-full bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600">{pin.status}</span><span className="text-xs text-stone-500">{pin.creative_angle || pin.pin_type || "Pin draft"}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-800">Board: {boardForPin(pin)}</span>{pin.planned_publish_date && <span className="rounded-full bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-800">Plan: {new Date(`${pin.planned_publish_date}T12:00:00`).toLocaleDateString()} · {(pin.daily_slot || "commercial") === "informational" ? "Info" : "Commercial"} #{pin.daily_slot_position || "—"}</span>}</div>
             {pin.status === "manual_published" && <p className="mb-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-800">Uploaded manually · {pin.manual_published_at ? new Date(pin.manual_published_at).toLocaleString() : "date not recorded"}{pin.manual_pinterest_url ? <> · <a href={pin.manual_pinterest_url} target="_blank" rel="noreferrer" className="underline">View Pin</a></> : ""}</p>}
@@ -322,6 +376,8 @@ export default function PinReview() {
             </div>
           </article>
         ))}
+          </div>
+        </details>
         {rejectTarget && <section className="rounded-xl border border-amber-300 bg-amber-50 p-5">
           <h2 className="font-bold text-stone-900">What needs to improve?</h2>
           <p className="mt-1 text-sm text-stone-600">{rejectTarget.title || "Untitled Pin"}</p>
