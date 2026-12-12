@@ -67,13 +67,13 @@ export default function MobileDashboard() {
     setMessage("");
     setError("");
     const { error: insertError } = await supabase.from("agent_tasks").insert({
-      task_type: "market_scan",
+      task_type: "pinterest_trends_scan",
       status: "pending",
-      input: { source: "mobile_dashboard", requested_at: new Date().toISOString() },
+      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true },
     });
     if (insertError) setError(insertError.message);
     else {
-      setMessage("Market scan queued. Your Ubuntu worker will pick it up when it is running.");
+      setMessage("Pinterest opportunity scan queued. Market Hunter will collect and rank Pinterest research for you.");
       await refresh();
     }
     setWorking(false);
@@ -288,12 +288,12 @@ export default function MobileDashboard() {
           </div>}
         </div></details>
 
-<details className="rounded-2xl border border-stone-200 bg-white p-4"><summary className="cursor-pointer list-none font-bold text-stone-900">Worker status and manual scan</summary><div className="mt-3">
+<details className="rounded-2xl border border-stone-200 bg-white p-4"><summary className="cursor-pointer list-none font-bold text-stone-900">Research status</summary><div className="mt-3">
           <div className="flex items-start justify-between gap-3">
-            <div><h2 className="font-bold text-stone-900">Run market research</h2><p className="mt-1 text-sm text-stone-600">Send a scan request to the Ubuntu worker.</p></div>
+            <div><h2 className="font-bold text-stone-900">Find Pinterest opportunities</h2><p className="mt-1 text-sm text-stone-600">Search Pinterest for growing shopping interests and useful audience signals.</p></div>
             <span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Quick action</span>
           </div>
-          <button onClick={queueScan} disabled={working} className="mt-4 min-h-12 w-full rounded-xl bg-orange-600 px-4 py-3 text-base font-bold text-white disabled:opacity-50">{working ? "Queueing scan…" : "Queue a market scan"}</button>
+          <button onClick={queueScan} disabled={working} className="mt-4 min-h-12 w-full rounded-xl bg-orange-600 px-4 py-3 text-base font-bold text-white disabled:opacity-50">{working ? "Queueing scan…" : "Find Pinterest opportunities"}</button>
           {summary.latestRun && <p className="mt-3 text-xs text-stone-500">Last research run: {summary.latestRun.status} · {new Date(summary.latestRun.created_at).toLocaleString()}</p>}
           {summary.latestTask && <div className="mt-3 rounded-lg bg-stone-50 p-3 text-xs text-stone-600"><p className="font-semibold text-stone-800">Latest worker task: {summary.latestTask.task_type.replaceAll("_", " ")} · {summary.latestTask.status}</p><p className="mt-1">Queued {new Date(summary.latestTask.created_at).toLocaleString()}{summary.latestTask.completed_at ? " · Finished " + new Date(summary.latestTask.completed_at).toLocaleString() : ""}</p>{summary.latestTask.error_message && <p className="mt-1 text-red-700">Task error: {summary.latestTask.error_message}</p>}</div>}
           <p className="mt-2 text-xs text-stone-500">This shows the latest recorded task, not a live process heartbeat. If the worker is idle, its current online status cannot be confirmed from this screen.</p>
