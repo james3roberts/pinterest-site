@@ -763,7 +763,7 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
 
     unrendered = [row for row in existing if not row.get("image_url")]
     render_task_queued = False
-    render_enabled = os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
+    render_enabled = os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
     if unrendered and render_enabled:
         pending = db("agent_tasks", "GET", None,
             "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)&input->>candidate_id=eq." + candidate_filter + "&limit=1")
@@ -962,7 +962,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         "bucket": "jrc-pins",
         "storage_path": path,
         "public_url": public_url,
-        "alt_text": f"JRC Gear Guide Pin graphic: {pin['title']}",
+        "alt_text": f"JRC Gear Guide Pin graphic v2: {pin['title']}",
         "mime_type": "image/png",
         "file_size": len(content),
     }
@@ -987,10 +987,13 @@ def process_pin_render(task: dict) -> None:
             raise ValueError(f"Product candidate not found: {candidate_id}")
         # Render only agent-generated drafts that do not already have an image.
         # This avoids touching manually created Pins or regenerating finished assets.
-        pins = db(
-            "pinterest_pins", "GET", None,
-            f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&agent_generated=eq.true&status=eq.draft&image_url=is.null&order=created_at.asc",
+        pin_filter = (
+            f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}"
+            "&agent_generated=eq.true&status=eq.draft&order=created_at.asc"
         )
+        if not (task.get("input") or {}).get("regenerate_existing"):
+            pin_filter += "&image_url=is.null"
+        pins = db("pinterest_pins", "GET", None, pin_filter)
         rendered = 0
         for index, pin in enumerate(pins or []):
             public_url = upload_pin_asset(candidate_id, pin, index)
@@ -1243,6 +1246,59 @@ def process_pin_analytics_sync(task: dict) -> None:
         log(task["id"], "pinterest_pin_analytics_failed", {"error": str(exc)[:1200]})
 
 
+
+def ensure_premium_pin_graphics() -> dict:
+    """Queue a one-time refresh of old agent-generated informational draft artwork.
+
+    Only unapproved draft Pins are eligible. Pins with the v2 media marker are
+    left untouched, so this is safe to run repeatedly from the worker schedule.
+    """
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,product_candidate_id,image_url&agent_generated=eq.true"
+        "&pin_type=eq.informational&status=eq.draft&image_url=not.is.null"
+        "&product_candidate_id=not.is.null&order=created_at.asc&limit=200",
+    ) or []
+    queued_candidates = set()
+    checked = 0
+    for pin in pins:
+        candidate_id = str(pin.get("product_candidate_id") or "").strip()
+        image_url = str(pin.get("image_url") or "").strip()
+        if not candidate_id or not image_url:
+            continue
+        checked += 1
+        asset_query = (
+            "select=id,alt_text&bucket=eq.jrc-pins&public_url=eq."
+            + urllib.parse.quote(image_url, safe="") + "&limit=1"
+        )
+        assets = db("media_assets", "GET", None, asset_query) or []
+        if assets and str(assets[0].get("alt_text") or "").startswith("JRC Gear Guide Pin graphic v2:"):
+            continue
+        if candidate_id in queued_candidates:
+            continue
+        pending_query = (
+            "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)"
+            "&input->>candidate_id=eq." + urllib.parse.quote(candidate_id, safe="") + "&limit=1"
+        )
+        if db("agent_tasks", "GET", None, pending_query):
+            queued_candidates.add(candidate_id)
+            continue
+        db("agent_tasks", "POST", {
+            "task_type": "pin_render",
+            "status": "pending",
+            "input": {
+                "candidate_id": candidate_id,
+                "regenerate_existing": True,
+                "requested_from": "premium_graphics_refresh",
+            },
+        })
+        queued_candidates.add(candidate_id)
+    if queued_candidates:
+        print(f"[{now()}] Queued premium graphic refresh for {len(queued_candidates)} candidate(s); checked {checked} Pins")
+    return {"pins_checked": checked, "candidates_queued": len(queued_candidates)}
+
+
+
 def run_once() -> bool:
     task_types = "pinterest_trends_scan,topic_pin_drafts,pin_analytics_sync"
     if os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"):
@@ -1467,6 +1523,7 @@ def main() -> None:
                 ensure_scheduled_pinterest_trends_scan()
                 ensure_scheduled_pin_analytics_sync()
                 ensure_daily_pin_plan()
+                ensure_premium_pin_graphics()
                 last_schedule_check = time.time()
             worked = run_once()
             if not worked:
