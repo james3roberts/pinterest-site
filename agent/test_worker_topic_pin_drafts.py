@@ -46,7 +46,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertTrue(all(row.get("product_candidate_id") is None for row in inserted))
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
         self.assertEqual(upload.call_count, 2)
-        image_updates = [payload for table, method, payload, query in db_mock.call_args_list
+        image_updates = [payload for call in db_mock.call_args_list
+                         for table, method, payload, query in [call.args]
                          if table == "pinterest_pins" and method == "PATCH" and "image_url" in payload]
         self.assertEqual(len(image_updates), 2)
 
