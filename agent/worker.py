@@ -985,13 +985,15 @@ def process_pin_render(task: dict) -> None:
         )
         if not candidates:
             raise ValueError(f"Product candidate not found: {candidate_id}")
-        # Render only agent-generated drafts that do not already have an image.
-        # This avoids touching manually created Pins or regenerating finished assets.
+        # Only agent-generated drafts are eligible. Premium refreshes are limited
+        # to informational Pins; ordinary render tasks fill missing images only.
         pin_filter = (
             f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}"
             "&agent_generated=eq.true&status=eq.draft&order=created_at.asc"
         )
-        if not (task.get("input") or {}).get("regenerate_existing"):
+        if (task.get("input") or {}).get("regenerate_existing"):
+            pin_filter += "&pin_type=eq.informational"
+        else:
             pin_filter += "&image_url=is.null"
         pins = db("pinterest_pins", "GET", None, pin_filter)
         rendered = 0
