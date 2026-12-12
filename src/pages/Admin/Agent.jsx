@@ -13,20 +13,6 @@ const statusStyles = {
 };
 
 
-function evidenceSourceLabels(evidence) {
-  return [...new Set((Array.isArray(evidence) ? evidence : []).map((entry) => String(entry?.source || "").trim()).filter(Boolean))];
-}
-
-function Score({ value }) {
-  const score = Number(value || 0);
-  return (
-    <div className="min-w-16 text-right">
-      <div className="text-xl font-bold text-stone-900">{score.toFixed(0)}%</div>
-      <div className="text-[10px] uppercase tracking-wide text-stone-400">signal score</div>
-    </div>
-  );
-}
-
 export default function Agent() {
   const [opportunities, setOpportunities] = useState([]);
   const [researchItems, setResearchItems] = useState([]);
@@ -127,8 +113,8 @@ export default function Agent() {
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
 
         <section className="rounded-xl border border-stone-200 bg-white">
-          <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4"><div><h2 className="font-bold text-stone-900">Opportunity radar</h2><p className="text-xs text-stone-500">Scores are heuristic research signals, not probabilities of sales.</p></div><button onClick={load} className="text-sm font-semibold text-orange-600">Refresh</button></div>
-          {loading ? <p className="p-6 text-sm text-stone-500">Loading opportunities...</p> : opportunities.length === 0 ? <div className="p-8 text-center"><p className="font-semibold text-stone-800">No research saved yet</p><p className="mt-1 text-sm text-stone-500">No signals have qualified as product opportunities yet. Check the raw research feed below for everything collected.</p></div> : <div className="divide-y divide-stone-100">{rankedOpportunities.map((item, index) => <article key={item.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusStyles[item.status] || statusStyles.archived}`}>{item.status}</span><span className="text-xs uppercase tracking-wide text-stone-400">{item.opportunity_type}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Recommended #{index + 1}</span></div><h3 className="mt-2 font-bold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-600">{item.niche}</p>
+          <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4"><div><h2 className="font-bold text-stone-900">Opportunity radar</h2><p className="text-xs text-stone-500">Pinterest signals help rank research ideas; they are not sales predictions.</p></div><button onClick={load} className="text-sm font-semibold text-orange-600">Refresh</button></div>
+          {loading ? <p className="p-6 text-sm text-stone-500">Loading opportunities...</p> : opportunities.length === 0 ? <div className="p-8 text-center"><p className="font-semibold text-stone-800">No research saved yet</p><p className="mt-1 text-sm text-stone-500">No Pinterest research has qualified as an opportunity yet. Run Pinterest discovery and check back after the worker finishes.</p></div> : <div className="divide-y divide-stone-100">{rankedOpportunities.map((item, index) => <article key={item.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusStyles[item.status] || statusStyles.archived}`}>{item.status}</span><span className="text-xs uppercase tracking-wide text-stone-400">{item.opportunity_type}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Recommended #{index + 1}</span></div><h3 className="mt-2 font-bold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-600">{item.niche}</p>
               {item.score_explanation?.qualification_reason && <p className="mt-2 max-w-3xl text-sm text-stone-600">Why it surfaced: {item.score_explanation.qualification_reason}</p>}<p className="mt-2 text-xs text-stone-400">Last observed {new Date(item.last_seen_at).toLocaleString()}</p></div><div className="flex items-center justify-between gap-4 sm:justify-end">{item.status === "discovered" && <div className="flex gap-2"><button onClick={() => setOpportunityStatus(item.id, "approved")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approve</button><button onClick={() => setOpportunityStatus(item.id, "rejected")} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-600">Dismiss</button></div>}</div></article>)}</div>}
         </section>
 
