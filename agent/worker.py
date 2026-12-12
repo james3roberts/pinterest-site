@@ -1301,7 +1301,7 @@ def ensure_premium_pin_graphics() -> dict:
 
 def run_once() -> bool:
     task_types = "pinterest_trends_scan,topic_pin_drafts,pin_analytics_sync"
-    if os.getenv("JRC_PIN_RENDER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on"):
+    if os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on"):
         task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
     has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
