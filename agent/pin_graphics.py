@@ -1,0 +1,286 @@
+"""Premium, original vector-style Pin artwork for JRC Market Hunter.
+
+The renderer uses Pillow only: no paid image API, retailer photography, or remote
+assets. Each graphic is a 2:3 editorial layout with a topic-specific illustration.
+"""
+from __future__ import annotations
+
+import io
+import re
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+from content_pipeline import category_checks
+
+W, H = 1000, 1500
+PALETTES = [
+    {"paper": (247, 244, 236), "ink": (29, 43, 54), "accent": (198, 101, 75),
+     "soft": (239, 222, 205), "panel": (255, 253, 248), "muted": (105, 111, 111)},
+    {"paper": (244, 242, 232), "ink": (38, 49, 61), "accent": (174, 129, 65),
+     "soft": (232, 224, 203), "panel": (255, 254, 249), "muted": (105, 111, 111)},
+    {"paper": (241, 245, 239), "ink": (38, 57, 51), "accent": (181, 105, 78),
+     "soft": (218, 231, 218), "panel": (253, 255, 251), "muted": (99, 112, 104)},
+    {"paper": (247, 241, 237), "ink": (57, 43, 48), "accent": (174, 104, 105),
+     "soft": (238, 220, 218), "panel": (255, 252, 249), "muted": (112, 101, 103)},
+]
+
+FONT_ROOTS = (
+    Path("/usr/share/fonts/truetype/dejavu"),
+    Path("/usr/share/fonts/truetype/liberation"),
+    Path("/usr/share/fonts/truetype/liberation2"),
+)
+
+
+def _font(size: int, bold: bool = False, serif: bool = False):
+    names = []
+    if serif:
+        names = ["DejaVuSerif-Bold.ttf" if bold else "DejaVuSerif.ttf"]
+    else:
+        names = ["DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf",
+                 "LiberationSans-Bold.ttf" if bold else "LiberationSans-Regular.ttf"]
+    for root in FONT_ROOTS:
+        for name in names:
+            try:
+                return ImageFont.truetype(str(root / name), size)
+            except OSError:
+                pass
+    return ImageFont.load_default()
+
+
+def _wrap(draw, text: str, face, width: int) -> list[str]:
+    lines, current = [], ""
+    for word in re.sub(r"\s+", " ", str(text)).split():
+        trial = f"{current} {word}".strip()
+        if draw.textbbox((0, 0), trial, font=face)[2] <= width:
+            current = trial
+        else:
+            if current:
+                lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    return lines
+
+
+def _headline(title: str) -> str:
+    value = re.sub(r"\s+", " ", str(title or "A smarter buying guide")).strip()
+    value = value.split(":", 1)[0].strip()
+    value = re.sub(
+        r"^(?:before you choose|what to check before buying|a simple|how to choose|"
+        r"shopping for|questions to ask yourself about|a smarter way to compare)\s+",
+        "", value, flags=re.I,
+    )
+    value = re.sub(r"\s+(?:checklist to save for later|checklist|to save for later)$", "", value, flags=re.I)
+    value = value.strip(" .:-")
+    return value[:90] or "A smarter buying guide"
+
+
+def _gradient_background(image: Image.Image, top, bottom):
+    pixels = image.load()
+    for y in range(H):
+        t = y / max(1, H - 1)
+        color = tuple(round(top[i] * (1 - t) + bottom[i] * t) for i in range(3))
+        for x in range(W):
+            pixels[x, y] = color
+
+
+def _gift_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    # Two gift boxes with clean, dimensional ribbon details.
+    draw.rounded_rectangle((250, 700, 610, 930), radius=26, fill=accent)
+    draw.rectangle((405, 700, 455, 930), fill=p["panel"])
+    draw.rounded_rectangle((225, 670, 635, 730), radius=18, fill=ink)
+    draw.rectangle((405, 670, 455, 730), fill=soft)
+    draw.ellipse((350, 625, 445, 700), outline=ink, width=18)
+    draw.ellipse((425, 625, 520, 700), outline=ink, width=18)
+    draw.rounded_rectangle((570, 790, 790, 940), radius=22, fill=soft)
+    draw.rectangle((660, 790, 700, 940), fill=accent)
+    draw.rounded_rectangle((550, 765, 810, 815), radius=15, fill=ink)
+    draw.ellipse((625, 720, 690, 780), outline=accent, width=14)
+    draw.ellipse((685, 720, 750, 780), outline=accent, width=14)
+
+
+def _pet_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    # Cushioned pet bed and a friendly, abstract dog face.
+    draw.rounded_rectangle((190, 770, 810, 945), radius=85, fill=accent)
+    draw.rounded_rectangle((230, 795, 770, 910), radius=58, fill=soft)
+    draw.ellipse((365, 610, 635, 850), fill=p["panel"], outline=ink, width=12)
+    draw.ellipse((350, 605, 435, 730), fill=ink)
+    draw.ellipse((565, 605, 650, 730), fill=ink)
+    draw.ellipse((425, 705, 450, 730), fill=ink)
+    draw.ellipse((550, 705, 575, 730), fill=ink)
+    draw.ellipse((475, 750, 525, 785), fill=accent)
+    draw.arc((450, 760, 550, 830), start=10, end=170, fill=ink, width=8)
+
+
+def _bag_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((300, 650, 700, 950), radius=42, fill=accent)
+    draw.rounded_rectangle((390, 565, 610, 735), radius=80, outline=ink, width=22)
+    draw.rounded_rectangle((355, 710, 645, 875), radius=28, fill=soft)
+    draw.line((500, 730, 500, 850), fill=ink, width=12)
+    draw.ellipse((465, 770, 535, 840), fill=ink)
+    draw.rounded_rectangle((220, 835, 330, 930), radius=22, fill=ink)
+    draw.rounded_rectangle((670, 835, 780, 930), radius=22, fill=ink)
+
+
+def _shoe_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    # Minimal side-profile sneaker with a distinct sole and lacing.
+    draw.rounded_rectangle((200, 790, 805, 925), radius=58, fill=ink)
+    draw.polygon([(260, 800), (350, 665), (435, 700), (510, 795), (700, 820), (770, 870), (770, 905), (230, 905)], fill=accent)
+    draw.rounded_rectangle((205, 885, 810, 950), radius=28, fill=p["panel"], outline=ink, width=8)
+    for i in range(4):
+        x = 420 + i * 48
+        draw.line((x, 750 + i * 7, x + 48, 785 + i * 4), fill=p["panel"], width=10)
+    draw.line((330, 820, 700, 840), fill=soft, width=8)
+
+
+def _kitchen_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((300, 700, 700, 930), radius=45, fill=accent)
+    draw.rectangle((325, 700, 675, 745), fill=ink)
+    draw.arc((400, 590, 600, 790), start=180, end=360, fill=ink, width=22)
+    draw.line((700, 765, 825, 765), fill=ink, width=34)
+    draw.ellipse((445, 790, 555, 900), fill=soft)
+    draw.line((500, 805, 500, 880), fill=ink, width=10)
+
+
+def _tools_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((350, 635, 650, 950), radius=55, fill=soft)
+    draw.line((440, 870, 650, 650), fill=accent, width=72)
+    draw.ellipse((580, 590, 760, 770), outline=ink, width=38)
+    draw.ellipse((630, 640, 710, 720), fill=p["paper"])
+    draw.line((385, 845, 330, 900), fill=ink, width=42)
+
+
+def _tech_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((235, 620, 765, 900), radius=34, fill=ink)
+    draw.rounded_rectangle((265, 650, 735, 860), radius=18, fill=soft)
+    draw.polygon([(180, 915), (820, 915), (755, 965), (245, 965)], fill=accent)
+    draw.ellipse((470, 740, 530, 800), fill=p["panel"])
+
+
+def _home_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.line((500, 640, 500, 925), fill=ink, width=24)
+    draw.ellipse((320, 590, 680, 820), fill=accent)
+    draw.rounded_rectangle((360, 900, 640, 950), radius=20, fill=ink)
+    draw.ellipse((430, 880, 570, 940), fill=soft)
+
+
+def _generic_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((260, 690, 500, 950), radius=28, fill=accent)
+    draw.rounded_rectangle((520, 740, 740, 950), radius=28, fill=soft)
+    draw.rounded_rectangle((220, 660, 540, 720), radius=18, fill=ink)
+    draw.rounded_rectangle((490, 710, 770, 770), radius=18, fill=ink)
+    draw.line((380, 780, 380, 890), fill=p["panel"], width=18)
+    draw.line((330, 835, 430, 835), fill=p["panel"], width=18)
+
+
+def _illustration(draw, title: str, p, variant: int):
+    value = title.casefold()
+    if any(w in value for w in ("gift", "gifts", "present", "stocking")):
+        fn = _gift_art
+    elif any(w in value for w in ("dog", "cat", "pet", "puppy", "kitten")):
+        fn = _pet_art
+    elif any(w in value for w in ("bag", "backpack", "luggage", "organizer")):
+        fn = _bag_art
+    elif any(w in value for w in ("shoe", "shoes", "boot", "sneaker")):
+        fn = _shoe_art
+    elif any(w in value for w in ("kitchen", "blender", "cookware", "coffee maker")):
+        fn = _kitchen_art
+    elif any(w in value for w in ("tool", "drill", "saw", "workwear")):
+        fn = _tools_art
+    elif any(w in value for w in ("phone", "laptop", "headphone", "earbud", "keyboard", "tech")):
+        fn = _tech_art
+    elif any(w in value for w in ("home", "lamp", "storage", "furniture", "bedding")):
+        fn = _home_art
+    else:
+        fn = _generic_art
+    fn(draw, p)
+    # Small editorial sparkles give the illustration a designed, finished feel.
+    for x, y, r in ((170, 690, 13), (830, 690, 10), (185, 900, 8), (815, 900, 14)):
+        draw.ellipse((x-r, y-r, x+r, y+r), fill=p["accent"])
+    draw.arc((115, 600, 255, 740), start=200, end=320, fill=p["accent"], width=7)
+    draw.arc((745, 610, 885, 750), start=20, end=140, fill=p["accent"], width=7)
+
+
+def render_pin_png(title: str, angle: str, variant: int = 0, product_image_url: str = "") -> bytes:
+    """Render a polished 1000x1500 original graphic without retailer photos."""
+    palette = PALETTES[int(variant or 0) % len(PALETTES)]
+    image = Image.new("RGB", (W, H), palette["paper"])
+    _gradient_background(image, palette["paper"], tuple(min(255, c + 5) for c in palette["paper"]))
+    draw = ImageDraw.Draw(image)
+    p = palette
+
+    # Restrained masthead and a strong, magazine-style headline.
+    draw.rectangle((0, 0, W, 14), fill=p["accent"])
+    draw.ellipse((70, 57, 116, 103), fill=p["ink"])
+    draw.line((82, 80, 92, 90, 105, 68), fill=p["panel"], width=5)
+    draw.text((135, 61), "JRC GEAR GUIDE", font=_font(25, bold=True), fill=p["ink"])
+    draw.text((730, 67), "FIELD NOTES  /  01", font=_font(16, bold=True), fill=p["muted"])
+    draw.line((70, 125, 930, 125), fill=(218, 213, 203), width=2)
+
+    display = _headline(title)
+    eyebrow = re.sub(r"\s+", " ", str(angle or "BUYING GUIDE")).strip().upper()[:34]
+    draw.text((76, 165), eyebrow, font=_font(21, bold=True), fill=p["accent"])
+
+    title_face = None
+    title_lines = []
+    for size in range(76, 47, -2):
+        face = _font(size, bold=True, serif=True)
+        lines = _wrap(draw, display, face, 845)
+        if len(lines) <= 3 and len(lines) * (size + 10) <= 270:
+            title_face, title_lines = face, lines
+            break
+    if title_face is None:
+        title_face = _font(48, bold=True, serif=True)
+        title_lines = _wrap(draw, display, title_face, 845)[:3]
+    y = 215
+    size = getattr(title_face, "size", 58)
+    for line in title_lines:
+        draw.text((76, y), line, font=title_face, fill=p["ink"])
+        y += size + 10
+    draw.text((78, max(470, y + 2)), "A practical guide to choosing with confidence",
+              font=_font(22), fill=p["muted"])
+
+    # Hero panel: layered shape and category-specific vector illustration.
+    draw.rounded_rectangle((68, 550, 932, 965), radius=42, fill=p["soft"])
+    draw.ellipse((95, 570, 330, 805), fill=p["panel"])
+    draw.ellipse((720, 745, 925, 950), fill=p["panel"])
+    _illustration(draw, title, p, int(variant or 0))
+
+    # Useful, topic-specific checklist in a clean card with ample spacing.
+    draw.rounded_rectangle((68, 1000, 932, 1335), radius=34, fill=p["panel"],
+                           outline=(224, 219, 209), width=2)
+    draw.text((105, 1035), "3 THINGS WORTH CHECKING", font=_font(21, bold=True), fill=p["accent"])
+    checks = list(category_checks(title))[:3]
+    row_y = 1090
+    for index, label in enumerate(checks, start=1):
+        cy = row_y + (index - 1) * 75
+        draw.ellipse((105, cy, 151, cy + 46), fill=p["ink"])
+        num = str(index)
+        box = draw.textbbox((0, 0), num, font=_font(19, bold=True))
+        draw.text((128 - (box[2] - box[0]) / 2, cy + 10), num, font=_font(19, bold=True), fill=p["panel"])
+        face = _font(25, bold=True)
+        lines = _wrap(draw, label.capitalize(), face, 710)
+        draw.text((178, cy + 7), lines[0], font=face, fill=p["ink"])
+        if index < len(checks):
+            draw.line((178, cy + 60, 890, cy + 60), fill=(231, 226, 216), width=2)
+
+    # Quiet footer keeps the graphic branded without crowding the content.
+    draw.text((76, 1380), "SAVE THIS GUIDE FOR YOUR NEXT COMPARISON",
+              font=_font(17, bold=True), fill=p["ink"])
+    draw.text((76, 1420), "Check current specifications and seller policies before buying.",
+              font=_font(16), fill=p["muted"])
+    draw.rectangle((0, 1480, W, H), fill=p["accent"])
+
+    output = io.BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()
