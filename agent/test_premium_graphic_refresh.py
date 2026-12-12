@@ -5,51 +5,74 @@ import worker
 
 
 class PremiumGraphicRefreshTests(unittest.TestCase):
-    def test_only_old_agent_generated_informational_drafts_are_queued(self):
+    def test_refreshes_old_candidate_and_opportunity_drafts_only(self):
         pins = [
             {"id": "pin-old", "product_candidate_id": "candidate-old",
+             "opportunity_id": None, "title": "Gifts for men", "creative_angle": "Quick reference",
              "image_url": "https://storage.test/old.png"},
             {"id": "pin-current", "product_candidate_id": "candidate-current",
+             "opportunity_id": None, "title": "Gifts for women", "creative_angle": "Quick reference",
              "image_url": "https://storage.test/current.png"},
+            {"id": "pin-topic", "product_candidate_id": None,
+             "opportunity_id": "opportunity-topic", "title": "Dog beds", "creative_angle": "Checklist",
+             "image_url": "https://storage.test/topic.png"},
         ]
-        queued = []
+        assets = [
+            {"id": "asset-old", "public_url": "https://storage.test/old.png",
+             "alt_text": "JRC Gear Guide Pin graphic: old"},
+            {"id": "asset-current", "public_url": "https://storage.test/current.png",
+             "alt_text": "JRC Gear Guide Pin graphic v2: current"},
+            {"id": "asset-topic", "public_url": "https://storage.test/topic.png",
+             "alt_text": "JRC Gear Guide Pin graphic: topic"},
+        ]
+        patched = []
+        uploaded = []
 
         def fake_db(table, method="GET", payload=None, query=""):
             if table == "pinterest_pins" and method == "GET":
                 return pins
             if table == "media_assets" and method == "GET":
-                if "old.png" in query:
-                    return [{"id": "asset-old", "alt_text": "JRC Gear Guide Pin graphic: old"}]
-                return [{"id": "asset-current", "alt_text": "JRC Gear Guide Pin graphic v2: current"}]
-            if table == "agent_tasks" and method == "GET":
-                return []
-            if table == "agent_tasks" and method == "POST":
-                queued.append(payload)
-                return [{"id": "task-new"}]
+                return assets
+            if table == "pinterest_pins" and method == "PATCH":
+                patched.append((query, payload))
+                return [{"id": "updated"}]
             return []
 
-        with patch.object(worker, "db", side_effect=fake_db):
+        def fake_upload(owner_id, pin, variant):
+            uploaded.append((owner_id, pin["id"], variant))
+            return f"https://storage.test/{pin['id']}-v2.png"
+
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "upload_pin_asset", side_effect=fake_upload):
             result = worker.ensure_premium_pin_graphics()
 
-        self.assertEqual(result["pins_checked"], 2)
-        self.assertEqual(result["candidates_queued"], 1)
-        self.assertEqual(len(queued), 1)
-        self.assertEqual(queued[0]["input"]["candidate_id"], "candidate-old")
-        self.assertTrue(queued[0]["input"]["regenerate_existing"])
+        self.assertEqual(result["pins_checked"], 3)
+        self.assertEqual(result["graphics_refreshed"], 2)
+        self.assertEqual([row[0] for row in uploaded], ["candidate-old", "opportunity-topic"])
+        self.assertEqual([query.split("&")[0] for query, _ in patched],
+                         ["id=eq.pin-old", "id=eq.pin-topic"])
 
-    def test_does_not_queue_when_all_graphics_are_current(self):
+    def test_current_graphics_are_not_regenerated(self):
+        pins = [{
+            "id": "pin-current", "product_candidate_id": "candidate-1",
+            "opportunity_id": None, "title": "Dog beds", "creative_angle": "Checklist",
+            "image_url": "https://storage.test/current.png",
+        }]
+
         def fake_db(table, method="GET", payload=None, query=""):
             if table == "pinterest_pins" and method == "GET":
-                return [{"id": "pin-1", "product_candidate_id": "candidate-1",
-                         "image_url": "https://storage.test/current.png"}]
+                return pins
             if table == "media_assets" and method == "GET":
-                return [{"id": "asset-1", "alt_text": "JRC Gear Guide Pin graphic v2: current"}]
+                return [{"id": "asset-1", "public_url": "https://storage.test/current.png",
+                         "alt_text": "JRC Gear Guide Pin graphic v2: current"}]
             return []
 
-        with patch.object(worker, "db", side_effect=fake_db):
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "upload_pin_asset") as upload:
             result = worker.ensure_premium_pin_graphics()
 
-        self.assertEqual(result["candidates_queued"], 0)
+        self.assertEqual(result["graphics_refreshed"], 0)
+        upload.assert_not_called()
 
 
 if __name__ == "__main__":
