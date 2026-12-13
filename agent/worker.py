@@ -1478,7 +1478,7 @@ def run_once() -> bool:
 
 
 def ensure_daily_pin_plan() -> None:
-    """Fill a rolling 30-day plan at 5 commercial + 2 informational Pins/day."""
+    """Assign the generated topic batches to the rolling publishing calendar."""
     from datetime import date
     from zoneinfo import ZoneInfo
     today = datetime.now(ZoneInfo(os.getenv('JRC_TIMEZONE', 'America/Denver'))).date()
@@ -1497,7 +1497,7 @@ def ensure_daily_pin_plan() -> None:
         "&planned_publish_date=gte." + today.isoformat()
         + "&order=planned_publish_date.asc&limit=1000",
     ) or []
-    assignments = build_daily_assignments(eligible, planned, today, horizon_days=30)
+    assignments = build_daily_assignments(eligible, planned, today, commercial_per_day=100, informational_per_day=100, horizon_days=30)
     for assignment in assignments:
         pin_id = urllib.parse.quote(str(assignment.pop("id")), safe="")
         updated = db("pinterest_pins", "PATCH", assignment,
@@ -1506,6 +1506,84 @@ def ensure_daily_pin_plan() -> None:
             print(f"[{now()}] Daily plan assignment skipped for Pin {pin_id}; it may have changed")
     if assignments:
         print(f"[{now()}] Added {len(assignments)} Pins to the rolling daily content plan")
+
+
+
+def ensure_daily_topic_pin_generation() -> dict:
+    """Select the strongest 10–20 topics and queue 3–5 fresh Pins per topic."""
+    from zoneinfo import ZoneInfo
+    local_now = datetime.now(ZoneInfo(os.getenv("JRC_TIMEZONE", "America/Denver")))
+    production_date = local_now.date().isoformat()
+    day_start_utc = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+    lookback = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
+    opportunities = db(
+        "agent_opportunities", "GET", None,
+        "select=id,opportunity_title,niche,status,score"
+        "&status=in.(discovered,approved)&order=score.desc&limit=100",
+    ) or []
+    if not opportunities:
+        return {"topics_considered": 0, "tasks_queued": 0}
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,opportunity_id&opportunity_id=not.is.null"
+        "&status=in.(published,manual_published)&limit=3000",
+    ) or []
+    analytics = db(
+        "pinterest_pin_analytics", "GET", None,
+        "select=pin_id,metrics,period_end&period_end=gte." + lookback + "&limit=5000",
+    ) or []
+    active = choose_active_topics(opportunities, pins, analytics, max_topics=20)
+    queued = 0
+    for topic in active:
+        opportunity_id = str(topic["id"])
+        encoded_id = urllib.parse.quote(opportunity_id, safe="")
+        if topic["status"] == "discovered":
+            db(
+                "agent_opportunities", "PATCH", {"status": "approved"},
+                "id=eq." + encoded_id + "&status=eq.discovered",
+            )
+        target = max(3, min(5, int(topic["daily_target"])))
+        existing_tasks = db(
+            "agent_tasks", "GET", None,
+            "select=id,status&task_type=eq.topic_pin_drafts"
+            "&status=in.(pending,in_progress,completed,failed)"
+            "&input->>opportunity_id=eq." + encoded_id
+            + "&input->>production_date=eq." + production_date + "&limit=1",
+        ) or []
+        if existing_tasks:
+            continue
+        today_pins = db(
+            "pinterest_pins", "GET", None,
+            "select=id,image_url&opportunity_id=eq." + encoded_id
+            + "&agent_generated=eq.true&created_at=gte."
+            + urllib.parse.quote(day_start_utc, safe=":")
+            + "&status=not.eq.rejected&limit=100",
+        ) or []
+        finished_today = sum(1 for pin in today_pins if pin.get("image_url"))
+        if finished_today >= target:
+            continue
+        db("agent_tasks", "POST", {
+            "task_type": "topic_pin_drafts",
+            "status": "pending",
+            "input": {
+                "opportunity_id": opportunity_id,
+                "production_date": production_date,
+                "daily_target": target,
+                "performance": topic["performance"],
+                "requested_from": "automatic_daily_topic_production",
+            },
+        })
+        queued += 1
+    result = {
+        "topics_considered": len(opportunities),
+        "active_topics": len(active),
+        "tasks_queued": queued,
+        "production_date": production_date,
+    }
+    if queued:
+        print(f"[{now()}] Queued daily Pin production for {queued} active topics")
+    return result
+
 
 
 def ensure_scheduled_pin_analytics_sync() -> None:
@@ -1652,6 +1730,7 @@ def main() -> None:
             if time.time() - last_schedule_check >= 300:
                 ensure_scheduled_pinterest_trends_scan()
                 ensure_scheduled_pin_analytics_sync()
+                ensure_daily_topic_pin_generation()
                 ensure_daily_pin_plan()
                 ensure_premium_pin_graphics()
                 last_schedule_check = time.time()
