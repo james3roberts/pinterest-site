@@ -78,7 +78,7 @@ def pinterest_publisher_config_status() -> str:
         return "invalid access tier setting (use trial or standard; Standard must be explicitly approved by Pinterest)"
 
     if client_credentials or trends_token:
-        trends_status = "Pinterest Trends read configured (Client Credentials)"
+        trends_status = "Pinterest Trends Client Credentials configured (live API access still needs verification)"
     elif publisher_token:
         trends_status = "Pinterest Trends may use the existing OAuth token"
     else:
