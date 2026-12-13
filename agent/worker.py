@@ -1383,7 +1383,7 @@ def ensure_premium_pin_graphics() -> dict:
         if not image_url:
             continue
         checked += 1
-        if alt_by_url.get(image_url, "").startswith("JRC Gear Guide Pin graphic v2:"):
+        if alt_by_url.get(image_url, "").startswith(("Photo:", "JRC Gear Guide Pin graphic v2:")):
             continue
         # Topic-generated Pins use opportunity_id as their storage folder;
         # candidate-generated Pins use product_candidate_id.
@@ -1401,11 +1401,11 @@ def ensure_premium_pin_graphics() -> dict:
             )
             if updated:
                 refreshed += 1
-                alt_by_url[new_url] = "JRC Gear Guide Pin graphic v2: refreshed"
+                alt_by_url[new_url] = "Photo: refreshed from Openverse"
         except Exception as exc:
             errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
     if refreshed:
-        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with the premium design")
+        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with real photos")
     return {"pins_checked": checked, "graphics_refreshed": refreshed, "errors": errors[:10]}
 
 
