@@ -14,9 +14,11 @@ class OpenverseImageError(RuntimeError):
     pass
 
 def _tokens(value):
-    ignored = {"best","top","under","with","for","the","and","from","guide","checklist","before","buying","choose","things","think","about","what","your","this","that","2026"}
+    ignored = {"best","top","under","with","for","the","and","from","guide","checklist","before","buying","choose","things","think","about","what","your","this","that","2026","simple","questions","compare","shopping","everyday","common","mistakes","avoid","features","quick","practical","details","narrow","options","save","later","right","know"}
     words = {w for w in re.findall(r"[a-z0-9]+", str(value or "").lower()) if len(w) > 2 and w not in ignored}
-    return {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in words}
+    normalized = {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in words}
+    irregular = {"men": "man", "women": "woman", "children": "child", "people": "person"}
+    return {irregular.get(w, w) for w in normalized}
 
 def _search(query):
     key = re.sub(r"\s+", " ", query.strip().lower())
@@ -49,7 +51,7 @@ def _search(query):
         tags = " ".join(str(t.get("name") or "") for t in item.get("tags", []) if isinstance(t, dict))
         overlap = len(wanted & _tokens(" ".join((item.get("title") or "", tags))))
         width, height = int(item.get("width") or 0), int(item.get("height") or 0)
-        if (wanted and overlap == 0) or width < 500 or height < 350:
+        if (wanted and overlap < min(2, len(wanted))) or width < 500 or height < 350:
             continue
         ranked.append((overlap, min(width * height, 20_000_000), item))
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)

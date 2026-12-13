@@ -192,11 +192,12 @@ from opportunity_dedup import find_duplicate_opportunity
 from pinterest_trends import (fetch_trending_keywords, to_research_items,
                               fetch_trending_product_categories, fetch_product_category_details,
                               to_product_category_items)
-from content_pipeline import build_informational_pin_drafts, build_pin_drafts, category_checks
+from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url
 from daily_pin_plan import build_daily_assignments
+from daily_topic_strategy import choose_active_topics
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import request_trends_token
@@ -688,7 +689,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
 
 
 def process_topic_pin_drafts(task: dict) -> None:
-    """Create source-honest informational Pins directly from an approved Pinterest topic."""
+    """Create the daily batch of source-honest Pins for an agent-selected topic."""
     try:
         options = task.get("input") or {}
         opportunity_id = str(options.get("opportunity_id") or "").strip()
@@ -703,22 +704,37 @@ def process_topic_pin_drafts(task: dict) -> None:
             raise ValueError(f"Opportunity not found: {opportunity_id}")
         opportunity = rows[0]
         if opportunity.get("status") != "approved":
-            raise ValueError("Approve the Pinterest opportunity before generating its topic Pins.")
+            raise ValueError("The agent must select the topic before generating its Pins.")
 
+        production_date = str(options.get("production_date") or datetime.now(timezone.utc).date().isoformat())
+        daily_target = max(3, min(5, int(options.get("daily_target") or 3)))
         existing = db(
             "pinterest_pins", "GET", None,
-            "select=id,title,creative_angle,image_url,status&opportunity_id=eq." + urllib.parse.quote(opportunity_id, safe="")
+            "select=id,title,creative_angle,image_url,status&opportunity_id=eq."
+            + urllib.parse.quote(opportunity_id, safe="")
             + "&agent_generated=eq.true&order=created_at.asc",
         ) or []
-        drafts = build_informational_pin_drafts(
-            opportunity["opportunity_title"],
-            max_drafts=os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2"),
-        )
+        research_rows = db(
+            "agent_research_items", "GET", None,
+            "select=metadata,observed_at&opportunity_id=eq."
+            + urllib.parse.quote(opportunity_id, safe="")
+            + "&source_name=eq." + urllib.parse.quote("Pinterest Shopping Categories API", safe="")
+            + "&order=observed_at.desc&limit=20",
+        ) or []
+        related_searches = []
+        for research in research_rows:
+            metadata = research.get("metadata") or {}
+            for term in metadata.get("related_searches") or []:
+                value = str(term or "").strip()
+                if value and value.casefold() not in {item.casefold() for item in related_searches}:
+                    related_searches.append(value)
         known = {str(row.get("title") or "").strip().casefold() for row in existing}
+        drafts = build_daily_topic_pin_drafts(
+            opportunity["opportunity_title"], related_searches=related_searches,
+            max_drafts=daily_target, production_date=production_date, exclude_titles=known,
+        )
         missing = []
         for draft in drafts:
-            if draft["title"].strip().casefold() in known:
-                continue
             draft["opportunity_id"] = opportunity_id
             draft["board_name"] = draft.get("board_name") or board_for_topic(
                 " ".join((opportunity["opportunity_title"], opportunity.get("niche") or ""))
@@ -737,10 +753,10 @@ def process_topic_pin_drafts(task: dict) -> None:
             raise RuntimeError("Pinterest Pin drafts were created, but their IDs were not returned; graphics were not rendered.")
         all_pins = existing + created
         graphics_rendered = 0
-        for index, pin in enumerate(all_pins):
+        for pin in all_pins:
             if pin.get("image_url") or not pin.get("id") or pin.get("status") not in (None, "draft"):
                 continue
-            image_url = upload_pin_asset(opportunity_id, pin, index)
+            image_url = upload_pin_asset(opportunity_id, pin, 0)
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": image_url},
                 "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
@@ -748,19 +764,18 @@ def process_topic_pin_drafts(task: dict) -> None:
             if updated:
                 graphics_rendered += 1
         result = {
-            "opportunity_id": opportunity_id,
-            "topic": opportunity["opportunity_title"],
-            "pin_drafts_created": len(created),
-            "pin_drafts_present": len(all_pins),
+            "opportunity_id": opportunity_id, "topic": opportunity["opportunity_title"],
+            "production_date": production_date, "daily_target": daily_target,
+            "related_searches_used": related_searches[:20],
+            "pin_drafts_created": len(created), "pin_drafts_present": len(all_pins),
             "graphics_rendered": graphics_rendered,
-            "destination_policy": "No retailer or affiliate destination; informational Pinterest topic content only.",
+            "destination_policy": "No retailer or affiliate destination; Pinterest topic content only until product links are authorized.",
         }
         db("agent_tasks", "PATCH", {
-            "status": "completed", "result": result, "completed_at": now(),
-            "error_message": None,
+            "status": "completed", "result": result, "completed_at": now(), "error_message": None,
         }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
         log(task["id"], "pinterest_topic_pin_drafts_created", result)
-        print(f"[{now()}] Created {len(created or [])} Pinterest topic Pins for {opportunity['opportunity_title']}")
+        print(f"[{now()}] Created {len(created)} daily Pins for {opportunity['opportunity_title']} (target={daily_target})")
     except Exception as exc:
         message = str(exc)[:1200]
         db("agent_tasks", "PATCH", {
@@ -1037,12 +1052,13 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     topic_rows = db("agent_product_candidates", "GET", None,
         "select=product_title&id=eq." + encoded_id + "&limit=1")
     if topic_rows:
-        photo_query = topic_rows[0].get("product_title") or pin["title"]
+        topic_name = topic_rows[0].get("product_title") or ""
     else:
         opportunity_rows = db("agent_opportunities", "GET", None,
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
-        photo_query = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or pin["title"]
-    photo = find_openverse_photo(photo_query, variant=variant)
+        topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
+    photo_query = " ".join(part for part in (topic_name, pin.get("title") or "") if part).strip()
+    photo = find_openverse_photo(photo_query, variant=0)
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
