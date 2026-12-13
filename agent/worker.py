@@ -975,7 +975,16 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not key:
         raise RuntimeError("Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)")
-    photo = find_openverse_photo(pin["title"], variant=variant)
+    encoded_id = urllib.parse.quote(str(candidate_id), safe="")
+    topic_rows = db("agent_product_candidates", "GET", None,
+        "select=product_title&id=eq." + encoded_id + "&limit=1")
+    if topic_rows:
+        photo_query = topic_rows[0].get("product_title") or pin["title"]
+    else:
+        opportunity_rows = db("agent_opportunities", "GET", None,
+            "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
+        photo_query = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or pin["title"]
+    photo = find_openverse_photo(photo_query, variant=variant)
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
