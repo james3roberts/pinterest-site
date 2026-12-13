@@ -321,25 +321,17 @@ export default function PinReview() {
 
   return (
     <main className="min-h-screen bg-stone-100">
-      <header className="border-b border-stone-200 bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5"><div><Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link><h1 className="mt-1 text-2xl font-bold text-stone-900">Pin Review & Approval</h1><p className="mt-1 text-sm text-stone-500">Approve a Pin to queue automatic publishing to its matched Pinterest board</p></div><div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin/agent" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold">Market Hunter</Link></div></div></header>
+      <header className="border-b border-stone-200 bg-white"><div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 py-4"><div><Link to="/admin" className="text-xs font-semibold text-orange-600">JRC MARKET HUNTER</Link><h1 className="mt-1 text-xl font-bold text-stone-900">Review Pins</h1><p className="mt-1 text-xs text-stone-500">Check the image and wording. Approve or reject.</p></div><Link to="/admin/agent" className="hidden rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold sm:inline-flex">Market Hunter</Link></div></header>
       <div className="mx-auto max-w-7xl space-y-4 px-5 py-8">
         <div className="rounded-xl border border-stone-200 bg-white p-3 text-sm text-stone-600">Review each finished Pin. With current Pinterest Trial access, YES approves it and prepares the manual upload package; public API publishing can be enabled when Standard access is available.</div>
         {copyNotice && <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{copyNotice}</div>}
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
-        <section className="rounded-xl border border-stone-200 bg-white p-3">
-          <label htmlFor="topic-suggestion" className="block text-sm font-bold text-stone-900">Have an idea for the agent?</label>
-          <p className="mt-1 text-xs text-stone-500">Send a topic or product idea. The agent decides whether it is worth pursuing.</p>
-          <div className="mt-2 flex gap-2">
-            <input id="topic-suggestion" value={topicSuggestion} onChange={(event) => setTopicSuggestion(event.target.value)} maxLength={180} placeholder="e.g. dog beds for older dogs" className="min-h-11 min-w-0 flex-1 rounded-lg border border-stone-300 px-3 text-sm" />
-            <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
-          </div>
-        </section>
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pins for review…</p> : (
           <section className="mx-auto w-full max-w-xl rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             {(() => {
               const pendingPins = pins.filter((pin) => pin.status === "draft");
-              const reviewPins = pendingPins.filter((pin) => pin.image_url && pin.title?.trim() && pin.description?.trim() && (pin.pin_type !== "commercial" || pin.destination_url));
+              const reviewPins = pendingPins.filter((pin) => pin.image_url && pin.title?.trim() && pin.description?.trim() && (isInformationalPin(pin) || pin.destination_url));
               const pin = reviewPins[0];
               if (!pin) return <div className="py-12 text-center"><div className="text-4xl">🎉</div><h2 className="mt-3 text-xl font-bold text-stone-900">No finished Pins to review</h2><p className="mt-2 text-sm text-stone-500">Finished Pins appear here. Shopping Pins need a working destination before they can be approved.</p><button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check for new Pins</button></div>;
               return <>
@@ -364,6 +356,14 @@ export default function PinReview() {
             })()}
           </section>
         )}
+        <section className="rounded-xl border border-stone-200 bg-white p-3">
+          <label htmlFor="topic-suggestion" className="block text-sm font-bold text-stone-900">Have an idea for the agent?</label>
+          <p className="mt-1 text-xs text-stone-500">Send a topic or product idea. The agent decides whether it is worth pursuing.</p>
+          <div className="mt-2 flex gap-2">
+            <input id="topic-suggestion" value={topicSuggestion} onChange={(event) => setTopicSuggestion(event.target.value)} maxLength={180} placeholder="e.g. dog beds for older dogs" className="min-h-11 min-w-0 flex-1 rounded-lg border border-stone-300 px-3 text-sm" />
+            <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
+          </div>
+        </section>
         {pins.filter((pin) => pin.status === "ready").slice(0, 1).map((pin) => (
           <section key={pin.id} className="mx-auto w-full max-w-xl rounded-2xl border border-emerald-200 bg-white p-4">
             <div className="mb-3">
@@ -464,7 +464,7 @@ export default function PinReview() {
             <button onClick={() => setRejectTarget(null)} disabled={!!busy} className="min-h-11 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold">Cancel</button>
           </div>
         </section>}
-        <section className="rounded-xl border border-stone-200 bg-white p-5">
+        <section className="hidden sm:block rounded-xl border border-stone-200 bg-white p-5">
           <div className="flex items-center justify-between gap-3"><div><h2 className="font-bold text-stone-900">Pin improvement history</h2><p className="mt-1 text-sm text-stone-500">Rejections and feedback from the selected period.</p></div><div className="flex items-center gap-1"><button onClick={() => setFeedbackWindow(7)} className={feedbackWindow === 7 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>7 days</button><button onClick={() => setFeedbackWindow(30)} className={feedbackWindow === 30 ? "rounded-lg bg-stone-900 px-2 py-1 text-xs font-semibold text-white" : "rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-600"}>30 days</button><span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700">{feedback.length}</span></div></div>
           {feedback.length === 0 ? <p className="mt-3 text-sm text-stone-500">No rejected Pins recorded yet. Reasons you give will appear here.</p> : <div className="mt-3 space-y-3">
             {feedback.map((item) => <article key={item.id} className="rounded-lg border border-stone-200 p-3">
