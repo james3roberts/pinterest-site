@@ -51,6 +51,7 @@ def _search(query: str) -> list[dict]:
     params = urllib.parse.urlencode({
         "action": "query",
         "format": "json",
+        "maxlag": 5,
         "formatversion": 2,
         "generator": "search",
         "gsrsearch": query[:180],
@@ -65,7 +66,7 @@ def _search(query: str) -> list[dict]:
     request = urllib.request.Request(
         API + "?" + params,
         headers={
-            "User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project; contact: admin@jrcgearguide.com)",
+            "User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project)",
             "Accept": "application/json",
         },
     )
