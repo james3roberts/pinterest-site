@@ -16,7 +16,7 @@ class PinterestConnectionVerificationTests(unittest.TestCase):
             "related_searches": ["orthopedic dog bed", "washable dog bed"],
         }]
         with (
-            patch.object(verify, "get_pinterest_access_token", return_value="test-token"),
+            patch.object(verify, "get_pinterest_trends_access_token", return_value="test-token"),
             patch.object(verify, "fetch_trending_product_categories",
                          side_effect=lambda region, engagement_type: categories[engagement_type]),
             patch.object(verify, "fetch_product_category_details", return_value=details) as detail_call,
@@ -34,7 +34,7 @@ class PinterestConnectionVerificationTests(unittest.TestCase):
 
     def test_partial_endpoint_failure_does_not_discard_successful_results(self):
         with (
-            patch.object(verify, "get_pinterest_access_token", return_value="test-token"),
+            patch.object(verify, "get_pinterest_trends_access_token", return_value="test-token"),
             patch.object(verify, "fetch_trending_product_categories",
                          side_effect=[RuntimeError("403 denied"), [], []]),
             patch.object(verify, "fetch_trending_keywords",
@@ -48,7 +48,7 @@ class PinterestConnectionVerificationTests(unittest.TestCase):
 
     def test_all_endpoint_failures_raise_a_useful_error(self):
         with (
-            patch.object(verify, "get_pinterest_access_token", return_value="test-token"),
+            patch.object(verify, "get_pinterest_trends_access_token", return_value="test-token"),
             patch.object(verify, "fetch_trending_product_categories",
                          side_effect=RuntimeError("403 denied")),
             patch.object(verify, "fetch_trending_keywords",
