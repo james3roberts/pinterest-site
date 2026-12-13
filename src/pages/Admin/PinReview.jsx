@@ -375,6 +375,8 @@ export default function PinReview() {
             <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
             <p className="mt-2 text-xs text-stone-500">Board: {boardForPin(pin)}</p>
             {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">Destination: {pin.destination_url}</p>}
+            <label className="mt-3 block text-xs text-stone-500">Pinterest link after posting (optional, helps track performance)</label>
+            <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste the Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm" />
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" onClick={() => copyPinText(buildManualPinPackage({ title: pin.title, description: pin.description, destinationUrl: pin.destination_url, boardName: boardForPin(pin), informational: isInformationalPin(pin) }), "Full Pin package")} className="min-h-11 rounded-lg bg-stone-900 px-3 text-sm font-bold text-white">Copy all details</button>
               <a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-700">Open image to save</a>
