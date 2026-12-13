@@ -52,7 +52,7 @@ class PinterestOAuthScopeTests(unittest.TestCase):
             "expires_in": 3600,
             "scope": "boards:read boards:write pins:read pins:write",
         }
-        with self.assertRaisesRegex(PinterestPublishError, "required board and Pin scopes"):
+        with self.assertRaisesRegex(PinterestPublishError, "required Trends, board, and Pin scopes"):
             exchange_authorization_code(
                 client_id="app-id",
                 client_secret="app-secret",
