@@ -55,8 +55,8 @@ class PinterestTrendsTokenTests(unittest.TestCase):
             "PINTEREST_CLIENT_SECRET": "",
         }, clear=False), patch.object(worker, "get_pinterest_access_token", return_value="pina-user-token"):
             token = worker.get_pinterest_trends_access_token()
-        self.assertEqual(token, "pina-user-token")
-        self.assertEqual(os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"], "pina-user-token")
+            self.assertEqual(token, "pina-user-token")
+            self.assertEqual(os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"], "pina-user-token")
 
 
 if __name__ == "__main__":
