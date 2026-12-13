@@ -14,6 +14,9 @@ from pin_graphics import render_pin_png
 
 
 class PremiumPinGraphicsTests(unittest.TestCase):
+    def test_missing_photo_is_rejected_instead_of_using_abstract_shapes(self):
+        with self.assertRaisesRegex(ValueError, "matching, reusable photograph"):
+            render_pin_png("Dog beds", "Buying checklist", 0)
     def test_outputs_a_tall_original_pin_image(self):
         raw = render_pin_png(
             "Before You Choose gifts for men under $50: 3 Things to Think About",
