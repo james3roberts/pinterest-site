@@ -52,7 +52,7 @@ class PinterestPublisherTests(unittest.TestCase):
             "access_token": "access-token",
             "refresh_token": "refresh-token",
             "expires_in": 2592000,
-            "scope": "boards:read boards:write pins:read pins:write",
+            "scope": "user_accounts:read boards:read boards:write pins:read pins:write",
         }))
         result = exchange_authorization_code(
             client_id="app-id",
@@ -77,7 +77,7 @@ class PinterestPublisherTests(unittest.TestCase):
             "access_token": "new-access-token",
             "refresh_token": "new-refresh-token",
             "expires_in": 2592000,
-            "scope": "boards:read boards:write pins:read pins:write",
+            "scope": "user_accounts:read boards:read boards:write pins:read pins:write",
         }))
         result = refresh_access_token(
             client_id="app-id",
@@ -95,6 +95,7 @@ class PinterestPublisherTests(unittest.TestCase):
         self.assertEqual(body["grant_type"], ["refresh_token"])
         self.assertEqual(body["refresh_token"], ["old-refresh-token"])
         self.assertIn("pins:write", body["scope"][0])
+        self.assertIn("user_accounts:read", body["scope"][0])
 
     def test_refresh_token_rejects_missing_required_scopes(self):
         opener = Mock(return_value=FakeResponse({
@@ -117,7 +118,7 @@ class PinterestPublisherTests(unittest.TestCase):
             "access_token": "sandbox-access",
             "refresh_token": "sandbox-refresh",
             "expires_in": 2592000,
-            "scope": "boards:read boards:write pins:read pins:write",
+            "scope": "user_accounts:read boards:read boards:write pins:read pins:write",
         }))
         with patch.dict("os.environ", {"PINTEREST_ENVIRONMENT": "sandbox"}, clear=False):
             refresh_access_token(
