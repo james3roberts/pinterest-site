@@ -30,7 +30,7 @@ def _access_token() -> str:
     )
     if not token:
         raise PinterestAPIError(
-            "Pinterest Trends is not connected. Configure the app ID and app "
+            "Missing PINTEREST_TRENDS_ACCESS_TOKEN (or PINTEREST_ACCESS_TOKEN). Configure the app ID and app "
             "secret locally, or add a valid Pinterest access token to agent/.env."
         )
     return token
