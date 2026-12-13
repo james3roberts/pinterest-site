@@ -19,7 +19,7 @@ def _tokens(value):
     return {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in words}
 
 def _search(query):
-    key = re.sub(r"\\s+", " ", query.strip().lower())
+    key = re.sub(r"\s+", " ", query.strip().lower())
     if key in _CACHE:
         return _CACHE[key]
     params = urllib.parse.urlencode({
