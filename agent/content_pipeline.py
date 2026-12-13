@@ -111,3 +111,85 @@ def build_informational_pin_drafts(product_title: str, max_drafts: int = 2) -> l
         "destination_url": None, "keywords": [topic, "tips", "checklist", "ideas"],
         "agent_generated": True, "board_name": board_for_topic(topic),
     } for angle, title, description in rows[:limit]]
+
+
+def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None = None,
+                                 max_drafts: int = 3, production_date: str | None = None,
+                                 exclude_titles: set[str] | None = None) -> list[dict]:
+    """Create fresh daily informational Pins from Pinterest related searches."""
+    from datetime import date
+    clean_main = clean_topic(topic)
+    terms = []
+    for value in (related_searches or []):
+        term = clean_topic(str(value))
+        if term and term.casefold() not in {item.casefold() for item in terms}:
+            terms.append(term)
+        if len(terms) >= 8:
+            break
+    if clean_main.casefold() not in {item.casefold() for item in terms}:
+        terms.append(clean_main)
+    templates = [
+        ("Quick reference", "Before You Choose {term}: 3 Things to Think About",
+         "Save this quick reference for {term}. Compare {a}, {b}, and {c} before deciding."),
+        ("Planning checklist", "A Simple {term} Checklist to Save for Later",
+         "Use this {term} checklist: define what matters, compare {a}, and check {b}. Save it for your next research session."),
+        ("Questions to ask", "Questions to Ask Yourself About {term}",
+         "Before narrowing down {term}, ask how you will use it, whether {a} matters most, and what trade-offs you can accept."),
+        ("Feature comparison", "What to Compare When Shopping for {term}",
+         "Compare {a}, {b}, and {c} when researching {term}. Check the exact details for each option rather than relying on generic rankings."),
+        ("Everyday use", "How to Choose {term} for Everyday Use",
+         "Start with your everyday needs. For {term}, consider {a}, {c}, and {d} before you settle on an option."),
+        ("Common mistakes", "Common {term} Buying Mistakes to Avoid",
+         "Avoid rushing your {term} decision. Check {a}, read the care or use details, and compare the total value before choosing."),
+        ("Important features", "Which {term} Features Matter Most?",
+         "The most useful {term} features depend on your needs. Start by comparing {a}, {b}, and {d}; then check the details on each listing."),
+        ("Comparison guide", "A Quick Guide to Comparing {term}",
+         "Use this quick {term} comparison guide to review {a}, {b}, and {c}. Keep your priorities consistent across every option."),
+        ("Before buying", "What to Know Before You Buy {term}",
+         "Before buying {term}, check {a}, {b}, and {e}. Confirm measurements, specifications, and seller policies on the live listing."),
+        ("Details to check", "The {term} Details Worth Checking First",
+         "A better {term} decision starts with the details. Review {a}, {c}, and {e} before comparing prices."),
+        ("Narrow options", "How to Narrow Down Your {term} Options",
+         "Make a shortlist for {term} by deciding which features matter, then compare {b}, {c}, and {d} across your options."),
+        ("Practical guide", "A Practical Guide to Finding the Right {term}",
+         "Use your own needs as the guide. For {term}, compare {a}, {d}, and {e}, and verify the exact details before choosing."),
+    ]
+    pool = []
+    board = board_for_topic(clean_main)
+    for term in terms:
+        checks = category_checks(term)
+        values = list(checks) + list(checks[:1])
+        for angle, title_template, description_template in templates:
+            title = title_template.format(term=term)
+            description = description_template.format(
+                term=term, a=values[0], b=values[1], c=values[2], d=values[3], e=values[4]
+            )
+            pool.append({
+                "title": title[:100], "description": description[:500],
+                "creative_angle": f"{angle} — {term}",
+                "pin_type": "informational", "status": "draft", "destination_url": None,
+                "keywords": list(dict.fromkeys([clean_main, term, "tips", "shopping guide"])),
+                "agent_generated": True, "board_name": board, "opportunity_id": None,
+            })
+    if not pool:
+        return []
+    try:
+        target = max(1, min(5, int(max_drafts)))
+    except (TypeError, ValueError):
+        target = 3
+    try:
+        day_number = date.fromisoformat(str(production_date)).toordinal() if production_date else date.today().toordinal()
+    except ValueError:
+        day_number = date.today().toordinal()
+    start = (day_number * target) % len(pool)
+    excluded = {str(value).strip().casefold() for value in (exclude_titles or set())}
+    selected = []
+    for offset in range(len(pool)):
+        row = pool[(start + offset) % len(pool)]
+        if row["title"].casefold() in excluded:
+            continue
+        selected.append(row)
+        excluded.add(row["title"].casefold())
+        if len(selected) >= target:
+            break
+    return selected
