@@ -1,9 +1,8 @@
 """Pinterest Trends API client for JRC Market Hunter.
 
-Uses only the documented Pinterest v5 trending-keywords endpoint. This module
-does not scrape Pinterest, publish content, or assume Shopping Trends metrics
-are available through the API. API responses are retained as raw research so
-the scoring layer can decide whether a keyword merits further investigation.
+Uses official Pinterest v5 Shopping Category rankings, category details, and
+growing-keyword endpoints. This module does not scrape Pinterest or publish
+content. API responses are retained as raw research for downstream scoring.
 """
 from __future__ import annotations
 
@@ -23,11 +22,16 @@ class PinterestAPIError(RuntimeError):
 
 
 def _access_token() -> str:
-    token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
+    # Prefer the read-only Client Credentials token used for Trends. Fall
+    # back to the user-authorized token for existing installations.
+    token = (
+        os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip()
+        or os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
+    )
     if not token:
         raise PinterestAPIError(
-            "Missing PINTEREST_ACCESS_TOKEN. Add an approved Pinterest API "
-            "test/access token to agent/.env; never commit it to Git."
+            "Pinterest Trends is not connected. Configure the app ID and app "
+            "secret locally, or add a valid Pinterest access token to agent/.env."
         )
     return token
 
