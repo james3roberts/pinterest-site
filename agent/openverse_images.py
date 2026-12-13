@@ -15,7 +15,8 @@ class OpenverseImageError(RuntimeError):
 
 def _tokens(value):
     ignored = {"best","top","under","with","for","the","and","from","guide","checklist","before","buying","choose","things","think","about","what","your","this","that","2026"}
-    return {w for w in re.findall(r"[a-z0-9]+", str(value or "").lower()) if len(w) > 2 and w not in ignored}
+    words = {w for w in re.findall(r"[a-z0-9]+", str(value or "").lower()) if len(w) > 2 and w not in ignored}
+    return {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in words}
 
 def _search(query):
     key = re.sub(r"\\s+", " ", query.strip().lower())
