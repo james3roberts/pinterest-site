@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import sys
 
-from worker import get_pinterest_access_token, load_env
+from worker import get_pinterest_trends_access_token, load_env
 from pinterest_trends import (
     fetch_product_category_details,
     fetch_trending_keywords,
@@ -22,7 +22,7 @@ from pinterest_trends import (
 
 def collect_live_report() -> dict:
     """Call the official Trends endpoints and return a sanitized diagnostic report."""
-    get_pinterest_access_token()
+    get_pinterest_trends_access_token()
     report = {
         "environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().lower(),
         "access_tier": os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().lower(),
