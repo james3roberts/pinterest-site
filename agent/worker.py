@@ -95,6 +95,41 @@ def get_pinterest_access_token() -> str:
     return access_token
 
 
+
+def get_pinterest_trends_access_token() -> str:
+    """Use a least-privilege Client Credentials token for Trends, refreshing it as needed."""
+    trends_token = os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip()
+    client_id = os.getenv("PINTEREST_CLIENT_ID", "").strip()
+    client_secret = os.getenv("PINTEREST_CLIENT_SECRET", "").strip()
+    expires_raw = os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT", "").strip()
+    try:
+        expires_at = float(expires_raw) if expires_raw else 0
+    except ValueError:
+        expires_at = 0
+
+    if client_id and client_secret and (
+        not trends_token or not expires_at or expires_at <= time.time() + 300
+    ):
+        refreshed = request_trends_token(
+            client_id=client_id,
+            client_secret=client_secret,
+        )
+        values = {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": str(refreshed["access_token"]),
+            "PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
+            "PINTEREST_TRENDS_GRANTED_SCOPES": str(refreshed.get("scope") or "user_accounts:read"),
+        }
+        persist_local_env(values)
+        trends_token = str(refreshed["access_token"])
+
+    # Backward compatibility: an existing user-authorized OAuth token can still
+    # serve Trends if no app-level Client Credentials are configured.
+    if not trends_token:
+        trends_token = get_pinterest_access_token()
+    os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"] = trends_token
+    return trends_token
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -164,6 +199,7 @@ from product_evidence import opportunity_source_fields, should_auto_scout, next_
 from daily_pin_plan import build_daily_assignments
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
+from pinterest_trends_auth import request_trends_token
 
 
 def collect_google_trends() -> list[dict]:
@@ -473,7 +509,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
     """Collect Pinterest shopping categories, category details, and keyword trends."""
     run = get_or_create_research_run(task, "pinterest_trends_scan", 5)
     try:
-        get_pinterest_access_token()
+        get_pinterest_trends_access_token()
         options = task.get("input") or {}
         region = str(options.get("region") or "US").upper()
         source_errors = []
@@ -1409,9 +1445,11 @@ def ensure_scheduled_pin_analytics_sync() -> None:
 
 def ensure_scheduled_pinterest_trends_scan() -> None:
     """Queue one official Pinterest shopping-discovery scan per configured interval."""
-    has_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
-    has_refresh = all(os.getenv(key, "").strip() for key in ("PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"))
-    if not (has_token or has_refresh):
+    has_trends_token = bool(os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip())
+    has_client_credentials = all(os.getenv(key, "").strip() for key in ("PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET"))
+    has_oauth_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_oauth_refresh = all(os.getenv(key, "").strip() for key in ("PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"))
+    if not (has_trends_token or has_client_credentials or has_oauth_token or has_oauth_refresh):
         return
     hours = max(1, int(os.getenv("AUTO_SCAN_INTERVAL_HOURS", "24")))
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()

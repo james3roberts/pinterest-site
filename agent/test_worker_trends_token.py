@@ -1,0 +1,63 @@
+import os
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import worker
+
+
+class PinterestTrendsTokenTests(unittest.TestCase):
+    def test_client_credentials_token_is_persisted_with_private_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env_path = Path(directory) / ".env"
+            env_path.write_text("SUPABASE_URL=https://example.supabase.co\n", encoding="utf-8")
+            token_data = {
+                "access_token": "pinc-new-token",
+                "access_token_expires_at": 9999999999,
+                "scope": "user_accounts:read",
+            }
+            with (
+                patch.object(worker, "ENV_FILE", env_path),
+                patch.dict(os.environ, {
+                    "PINTEREST_TRENDS_ACCESS_TOKEN": "",
+                    "PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT": "",
+                    "PINTEREST_CLIENT_ID": "app-id",
+                    "PINTEREST_CLIENT_SECRET": "app-secret",
+                }, clear=False),
+                patch.object(worker, "request_trends_token", return_value=token_data) as request_token,
+            ):
+                token = worker.get_pinterest_trends_access_token()
+
+            self.assertEqual(token, "pinc-new-token")
+            request_token.assert_called_once_with(client_id="app-id", client_secret="app-secret")
+            stored = env_path.read_text(encoding="utf-8")
+            self.assertIn("PINTEREST_TRENDS_ACCESS_TOKEN=pinc-new-token", stored)
+            self.assertIn("PINTEREST_TRENDS_GRANTED_SCOPES=user_accounts:read", stored)
+            self.assertEqual(env_path.stat().st_mode & 0o777, 0o600)
+
+    def test_unexpired_trends_token_is_reused(self):
+        with patch.dict(os.environ, {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": "pinc-existing",
+            "PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT": str(time.time() + 3600),
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+        }, clear=False), patch.object(worker, "request_trends_token") as request_token:
+            token = worker.get_pinterest_trends_access_token()
+        self.assertEqual(token, "pinc-existing")
+        request_token.assert_not_called()
+
+    def test_existing_oauth_token_remains_a_backward_compatible_fallback(self):
+        with patch.dict(os.environ, {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": "",
+            "PINTEREST_CLIENT_ID": "",
+            "PINTEREST_CLIENT_SECRET": "",
+        }, clear=False), patch.object(worker, "get_pinterest_access_token", return_value="pina-user-token"):
+            token = worker.get_pinterest_trends_access_token()
+            self.assertEqual(token, "pina-user-token")
+            self.assertEqual(os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"], "pina-user-token")
+
+
+if __name__ == "__main__":
+    unittest.main()
