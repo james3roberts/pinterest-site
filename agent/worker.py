@@ -201,7 +201,7 @@ from daily_topic_strategy import choose_active_topics
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import request_trends_token
-from openverse_images import find_openverse_photo
+from commons_images import find_commons_photo
 
 
 def collect_google_trends() -> list[dict]:
@@ -1058,7 +1058,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
     photo_query = " ".join(part for part in (topic_name, pin.get("title") or "") if part).strip()
-    photo = find_openverse_photo(photo_query, variant=0)
+    photo = find_commons_photo(photo_query, variant=0)
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
@@ -1083,7 +1083,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         "bucket": "jrc-pins",
         "storage_path": path,
         "public_url": public_url,
-        "alt_text": f"Photo: {photo['title']} by {photo['creator']} ({photo['license']}); source {photo['source_url']}",
+        "alt_text": f"Photo: {photo['title']} by {photo['creator']} ({photo['license']}; {photo['license_url']}); source {photo['source_url']}",
         "mime_type": "image/png",
         "file_size": len(content),
     }
