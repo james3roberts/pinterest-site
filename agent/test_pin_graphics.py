@@ -3,6 +3,13 @@ import unittest
 
 from PIL import Image
 
+
+def sample_photo():
+    photo = Image.new('RGB', (900, 600), (90, 130, 160))
+    output = io.BytesIO()
+    photo.save(output, format='JPEG')
+    return output.getvalue()
+
 from pin_graphics import render_pin_png
 
 
@@ -12,6 +19,7 @@ class PremiumPinGraphicsTests(unittest.TestCase):
             "Before You Choose gifts for men under $50: 3 Things to Think About",
             "Quick reference",
             0,
+            sample_photo(),
         )
         image = Image.open(io.BytesIO(raw))
         self.assertEqual(image.size, (1000, 1500))
@@ -19,8 +27,8 @@ class PremiumPinGraphicsTests(unittest.TestCase):
         self.assertGreater(len(raw), 1_000)
 
     def test_variants_use_distinct_visual_palettes(self):
-        first = render_pin_png("Gifts for women under $50", "Buying checklist", 0)
-        second = render_pin_png("Gifts for women under $50", "Buying checklist", 1)
+        first = render_pin_png("Gifts for women under $50", "Buying checklist", 0, sample_photo())
+        second = render_pin_png("Gifts for women under $50", "Buying checklist", 1, sample_photo())
         self.assertNotEqual(first, second)
 
     def test_long_titles_still_render_without_clipping_errors(self):
@@ -28,6 +36,7 @@ class PremiumPinGraphicsTests(unittest.TestCase):
             "What to Check Before Buying the Best Everyday Dog Beds for Large Senior Dogs",
             "Feature comparison",
             2,
+            sample_photo(),
         )
         self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
 
