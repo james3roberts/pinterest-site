@@ -159,7 +159,7 @@ def exchange_authorization_code(
     if not isinstance(result, dict) or not result.get("access_token") or not result.get("refresh_token"):
         raise PinterestPublishError("Pinterest OAuth response did not include both access and refresh tokens.")
     granted = set(str(result.get("scope") or "").replace(",", " ").split())
-    required = {"boards:read", "boards:write", "pins:read", "pins:write"}
+    required = {"user_accounts:read", "boards:read", "boards:write", "pins:read", "pins:write"}
     if not required.issubset(granted):
         raise PinterestPublishError("Pinterest OAuth did not grant all required board and Pin scopes.")
     result["access_token_expires_at"] = int(time.time()) + int(result.get("expires_in") or 0)
@@ -180,7 +180,7 @@ def refresh_access_token(
     body = urllib.parse.urlencode({
         "grant_type": "refresh_token",
         "refresh_token": refresh_token,
-        "scope": "boards:read boards:write pins:read pins:write",
+        "scope": "user_accounts:read boards:read boards:write pins:read pins:write",
     }).encode("utf-8")
     request = urllib.request.Request(
         pinterest_endpoint("oauth/token"),
@@ -213,7 +213,7 @@ def refresh_access_token(
     if not isinstance(result, dict) or not result.get("access_token"):
         raise PinterestPublishError("Pinterest OAuth refresh did not return an access token.")
     granted = set(str(result.get("scope") or "").replace(",", " ").split())
-    required = {"boards:read", "boards:write", "pins:read", "pins:write"}
+    required = {"user_accounts:read", "boards:read", "boards:write", "pins:read", "pins:write"}
     if not required.issubset(granted):
         raise PinterestPublishError("Pinterest OAuth token is missing one or more required board/Pin scopes.")
     result["access_token_expires_at"] = int(time.time()) + int(result.get("expires_in") or 0)
