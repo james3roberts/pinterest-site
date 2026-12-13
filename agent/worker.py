@@ -200,6 +200,7 @@ from daily_pin_plan import build_daily_assignments
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import request_trends_token
+from openverse_images import find_openverse_photo
 
 
 def collect_google_trends() -> list[dict]:
@@ -963,10 +964,10 @@ def fetch_authorized_product_image(image_url: str):
     return image
 
 
-def render_pin_png(title: str, angle: str, variant: int, product_image_url: str = "") -> bytes:
-    """Render the current premium JRC original graphic template."""
+def render_pin_png(title: str, angle: str, variant: int, photo_bytes: bytes = b"") -> bytes:
+    """Render a Pin with a real, reusable photograph rather than vector placeholders."""
     from pin_graphics import render_pin_png as render_premium_pin
-    return render_premium_pin(title, angle, variant, product_image_url)
+    return render_premium_pin(title, angle, variant, photo_bytes)
 
 
 def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
@@ -974,7 +975,8 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
     key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not key:
         raise RuntimeError("Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)")
-    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant)
+    photo = find_openverse_photo(pin["title"], variant=variant)
+    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
     url = f"{base}/storage/v1/object/jrc-pins/{path}"
@@ -998,7 +1000,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         "bucket": "jrc-pins",
         "storage_path": path,
         "public_url": public_url,
-        "alt_text": f"JRC Gear Guide Pin graphic v2: {pin['title']}",
+        "alt_text": f"Photo: {photo['title']} by {photo['creator']} ({photo['license']}); source {photo['source_url']}",
         "mime_type": "image/png",
         "file_size": len(content),
     }
