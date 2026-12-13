@@ -335,7 +335,7 @@ export default function PinReview() {
               const pin = reviewPins[0];
               if (!pin) return <div className="py-12 text-center"><div className="text-4xl">🎉</div><h2 className="mt-3 text-xl font-bold text-stone-900">No finished Pins to review</h2><p className="mt-2 text-sm text-stone-500">Finished Pins appear here. Shopping Pins need a working destination before they can be approved.</p><button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check for new Pins</button></div>;
               return <>
-                <div className="mb-3 flex items-center justify-between"><div><h2 className="text-lg font-bold text-stone-900">Your Pin review</h2><p className="text-xs text-stone-500">Pinterest-only Pins. One at a time. Yes or No.</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{reviewPins.length} waiting</span></div>
+                <div className="mb-3 flex items-center justify-between"><div><h2 className="text-lg font-bold text-stone-900">Approve this Pin</h2><p className="text-xs text-stone-500">One Pin at a time. Check the photo, wording, and destination.</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{reviewPins.length} waiting</span></div>
                 <article key={pin.id} onTouchStart={(event) => setTouchStartX(event.touches[0].clientX)} onTouchEnd={(event) => {
                   if (touchStartX === null || busy) return;
                   const delta = event.changedTouches[0].clientX - touchStartX;
