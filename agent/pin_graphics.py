@@ -9,7 +9,7 @@ import io
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from content_pipeline import category_checks
 
@@ -210,7 +210,7 @@ def _illustration(draw, title: str, p, variant: int):
     draw.arc((745, 610, 885, 750), start=20, end=140, fill=p["accent"], width=7)
 
 
-def render_pin_png(title: str, angle: str, variant: int = 0, product_image_url: str = "") -> bytes:
+def render_pin_png(title: str, angle: str, variant: int = 0, photo_bytes: bytes = b"") -> bytes:
     """Render a polished 1000x1500 original graphic without retailer photos."""
     palette = PALETTES[int(variant or 0) % len(PALETTES)]
     image = Image.new("RGB", (W, H), palette["paper"])
@@ -249,11 +249,14 @@ def render_pin_png(title: str, angle: str, variant: int = 0, product_image_url: 
     draw.text((78, max(420, y + 18)), "A practical guide to choosing with confidence",
               font=_font(22), fill=p["muted"])
 
-    # Hero panel: layered shape and category-specific vector illustration.
-    draw.rounded_rectangle((68, 550, 932, 965), radius=42, fill=p["soft"])
-    draw.ellipse((95, 570, 330, 805), fill=p["panel"])
-    draw.ellipse((720, 745, 925, 950), fill=p["panel"])
-    _illustration(draw, title, p, int(variant or 0))
+    # Use a real, license-cleared photograph. Never substitute abstract shapes.
+    if not photo_bytes:
+        raise ValueError("A matching, reusable photograph is required before a Pin can be rendered.")
+    hero = Image.open(io.BytesIO(photo_bytes)).convert("RGB")
+    hero = ImageOps.fit(hero, (864, 415), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+    mask = Image.new("L", (864, 415), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, 863, 414), radius=42, fill=255)
+    image.paste(hero, (68, 550), mask)
 
     # Useful, topic-specific checklist in a clean card with ample spacing.
     draw.rounded_rectangle((68, 1000, 932, 1335), radius=34, fill=p["panel"],

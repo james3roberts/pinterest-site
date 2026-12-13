@@ -1,0 +1,70 @@
+"""Rank active Pinterest topics and choose daily production volume from performance."""
+from __future__ import annotations
+
+def _metric_value(node, key: str) -> float:
+    if not isinstance(node, dict):
+        return 0.0
+    summary = node.get("summary_metrics")
+    if isinstance(summary, dict) and isinstance(summary.get(key), (int, float)):
+        return float(summary[key])
+    if isinstance(node.get("all"), dict):
+        value = _metric_value(node["all"], key)
+        if value:
+            return value
+    if isinstance(node.get("daily_metrics"), list):
+        return sum(_metric_value(row.get("metrics") or {}, key)
+                   for row in node["daily_metrics"] if isinstance(row, dict))
+    if isinstance(node.get(key), (int, float)):
+        return float(node[key])
+    for value in node.values():
+        if isinstance(value, dict):
+            found = _metric_value(value, key)
+            if found:
+                return found
+    return 0.0
+
+def choose_active_topics(opportunities: list[dict], pins: list[dict],
+                         analytics: list[dict], max_topics: int = 20) -> list[dict]:
+    """Choose up to 20 topics; high-performing topics earn more daily Pins."""
+    pin_to_topic = {
+        str(pin.get("id")): str(pin.get("opportunity_id"))
+        for pin in pins if pin.get("id") and pin.get("opportunity_id")
+    }
+    performance = {}
+    for row in analytics:
+        topic_id = pin_to_topic.get(str(row.get("pin_id") or ""))
+        if not topic_id:
+            continue
+        metrics = row.get("metrics") or {}
+        totals = performance.setdefault(topic_id, {
+            "impressions": 0.0, "saves": 0.0, "outbound_clicks": 0.0, "pin_clicks": 0.0,
+        })
+        totals["impressions"] += _metric_value(metrics, "IMPRESSION")
+        totals["saves"] += _metric_value(metrics, "SAVE")
+        totals["outbound_clicks"] += _metric_value(metrics, "OUTBOUND_CLICK")
+        totals["pin_clicks"] += _metric_value(metrics, "PIN_CLICK")
+    ranked = []
+    for opportunity in opportunities:
+        if str(opportunity.get("status") or "discovered") not in {"discovered", "approved"}:
+            continue
+        topic_id = str(opportunity.get("id") or "")
+        if not topic_id:
+            continue
+        stats = performance.get(topic_id, {
+            "impressions": 0.0, "saves": 0.0, "outbound_clicks": 0.0, "pin_clicks": 0.0,
+        })
+        impressions, saves, clicks = stats["impressions"], stats["saves"], stats["outbound_clicks"]
+        if impressions >= 1500 and saves == 0 and clicks == 0:
+            continue
+        base = float(opportunity.get("score") or 0)
+        bonus = min(25.0, clicks * 5.0) + min(15.0, saves * 1.5) + min(8.0, impressions / 500.0)
+        target = 5 if clicks >= 3 or saves >= 12 else 4 if clicks >= 1 or saves >= 4 else 3
+        ranked.append({
+            "id": topic_id, "topic": str(opportunity.get("opportunity_title") or ""),
+            "niche": str(opportunity.get("niche") or ""),
+            "status": str(opportunity.get("status") or "discovered"),
+            "base_score": base, "combined_score": base + bonus,
+            "daily_target": target, "performance": stats,
+        })
+    ranked.sort(key=lambda item: (item["combined_score"], item["base_score"], item["topic"]), reverse=True)
+    return ranked[:max(1, min(20, int(max_topics)))]

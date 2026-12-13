@@ -39,7 +39,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
              "board_name": "Pet Essentials"},
         ]
         with patch.object(worker, "db", side_effect=fake_db), \
-             patch.object(worker, "build_informational_pin_drafts", return_value=drafts), \
+             patch.object(worker, "build_daily_topic_pin_drafts", return_value=drafts), \
              patch.object(worker, "upload_pin_asset", return_value="https://example.test/pin.png") as upload:
             worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1"}})
 

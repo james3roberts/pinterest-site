@@ -2,6 +2,13 @@ import unittest
 from io import BytesIO
 
 from PIL import Image
+
+
+def sample_photo():
+    photo = Image.new('RGB', (900, 600), (90, 130, 160))
+    output = BytesIO()
+    photo.save(output, format='JPEG')
+    return output.getvalue()
 from unittest.mock import patch
 
 import worker
@@ -13,6 +20,7 @@ class PinGraphicLayoutTests(unittest.TestCase):
             "What to Check Before Buying gifts for women 2026",
             "Buying checklist",
             0,
+            sample_photo(),
         )
         image = Image.open(BytesIO(png))
         self.assertEqual(image.format, "PNG")
@@ -22,7 +30,7 @@ class PinGraphicLayoutTests(unittest.TestCase):
 
     def test_long_title_is_fitted_or_rejected_not_silently_truncated(self):
         title = "A comprehensive guide to comparing thoughtful practical personalized gifts for women across different interests and budgets"
-        png = worker.render_pin_png(title, "Buying checklist", 1)
+        png = worker.render_pin_png(title, "Buying checklist", 1, sample_photo())
         image = Image.open(BytesIO(png))
         self.assertEqual(image.size, (1000, 1500))
 
