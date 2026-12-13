@@ -6,7 +6,7 @@ import getpass
 import os
 
 from worker import get_pinterest_trends_access_token, load_env, persist_local_env
-from verify_pinterest_connection import collect_live_report, main as verify_main
+from verify_pinterest_connection import main as verify_main
 
 
 def main() -> int:
