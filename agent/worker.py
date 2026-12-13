@@ -396,6 +396,64 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
     return bool(niche)
 
 
+def process_user_topic_suggestion(task: dict) -> None:
+    """Evaluate a user-supplied topic using the same qualification rules as market discovery."""
+    options = task.get("input") or {}
+    suggestion = str(options.get("suggestion") or "").strip()
+    if not suggestion:
+        raise ValueError("user_topic_suggestion task requires input.suggestion")
+    if len(suggestion) > 240:
+        raise ValueError("Topic suggestions must be 240 characters or fewer")
+    run_rows = db("agent_research_runs", "POST", {
+        "run_type": "user_suggestion",
+        "status": "running",
+        "started_at": now(),
+        "metrics": {"requested_from": options.get("requested_from") or "admin"},
+    })
+    if not run_rows:
+        raise RuntimeError("Could not create a research run for the topic suggestion")
+    run_id = run_rows[0]["id"]
+    try:
+        qualified = upsert_opportunity({
+            "title": suggestion,
+            "url": "",
+            "summary": "User-submitted idea evaluated by JRC Market Hunter.",
+            "source": "User suggestion",
+            "metadata": {"record_type": "user_suggestion"},
+        }, run_id)
+        result = {
+            "suggestion": suggestion,
+            "qualified_as_product_opportunity": bool(qualified),
+            "run_id": run_id,
+            "message": (
+                "Qualified for further product research."
+                if qualified else
+                "Saved as a research signal but did not meet the current product-opportunity criteria."
+            ),
+        }
+        db("agent_research_runs", "PATCH", {
+            "status": "completed",
+            "completed_at": now(),
+            "summary": result["message"],
+            "metrics": {"user_suggestion": suggestion, "qualified": bool(qualified)},
+        }, f"id=eq.{run_id}")
+        db("agent_tasks", "PATCH", {
+            "status": "completed", "result": result, "completed_at": now(), "error_message": None,
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "user_topic_suggestion_evaluated", result)
+        print(f"[{now()}] User topic suggestion evaluated: {suggestion} (qualified={qualified})")
+    except Exception as exc:
+        message = str(exc)[:1500]
+        db("agent_research_runs", "PATCH", {
+            "status": "failed", "completed_at": now(), "error_message": message,
+        }, f"id=eq.{run_id}")
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "completed_at": now(), "error_message": message,
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "user_topic_suggestion_failed", {"error": message})
+        print(f"[{now()}] User topic suggestion failed: {message}")
+
+
 def process_scan(task: dict) -> None:
     run = get_or_create_research_run(task, "market_scan", 2)
     try:
@@ -1352,7 +1410,7 @@ def ensure_premium_pin_graphics() -> dict:
 
 
 def run_once() -> bool:
-    task_types = "pinterest_trends_scan,topic_pin_drafts,pin_analytics_sync"
+    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync,user_topic_suggestion"
     if os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on"):
         task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
@@ -1389,6 +1447,8 @@ def run_once() -> bool:
         process_pinterest_trends_scan(task)
     elif task["task_type"] == "topic_pin_drafts":
         process_topic_pin_drafts(task)
+    elif task["task_type"] == "user_topic_suggestion":
+        process_user_topic_suggestion(task)
     elif task["task_type"] == "product_scout":
         process_product_scout(task)
     elif task["task_type"] == "pin_render":

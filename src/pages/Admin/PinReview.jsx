@@ -23,6 +23,8 @@ export default function PinReview() {
   const [manualPinUrls, setManualPinUrls] = useState({});
   const [copyNotice, setCopyNotice] = useState("");
   const [touchStartX, setTouchStartX] = useState(null);
+  const [topicSuggestion, setTopicSuggestion] = useState("");
+  const [suggestionBusy, setSuggestionBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -52,6 +54,25 @@ export default function PinReview() {
     setLoading(false);
   }, [feedbackWindow]);
   useEffect(() => { load(); }, [load]);
+
+  async function submitTopicSuggestion() {
+    const suggestion = topicSuggestion.trim();
+    if (!suggestion) return;
+    setSuggestionBusy(true);
+    setError("");
+    setNotice("");
+    const { error: taskError } = await supabase.from("agent_tasks").insert({
+      task_type: "user_topic_suggestion",
+      status: "pending",
+      input: { suggestion, requested_from: "phone_quick_suggestion" },
+    });
+    if (taskError) setError("The agent could not receive that suggestion: " + taskError.message);
+    else {
+      setTopicSuggestion("");
+      setNotice("Suggestion sent. The agent will evaluate it and decide whether it is worth pursuing.");
+    }
+    setSuggestionBusy(false);
+  }
 
   function change(id, field, value) {
     setForms((current) => ({ ...current, [id]: { ...(current[id] || {}), [field]: value } }));
@@ -116,7 +137,21 @@ export default function PinReview() {
     }
     setBusy(pin.id); setError(""); setNotice("");
     if (ready) {
+      const accessTier = String(import.meta.env.VITE_PINTEREST_ACCESS_TIER || pin.publish_access_tier || "trial").toLowerCase();
       const boardName = boardForPin(pin);
+      if (accessTier !== "standard") {
+        const { error: updateError } = await supabase.from("pinterest_pins").update({
+          title, description, image_url, destination_url: destination_url || null,
+          board_name: boardName, status: "ready",
+        }).eq("id", pin.id).in("status", ["draft", "ready"]);
+        if (updateError) setError("Approval could not be saved: " + updateError.message);
+        else {
+          setNotice("Approved. Pinterest Trial access cannot distribute Pins publicly, so your manual upload package is ready below.");
+          await load();
+        }
+        setBusy("");
+        return;
+      }
       const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim() || null;
       const { error: queueError } = await supabase.rpc("admin_queue_pin_publish", {
         p_pin_id: pin.id,
@@ -288,17 +323,25 @@ export default function PinReview() {
     <main className="min-h-screen bg-stone-100">
       <header className="border-b border-stone-200 bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5"><div><Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link><h1 className="mt-1 text-2xl font-bold text-stone-900">Pin Review & Approval</h1><p className="mt-1 text-sm text-stone-500">Approve a Pin to queue automatic publishing to its matched Pinterest board</p></div><div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin/agent" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold">Market Hunter</Link></div></div></header>
       <div className="mx-auto max-w-7xl space-y-4 px-5 py-8">
-        <div className="rounded-xl border border-amber-200 bg-white p-5 text-sm text-stone-600">Market Hunter creates original graphics without retailer photos. Approval queues that Pin for the Ubuntu worker, which reuses the matching public board or creates it before publishing. Sandbox Pins are test-only; Pinterest Trial access also limits created Pins and boards to the creator. Public audience distribution requires Pinterest Standard access. Ordinary retailer links may be used before affiliate approval. Use affiliate links only after approval and include required disclosures.</div>
+        <div className="rounded-xl border border-stone-200 bg-white p-3 text-sm text-stone-600">Review each finished Pin. With current Pinterest Trial access, YES approves it and prepares the manual upload package; public API publishing can be enabled when Standard access is available.</div>
         {copyNotice && <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">{copyNotice}</div>}
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+        <section className="rounded-xl border border-stone-200 bg-white p-3">
+          <label htmlFor="topic-suggestion" className="block text-sm font-bold text-stone-900">Have an idea for the agent?</label>
+          <p className="mt-1 text-xs text-stone-500">Send a topic or product idea. The agent decides whether it is worth pursuing.</p>
+          <div className="mt-2 flex gap-2">
+            <input id="topic-suggestion" value={topicSuggestion} onChange={(event) => setTopicSuggestion(event.target.value)} maxLength={180} placeholder="e.g. dog beds for older dogs" className="min-h-11 min-w-0 flex-1 rounded-lg border border-stone-300 px-3 text-sm" />
+            <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
+          </div>
+        </section>
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pins for review…</p> : (
           <section className="mx-auto w-full max-w-xl rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             {(() => {
-              const pendingPins = pins.filter((pin) => ["draft", "ready"].includes(pin.status));
-              const reviewPins = pendingPins.filter((pin) => pin.pin_type === "informational" && pin.image_url && pin.title?.trim() && pin.description?.trim());
+              const pendingPins = pins.filter((pin) => pin.status === "draft");
+              const reviewPins = pendingPins.filter((pin) => pin.image_url && pin.title?.trim() && pin.description?.trim() && (pin.pin_type !== "commercial" || pin.destination_url));
               const pin = reviewPins[0];
-              if (!pin) return <div className="py-12 text-center"><div className="text-4xl">🎉</div><h2 className="mt-3 text-xl font-bold text-stone-900">No finished Pins to review</h2><p className="mt-2 text-sm text-stone-500">The agent will place each finished informational Pin here. Unverified shopping drafts stay out of this Pinterest-only review queue.</p><button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check for new Pins</button></div>;
+              if (!pin) return <div className="py-12 text-center"><div className="text-4xl">🎉</div><h2 className="mt-3 text-xl font-bold text-stone-900">No finished Pins to review</h2><p className="mt-2 text-sm text-stone-500">Finished Pins appear here. Shopping Pins need a working destination before they can be approved.</p><button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check for new Pins</button></div>;
               return <>
                 <div className="mb-3 flex items-center justify-between"><div><h2 className="text-lg font-bold text-stone-900">Your Pin review</h2><p className="text-xs text-stone-500">Pinterest-only Pins. One at a time. Yes or No.</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{reviewPins.length} waiting</span></div>
                 <article key={pin.id} onTouchStart={(event) => setTouchStartX(event.touches[0].clientX)} onTouchEnd={(event) => {
@@ -321,6 +364,24 @@ export default function PinReview() {
             })()}
           </section>
         )}
+        {pins.filter((pin) => pin.status === "ready").slice(0, 1).map((pin) => (
+          <section key={pin.id} className="mx-auto w-full max-w-xl rounded-2xl border border-emerald-200 bg-white p-4">
+            <div className="mb-3">
+              <h2 className="font-bold text-stone-900">Approved — ready to post</h2>
+              <p className="mt-1 text-xs text-stone-500">Open the image, copy the details, and upload this Pin in Pinterest.</p>
+            </div>
+            <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-[55vh] w-full object-contain" />
+            <h3 className="mt-3 font-bold text-stone-900">{pin.title}</h3>
+            <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
+            <p className="mt-2 text-xs text-stone-500">Board: {boardForPin(pin)}</p>
+            {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">Destination: {pin.destination_url}</p>}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => copyPinText(buildManualPinPackage({ title: pin.title, description: pin.description, destinationUrl: pin.destination_url, boardName: boardForPin(pin), informational: isInformationalPin(pin) }), "Full Pin package")} className="min-h-11 rounded-lg bg-stone-900 px-3 text-sm font-bold text-white">Copy all details</button>
+              <a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-700">Open image to save</a>
+            </div>
+            <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-11 w-full rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">I posted this Pin</button>
+          </section>
+        ))}
         <details className="rounded-xl border border-stone-200 bg-white p-4">
           <summary className="cursor-pointer font-semibold text-stone-700">Publishing history and advanced Pin controls</summary>
           <div className="mt-4 space-y-4">
