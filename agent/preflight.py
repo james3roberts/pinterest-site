@@ -63,22 +63,35 @@ def storage_bucket_exists(base_url: str, key: str) -> bool:
 
 
 def pinterest_publisher_config_status() -> str:
-    """Describe local publisher configuration without exposing credentials."""
-    token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
-    refresh_ready = all(os.getenv(key, "").strip() for key in (
-        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
+    """Describe Trends and publishing configuration without exposing credentials."""
+    client_credentials = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET"
     ))
+    trends_token = os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip()
+    publisher_token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
+    publisher_refresh = bool(os.getenv("PINTEREST_REFRESH_TOKEN", "").strip())
     environment = os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold()
     access_tier = os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().casefold()
     if environment not in {"sandbox", "production"}:
-        return "invalid environment setting (use sandbox or production)"
+        return "invalid publisher environment setting (use sandbox or production)"
     if access_tier not in {"trial", "standard"}:
         return "invalid access tier setting (use trial or standard; Standard must be explicitly approved by Pinterest)"
-    if refresh_ready:
-        return f"{environment} / {access_tier} OAuth refresh configured (required scopes and account access still require live verification)"
-    if token:
-        return f"{environment} / {access_tier} access token present; automatic refresh is not configured (token expiry may interrupt publishing)"
-    return f"{environment} / {access_tier} not configured (requires approved Pinterest API access and OAuth credentials)"
+
+    if client_credentials or trends_token:
+        trends_status = "Pinterest Trends read configured (Client Credentials)"
+    elif publisher_token:
+        trends_status = "Pinterest Trends may use the existing OAuth token"
+    else:
+        trends_status = "Pinterest Trends not configured"
+
+    if publisher_refresh:
+        publisher_status = f"publisher OAuth refresh configured ({environment} / {access_tier})"
+    elif publisher_token:
+        publisher_status = f"publisher access token present ({environment} / {access_tier}); automatic refresh is not configured"
+    else:
+        publisher_status = "publisher OAuth not configured (publishing remains unavailable)"
+
+    return trends_status + "; " + publisher_status
 
 
 def main() -> int:
