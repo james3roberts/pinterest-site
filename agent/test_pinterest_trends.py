@@ -144,6 +144,20 @@ class PinterestFeaturedTopicsTests(unittest.TestCase):
         self.assertIn("interest=ALL", request.call_args.args[0])
         self.assertEqual(result, rows)
 
+    def test_featured_topics_unwraps_documented_market_envelope(self):
+        response = [{
+            "interest": "ALL",
+            "market": "US",
+            "trends": [
+                {"id": "topic-1", "title": "Gift Ideas", "related_searches": ["gifts for men"]},
+                {"id": "topic-2", "title": "Pets", "related_searches": ["dog beds"]},
+            ],
+        }]
+        with patch.dict(os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}):
+            with patch("pinterest_trends._request_json", return_value=response):
+                result = fetch_featured_topics(region="US", interest="ALL")
+        self.assertEqual([row["title"] for row in result], ["Gift Ideas", "Pets"])
+
     def test_featured_topics_expand_related_searches_with_provenance(self):
         rows = [
             {"id": "topic-1", "title": "Holiday Gift Ideas", "percent_growth_mom": 35,
