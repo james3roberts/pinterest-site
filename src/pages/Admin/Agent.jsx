@@ -47,10 +47,10 @@ export default function Agent() {
     const { error: insertError } = await supabase.from("agent_tasks").insert({
       task_type: "pinterest_trends_scan",
       status: "pending",
-      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true },
+      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true, include_featured_topics: true, featured_interest: "ALL" },
     });
     if (insertError) setError(insertError.message);
-    else setNotice("Pinterest discovery queued. The worker will collect shopping categories ranked by engagement, outbound clicks, and saves, plus category demographics and related searches.");
+    else setNotice("Pinterest discovery queued. The worker will collect shopping categories, outbound-click/save signals, category related searches, growing keywords, and Pinterest's five featured topics with their related searches.");
     setWorking(false);
   }
 
@@ -101,8 +101,8 @@ export default function Agent() {
         </section>
 
         <section className="flex flex-col justify-between gap-4 rounded-xl border border-orange-200 bg-white p-5 sm:flex-row sm:items-center">
-          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run Pinterest-only discovery from your phone. The Ubuntu worker collects shopping categories, category demographics, related searches, and growing keywords, then ranks the findings for JRC.</p>
-            {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
+          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run Pinterest-only discovery from your phone. The worker collects shopping categories, category demographics, growing keywords, and Pinterest's featured topics. Qualified related searches can advance to product research.</p>
+            {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Featured-topic signals: {latestRun.metrics?.featured_topic_signals ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
           </div>
           <div className="flex shrink-0 flex-col gap-2">
             <button onClick={queuePinterestScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Find Pinterest opportunities"}</button>

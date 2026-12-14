@@ -102,7 +102,7 @@ def build_informational_pin_drafts(product_title: str, max_drafts: int = 2) -> l
         ),
     ]
     try:
-        limit = max(1, min(len(rows), int(max_drafts)))
+        limit = max(0, min(len(rows), int(max_drafts)))
     except (TypeError, ValueError):
         limit = 2
     return [{

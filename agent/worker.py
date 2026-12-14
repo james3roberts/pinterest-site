@@ -191,7 +191,8 @@ from research_scoring import score_term, score_with_evidence
 from opportunity_dedup import find_duplicate_opportunity
 from pinterest_trends import (fetch_trending_keywords, to_research_items,
                               fetch_trending_product_categories, fetch_product_category_details,
-                              to_product_category_items)
+                              to_product_category_items, fetch_featured_topics,
+                              to_featured_topic_items)
 from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
@@ -392,8 +393,19 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
            f"id=eq.{research_existing[0]['id']}")
     else:
         db("agent_research_items", "POST", research_payload)
-    if opportunity_id and not str(item.get("source") or "").startswith("Pinterest"):
-        queue_automatic_product_scout(opportunity_id, run_id, score, item.get("source"))
+    source_name = str(item.get("source") or "").strip()
+    # Pinterest category aggregates are useful context, but only qualified
+    # keyword/related-search signals should advance to product scouting.
+    pinterest_product_lead = (
+        source_name == "Pinterest Trends API"
+        and metadata.get("record_type") in {
+            "pinterest_category_related_search",
+            "pinterest_featured_related_search",
+            "pinterest_trending_keyword",
+        }
+    )
+    if opportunity_id and (not source_name.startswith("Pinterest") or pinterest_product_lead):
+        queue_automatic_product_scout(opportunity_id, run_id, score, source_name)
     return bool(niche)
 
 
@@ -567,7 +579,7 @@ def recover_stale_tasks() -> None:
 
 def process_pinterest_trends_scan(task: dict) -> None:
     """Collect Pinterest shopping categories, category details, and keyword trends."""
-    run = get_or_create_research_run(task, "pinterest_trends_scan", 5)
+    run = get_or_create_research_run(task, "pinterest_trends_scan", 6)
     try:
         get_pinterest_trends_access_token()
         options = task.get("input") or {}
@@ -629,7 +641,18 @@ def process_pinterest_trends_scan(task: dict) -> None:
             except Exception as exc:
                 source_errors.append({"source": "Pinterest trending keywords", "error": str(exc)[:500]})
 
-        signals = category_signals + keyword_signals
+        featured_signals = []
+        if options.get("include_featured_topics", True):
+            try:
+                featured_interest = str(options.get("featured_interest") or "ALL")
+                featured_rows = fetch_featured_topics(region=region, interest=featured_interest)
+                featured_signals = to_featured_topic_items(
+                    featured_rows, region=region, interest=featured_interest
+                )
+            except Exception as exc:
+                source_errors.append({"source": "Pinterest featured topics", "error": str(exc)[:500]})
+
+        signals = category_signals + keyword_signals + featured_signals
         if not signals:
             raise RuntimeError("Pinterest returned no usable shopping-category or keyword data: " + json.dumps(source_errors))
 
@@ -642,20 +665,22 @@ def process_pinterest_trends_scan(task: dict) -> None:
             "status": "completed",
             "completed_at": now(),
             "summary": (
-                f"Saved {len(category_signals)} Pinterest shopping categories and "
-                f"{len(keyword_signals)} Pinterest keyword trends; {qualified_count} passed the initial topic screen."
+                f"Saved {len(category_signals)} Pinterest shopping-category signals, "
+                f"{len(keyword_signals)} keyword trends, and {len(featured_signals)} featured-topic signals; "
+                f"{qualified_count} passed the initial topic screen."
             ),
             "metrics": {
                 "signals_collected": len(signals),
                 "shopping_categories": len(category_signals),
                 "keyword_trends": len(keyword_signals),
+                "featured_topic_signals": len(featured_signals),
                 "category_details": len(details),
                 "raw_signals_saved": len(signals),
                 "qualified_opportunities": qualified_count,
                 "region": region,
                 "category_metrics_requested": ["ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"],
                 "source_errors": source_errors,
-                "sources_attempted": 5,
+                "sources_attempted": 6,
             },
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {
@@ -665,6 +690,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
                 "signals_collected": len(signals),
                 "shopping_categories": len(category_signals),
                 "keyword_trends": len(keyword_signals),
+                "featured_topic_signals": len(featured_signals),
                 "source_errors": source_errors,
             },
             "completed_at": now(),
@@ -673,9 +699,10 @@ def process_pinterest_trends_scan(task: dict) -> None:
         log(task["id"], "pinterest_trends_scan_completed", {
             "run_id": run["id"], "signals": len(signals),
             "categories": len(category_signals), "keywords": len(keyword_signals),
+            "featured_topics": len(featured_signals),
             "qualified": qualified_count, "source_errors": source_errors,
         })
-        print(f"[{now()}] Pinterest discovery complete: {len(category_signals)} shopping categories, {len(keyword_signals)} keywords")
+        print(f"[{now()}] Pinterest discovery complete: {len(category_signals)} shopping-category signals, {len(keyword_signals)} keywords, {len(featured_signals)} featured-topic signals")
     except Exception as exc:
         message = str(exc)[:1500]
         db("agent_research_runs", "PATCH", {
@@ -801,6 +828,30 @@ def create_article_draft_for_candidate(candidate_id: str, title: str, opportunit
     return created[0]
 
 
+def remaining_informational_pin_budget(additional_commercial: int = 0) -> int:
+    """Calculate the account-wide rolling informational allowance before adding drafts."""
+    rolling_week_start = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    recent = db(
+        "pinterest_pins", "GET", None,
+        "select=id,pin_type&agent_generated=eq.true&status=not.eq.rejected&created_at=gte."
+        + urllib.parse.quote(rolling_week_start, safe=":") + "&limit=5000",
+    ) or []
+    commercial = sum(
+        1 for pin in recent
+        if str(pin.get("pin_type") or "commercial").casefold() == "commercial"
+    ) + max(0, int(additional_commercial))
+    informational = sum(
+        1 for pin in recent
+        if str(pin.get("pin_type") or "").casefold() == "informational"
+    )
+    try:
+        configured_ratio = int(os.getenv("INFO_PIN_RATIO", "10"))
+    except (TypeError, ValueError):
+        configured_ratio = 10
+    ratio = max(5, min(10, configured_ratio))
+    return max(0, commercial // ratio - informational)
+
+
 def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
     """Create informational drafts for search leads; commercial drafts require a verified listing."""
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
@@ -835,18 +886,34 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
                     repaired_legacy += 1
 
     pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "5")
-    info_pin_limit = os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2")
-    expected = build_informational_pin_drafts(title, max_drafts=info_pin_limit)
-    if verified:
-        expected = build_pin_drafts(candidate.get("product_title") or title, max_drafts=pin_limit) + expected
-
-    # A search lead is not a product. Never create or repair a commercial Pin
-    # with an Amazon search-results URL or any other unverified destination.
+    commercial_expected = (
+        build_pin_drafts(candidate.get("product_title") or title, max_drafts=pin_limit)
+        if verified else []
+    )
     known_titles = {
         str(row.get("title") or "").strip().casefold()
         for row in existing if str(row.get("title") or "").strip()
     }
+    missing_commercial = [
+        row for row in commercial_expected
+        if row["title"].strip().casefold() not in known_titles
+    ]
+    try:
+        configured_info_limit = int(os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2"))
+    except (TypeError, ValueError):
+        configured_info_limit = 2
+    configured_info_limit = max(0, min(5, configured_info_limit))
+    info_budget = remaining_informational_pin_budget(
+        additional_commercial=len(missing_commercial)
+    )
+    expected_informational = build_informational_pin_drafts(
+        title, max_drafts=min(configured_info_limit, info_budget)
+    )
+    expected = commercial_expected + expected_informational
     missing = [row for row in expected if row["title"].strip().casefold() not in known_titles]
+
+    # A search lead is not a product. Never create or repair a commercial Pin
+    # with an Amazon search-results URL or any other unverified destination.
     created = []
     if missing:
         for row in missing:
