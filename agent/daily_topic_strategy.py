@@ -74,7 +74,7 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
             continue
         base = float(opportunity.get("score") or 0)
         bonus = min(25.0, clicks * 5.0) + min(15.0, saves * 1.5) + min(8.0, impressions / 500.0)
-        target = 5 if clicks >= 3 or saves >= 12 else 4 if clicks >= 1 or saves >= 4 else 3
+        target = 5 if clicks >= 3 or saves >= 12 else 3 if clicks >= 1 or saves >= 4 else 1
         ranked.append({
             "id": topic_id, "topic": str(opportunity.get("opportunity_title") or ""),
             "niche": str(opportunity.get("niche") or ""),
