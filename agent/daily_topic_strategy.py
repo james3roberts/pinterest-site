@@ -25,13 +25,29 @@ def _metric_value(node, key: str) -> float:
 
 def choose_active_topics(opportunities: list[dict], pins: list[dict],
                          analytics: list[dict], max_topics: int = 20) -> list[dict]:
-    """Choose up to 20 topics; high-performing topics earn more daily Pins."""
+    """Choose topics using each Pin's latest cumulative analytics snapshot.
+
+    Pinterest's Pin analytics endpoint returns a cumulative window (the worker
+    currently requests the latest 90 days). Daily syncs therefore create
+    overlapping snapshots for the same Pin. Counting every snapshot would
+    multiply impressions, saves, and outbound clicks by the number of syncs.
+    """
     pin_to_topic = {
         str(pin.get("id")): str(pin.get("opportunity_id"))
         for pin in pins if pin.get("id") and pin.get("opportunity_id")
     }
-    performance = {}
+    latest_by_pin = {}
     for row in analytics:
+        pin_id = str(row.get("pin_id") or "")
+        if pin_id not in pin_to_topic:
+            continue
+        period_end = str(row.get("period_end") or "")
+        previous = latest_by_pin.get(pin_id)
+        if previous is None or period_end > str(previous.get("period_end") or ""):
+            latest_by_pin[pin_id] = row
+
+    performance = {}
+    for row in latest_by_pin.values():
         topic_id = pin_to_topic.get(str(row.get("pin_id") or ""))
         if not topic_id:
             continue
