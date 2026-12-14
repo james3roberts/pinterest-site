@@ -579,7 +579,7 @@ def recover_stale_tasks() -> None:
 
 def process_pinterest_trends_scan(task: dict) -> None:
     """Collect Pinterest shopping categories, category details, and keyword trends."""
-    run = get_or_create_research_run(task, "pinterest_trends_scan", 5)
+    run = get_or_create_research_run(task, "pinterest_trends_scan", 6)
     try:
         get_pinterest_trends_access_token()
         options = task.get("input") or {}
@@ -680,7 +680,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
                 "region": region,
                 "category_metrics_requested": ["ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"],
                 "source_errors": source_errors,
-                "sources_attempted": 5,
+                "sources_attempted": 6,
             },
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {
@@ -702,7 +702,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
             "featured_topics": len(featured_signals),
             "qualified": qualified_count, "source_errors": source_errors,
         })
-        print(f"[{now()}] Pinterest discovery complete: {len(category_signals)} shopping categories, {len(keyword_signals)} keywords")
+        print(f"[{now()}] Pinterest discovery complete: {len(category_signals)} shopping-category signals, {len(keyword_signals)} keywords, {len(featured_signals)} featured-topic signals")
     except Exception as exc:
         message = str(exc)[:1500]
         db("agent_research_runs", "PATCH", {
