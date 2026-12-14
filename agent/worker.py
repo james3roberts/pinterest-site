@@ -827,7 +827,11 @@ def remaining_informational_pin_budget(additional_commercial: int = 0) -> int:
         1 for pin in recent
         if str(pin.get("pin_type") or "").casefold() == "informational"
     )
-    ratio = max(5, min(10, int(os.getenv("INFO_PIN_RATIO", "10"))))
+    try:
+        configured_ratio = int(os.getenv("INFO_PIN_RATIO", "10"))
+    except (TypeError, ValueError):
+        configured_ratio = 10
+    ratio = max(5, min(10, configured_ratio))
     return max(0, commercial // ratio - informational)
 
 
@@ -877,7 +881,11 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
         row for row in commercial_expected
         if row["title"].strip().casefold() not in known_titles
     ]
-    configured_info_limit = max(0, min(5, int(os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2"))))
+    try:
+        configured_info_limit = int(os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2"))
+    except (TypeError, ValueError):
+        configured_info_limit = 2
+    configured_info_limit = max(0, min(5, configured_info_limit))
     info_budget = remaining_informational_pin_budget(
         additional_commercial=len(missing_commercial)
     )
