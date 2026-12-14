@@ -132,8 +132,6 @@ class PinterestTrendsTests(unittest.TestCase):
         self.assertIn("not absolute", item["metadata"]["measurement_note"])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 class PinterestFeaturedTopicsTests(unittest.TestCase):
     def test_featured_topics_endpoint_uses_documented_market_and_interest(self):
@@ -166,3 +164,6 @@ class PinterestFeaturedTopicsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "supported Pinterest"):
             fetch_featured_topics(interest="SPORTS")
 
+
+if __name__ == "__main__":
+    unittest.main()
