@@ -79,6 +79,6 @@ def verified_amazon_product_url(candidate: dict | None) -> str:
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in {"amazon.com", "www.amazon.com"}:
         return ""
-    if not re.search(rf"/(?:dp|gp/product)/{re.escape(asin)}(?:[/?]|$)", parsed.path, re.I):
+    if not re.search(rf"/(?:dp|gp/product|gp/aw/d)/{re.escape(asin)}(?:[/?]|$)", parsed.path, re.I):
         return ""
     return url
