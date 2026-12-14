@@ -1642,7 +1642,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "agent_opportunities", "PATCH", {"status": "approved"},
                 "id=eq." + encoded_id + "&status=eq.discovered",
             )
-        target = max(1, min(5, int(info_budget)))
+        target = max(1, min(5, int(info_budget), int(topic["daily_target"])))
         existing_tasks = db(
             "agent_tasks", "GET", None,
             "select=id,status&task_type=eq.topic_pin_drafts"
