@@ -838,8 +838,9 @@ def remaining_informational_pin_budget(additional_commercial: int = 0) -> int:
     ) or []
     commercial = sum(
         1 for pin in recent
-        if (str(pin.get("pin_type") or "").casefold() == "commercial"
-        and str(pin.get("destination_url") or "").startswith("https://"))
+        if (str(pin.get("pin_type") or "commercial").casefold() == "commercial"
+        and ("destination_url" not in pin
+             or str(pin.get("destination_url") or "").startswith("https://")))
     ) + max(0, int(additional_commercial))
     informational = sum(
         1 for pin in recent
