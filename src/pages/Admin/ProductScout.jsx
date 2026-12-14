@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import { amazonProductAsin } from "../../lib/productEvidence";
+import { amazonProductAsin, canonicalAmazonProductUrl } from "../../lib/productEvidence";
 
 const CANDIDATE_FIELDS = [
   "id", "opportunity_id", "research_item_id", "product_title", "brand", "marketplace",
@@ -119,7 +119,7 @@ export default function ProductScout() {
     setBusy(candidate.id);
     setError("");
     setNotice("");
-    const canonicalUrl = `https://www.amazon.com/dp/${asin}`;
+    const canonicalUrl = canonicalAmazonProductUrl(form.amazon_url);
     const regularPrice = optionalNumber(form.regular_price);
     const dealPrice = optionalNumber(form.deal_price);
     const { error: saveError } = await supabase
