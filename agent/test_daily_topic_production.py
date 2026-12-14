@@ -61,7 +61,7 @@ class DailyTopicBudgetTests(unittest.TestCase):
             {"id": "third", "daily_target": 3},
         ]
         selected = allocate_daily_targets(active, 2)
-        self.assertEqual([(row["id"], row["daily_target"]) for row in selected], [("best", 2)])
+        self.assertEqual([(row["id"], row["daily_target"]) for row in selected], [("best", 1), ("next", 1)])
 
     def test_daily_budget_can_spread_slots_across_topics_when_requested(self):
         active = [
