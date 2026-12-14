@@ -19,6 +19,7 @@ export default function Agent() {
   const [runs, setRuns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -52,6 +53,29 @@ export default function Agent() {
     if (insertError) setError(insertError.message);
     else setNotice("Pinterest discovery queued. The worker will collect shopping categories, outbound-click/save signals, category related searches, growing keywords, and Pinterest's five featured topics with their related searches.");
     setWorking(false);
+  }
+
+  async function queueAnalyticsSync() {
+    setSyncing(true);
+    setNotice("");
+    setError("");
+    const { data: pending, error: lookupError } = await supabase.from("agent_tasks")
+      .select("id")
+      .eq("task_type", "pin_analytics_sync")
+      .in("status", ["pending", "in_progress"])
+      .limit(1);
+    if (lookupError) setError("Could not check for an existing analytics sync: " + lookupError.message);
+    else if (pending?.length) setNotice("Pinterest click-data sync is already queued.");
+    else {
+      const { error: insertError } = await supabase.from("agent_tasks").insert({
+        task_type: "pin_analytics_sync",
+        status: "pending",
+        input: { requested_from: "market_hunter_performance_review" },
+      });
+      if (insertError) setError("Could not queue Pinterest analytics sync: " + insertError.message);
+      else setNotice("Pinterest analytics sync queued. The worker will fetch the latest 90-day organic metrics for published Pins.");
+    }
+    setSyncing(false);
   }
 
   async function setOpportunityStatus(id, status) {
@@ -106,6 +130,7 @@ export default function Agent() {
           </div>
           <div className="flex shrink-0 flex-col gap-2">
             <button onClick={queuePinterestScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Find Pinterest opportunities"}</button>
+            <button onClick={queueAnalyticsSync} disabled={syncing} className="rounded-lg border border-stone-300 px-5 py-3 text-sm font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-50">{syncing ? "Queueing..." : "Sync outbound-click results"}</button>
           </div>
         </section>
 
