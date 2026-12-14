@@ -88,10 +88,6 @@ class PinterestProductScoutGateTests(unittest.TestCase):
         queue.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class InformationalBudgetConfigurationTests(unittest.TestCase):
     def test_invalid_ratio_uses_safe_default(self):
         with patch.object(worker, "db", return_value=[
@@ -105,3 +101,7 @@ class InformationalBudgetConfigurationTests(unittest.TestCase):
             self.assertEqual(worker.remaining_informational_pin_budget(), 2)
         with patch.object(worker, "db", return_value=rows), patch.dict("os.environ", {"INFO_PIN_RATIO": "100"}):
             self.assertEqual(worker.remaining_informational_pin_budget(), 1)
+
+ 
+if __name__ == "__main__":
+    unittest.main()
