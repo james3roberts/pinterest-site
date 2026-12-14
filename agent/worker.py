@@ -811,6 +811,26 @@ def create_article_draft_for_candidate(candidate_id: str, title: str, opportunit
     return created[0]
 
 
+def remaining_informational_pin_budget(additional_commercial: int = 0) -> int:
+    """Calculate the account-wide rolling informational allowance before adding drafts."""
+    rolling_week_start = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    recent = db(
+        "pinterest_pins", "GET", None,
+        "select=id,pin_type&agent_generated=eq.true&status=not.eq.rejected&created_at=gte."
+        + urllib.parse.quote(rolling_week_start, safe=":") + "&limit=5000",
+    ) or []
+    commercial = sum(
+        1 for pin in recent
+        if str(pin.get("pin_type") or "commercial").casefold() == "commercial"
+    ) + max(0, int(additional_commercial))
+    informational = sum(
+        1 for pin in recent
+        if str(pin.get("pin_type") or "").casefold() == "informational"
+    )
+    ratio = max(5, min(10, int(os.getenv("INFO_PIN_RATIO", "10"))))
+    return max(0, commercial // ratio - informational)
+
+
 def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
     """Create informational drafts for search leads; commercial drafts require a verified listing."""
     candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
@@ -845,18 +865,30 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
                     repaired_legacy += 1
 
     pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "5")
-    info_pin_limit = os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2")
-    expected = build_informational_pin_drafts(title, max_drafts=info_pin_limit)
-    if verified:
-        expected = build_pin_drafts(candidate.get("product_title") or title, max_drafts=pin_limit) + expected
-
-    # A search lead is not a product. Never create or repair a commercial Pin
-    # with an Amazon search-results URL or any other unverified destination.
+    commercial_expected = (
+        build_pin_drafts(candidate.get("product_title") or title, max_drafts=pin_limit)
+        if verified else []
+    )
     known_titles = {
         str(row.get("title") or "").strip().casefold()
         for row in existing if str(row.get("title") or "").strip()
     }
+    missing_commercial = [
+        row for row in commercial_expected
+        if row["title"].strip().casefold() not in known_titles
+    ]
+    configured_info_limit = max(0, min(5, int(os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2"))))
+    info_budget = remaining_informational_pin_budget(
+        additional_commercial=len(missing_commercial)
+    )
+    expected_informational = build_informational_pin_drafts(
+        title, max_drafts=min(configured_info_limit, info_budget)
+    )
+    expected = commercial_expected + expected_informational
     missing = [row for row in expected if row["title"].strip().casefold() not in known_titles]
+
+    # A search lead is not a product. Never create or repair a commercial Pin
+    # with an Amazon search-results URL or any other unverified destination.
     created = []
     if missing:
         for row in missing:
