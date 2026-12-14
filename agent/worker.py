@@ -1498,12 +1498,34 @@ def ensure_daily_pin_plan() -> None:
         + "&order=planned_publish_date.asc&limit=1000",
     ) or []
     commercial_capacity = max(0, int(os.getenv("COMMERCIAL_PINS_PER_DAY", "5")))
-    informational_capacity = max(0, int(os.getenv("INFO_PINS_PER_DAY", "1")) )
+    informational_daily_ceiling = max(0, int(os.getenv("INFO_PINS_PER_DAY", "1")))
+    # Keep the publishing calendar aligned with the same rolling 1:10 (or
+    # configured 1:5–1:10) policy used by generation. Only already-planned
+    # informational Pins consume the calendar allowance; unplanned backlog
+    # is eligible to fill the remaining slots rather than blocking itself.
+    rolling_week_start = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    recent_commercial = db(
+        "pinterest_pins", "GET", None,
+        "select=id&agent_generated=eq.true&pin_type=eq.commercial"
+        "&status=not.eq.rejected&created_at=gte."
+        + urllib.parse.quote(rolling_week_start, safe=":") + "&limit=5000",
+    ) or []
+    week_end = (today + timedelta(days=6)).isoformat()
+    scheduled_info_this_week = sum(
+        1 for pin in planned
+        if str(pin.get("pin_type") or "").casefold() == "informational"
+        and today.isoformat() <= str(pin.get("planned_publish_date") or "")[:10] <= week_end
+    )
+    ratio = max(5, min(10, int(os.getenv("INFO_PIN_RATIO", "10"))))
+    informational_weekly_remaining = weekly_informational_capacity(
+        len(recent_commercial), scheduled_info_this_week, ratio=ratio,
+    )
+    informational_capacity = min(informational_daily_ceiling, informational_weekly_remaining)
     assignments = build_daily_assignments(
         eligible, planned, today,
         commercial_per_day=commercial_capacity,
         informational_per_day=informational_capacity,
-        horizon_days=30,
+        horizon_days=7,
     )
     for assignment in assignments:
         pin_id = urllib.parse.quote(str(assignment.pop("id")), safe="")
