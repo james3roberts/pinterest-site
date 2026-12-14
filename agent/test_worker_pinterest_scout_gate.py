@@ -128,10 +128,6 @@ class FeaturedTopicProductScoutGateTests(unittest.TestCase):
         queue.assert_called_once_with("opportunity-1", "run-1", 60, "Pinterest Trends API")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class VerifiedProductCandidateTaskTests(unittest.TestCase):
     def _run_task(self, candidate):
         calls = []
@@ -140,13 +136,10 @@ class VerifiedProductCandidateTaskTests(unittest.TestCase):
             if table == "agent_product_candidates" and method == "GET":
                 return [candidate]
             return []
-        with patch.object(worker, "db", side_effect=fake_db), \\
-             patch.object(worker, "create_pin_drafts_for_candidate", return_value={
-                 "commercial_ready": True, "created": 5, "present": 5,
-                 "unrendered": 5, "render_task_queued": True,
-             }) as create_drafts, \\
-             patch.object(worker, "log"), \\
-             patch.object(worker, "now", return_value="2026-12-14T12:00:00+00:00"):
+        with patch.object(worker, "db", side_effect=fake_db), patch.object(worker, "create_pin_drafts_for_candidate", return_value={
+            "commercial_ready": True, "created": 5, "present": 5,
+            "unrendered": 5, "render_task_queued": True,
+        }) as create_drafts, patch.object(worker, "log"), patch.object(worker, "now", return_value="2026-12-14T12:00:00+00:00"):
             worker.process_product_candidate_verified({"id": "task-verified-1", "input": {"candidate_id": "candidate-1"}})
         return calls, create_drafts
 
@@ -177,3 +170,7 @@ class VerifiedProductCandidateTaskTests(unittest.TestCase):
         task_updates = [call for call in calls if call[0] == "agent_tasks" and call[1] == "PATCH"]
         self.assertEqual(task_updates[0][2]["status"], "failed")
         self.assertIn("verified status", task_updates[0][2]["error_message"])
+
+
+if __name__ == "__main__":
+    unittest.main()
