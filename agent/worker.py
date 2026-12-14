@@ -178,7 +178,18 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
         except urllib.error.HTTPError as exc:
             retryable = exc.code in (408, 429, 500, 502, 503, 504)
             if not retryable or attempt + 1 >= attempts:
-                raise
+                # PostgREST returns a useful JSON error body (for example,
+                # PGRST100 with the exact filter/column issue). urllib's
+                # default HTTPError string hides that detail, making worker
+                # failures impossible to diagnose from service logs.
+                try:
+                    detail = exc.read().decode("utf-8", errors="replace").strip()
+                except Exception:
+                    detail = ""
+                detail = detail[:600] if detail else "No response body"
+                raise RuntimeError(
+                    f"Supabase {method} on {table} failed (HTTP {exc.code}): {detail}"
+                ) from exc
         except (urllib.error.URLError, TimeoutError, OSError):
             if attempt + 1 >= attempts:
                 raise
