@@ -734,7 +734,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             raise ValueError("The agent must select the topic before generating its Pins.")
 
         production_date = str(options.get("production_date") or datetime.now(timezone.utc).date().isoformat())
-        daily_target = max(3, min(5, int(options.get("daily_target") or 3)))
+        daily_target = max(1, min(5, int(options.get("daily_target") or 1)))
         existing = db(
             "pinterest_pins", "GET", None,
             "select=id,title,creative_angle,image_url,status&opportunity_id=eq."
@@ -833,12 +833,12 @@ def remaining_informational_pin_budget(additional_commercial: int = 0) -> int:
     rolling_week_start = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
     recent = db(
         "pinterest_pins", "GET", None,
-        "select=id,pin_type&agent_generated=eq.true&status=not.eq.rejected&created_at=gte."
+        "select=id,pin_type,destination_url&agent_generated=eq.true&status=not.eq.rejected&created_at=gte."
         + urllib.parse.quote(rolling_week_start, safe=":") + "&limit=5000",
     ) or []
     commercial = sum(
         1 for pin in recent
-        if str(pin.get("pin_type") or "commercial").casefold() == "commercial"
+        if str(pin.get("pin_type") or "").casefold() == "commercial"\n        and str(pin.get("destination_url") or "").startswith("https://")
     ) + max(0, int(additional_commercial))
     informational = sum(
         1 for pin in recent
@@ -1609,6 +1609,18 @@ def ensure_daily_topic_pin_generation() -> dict:
     ) or []
     if not opportunities:
         return {"topics_considered": 0, "tasks_queued": 0}
+    info_budget = remaining_informational_pin_budget()
+    if info_budget <= 0:
+        return {"topics_considered": len(opportunities), "tasks_queued": 0,
+                "informational_budget_remaining": 0}
+    pending_topic_tasks = db(
+        "agent_tasks", "GET", None,
+        "select=id&task_type=eq.topic_pin_drafts&status=in.(pending,in_progress)&limit=1",
+    ) or []
+    if pending_topic_tasks:
+        return {"topics_considered": len(opportunities), "tasks_queued": 0,
+                "informational_budget_remaining": info_budget,
+                "reason": "An informational batch is already pending or in progress."}
     pins = db(
         "pinterest_pins", "GET", None,
         "select=id,opportunity_id&opportunity_id=not.is.null"
@@ -1628,7 +1640,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "agent_opportunities", "PATCH", {"status": "approved"},
                 "id=eq." + encoded_id + "&status=eq.discovered",
             )
-        target = max(3, min(5, int(topic["daily_target"])))
+        target = max(1, min(5, int(info_budget)))
         existing_tasks = db(
             "agent_tasks", "GET", None,
             "select=id,status&task_type=eq.topic_pin_drafts"
@@ -1637,16 +1649,6 @@ def ensure_daily_topic_pin_generation() -> dict:
             + "&input->>production_date=eq." + production_date + "&limit=1",
         ) or []
         if existing_tasks:
-            continue
-        today_pins = db(
-            "pinterest_pins", "GET", None,
-            "select=id,image_url&opportunity_id=eq." + encoded_id
-            + "&agent_generated=eq.true&created_at=gte."
-            + urllib.parse.quote(day_start_utc, safe=":")
-            + "&status=not.eq.rejected&limit=100",
-        ) or []
-        finished_today = sum(1 for pin in today_pins if pin.get("image_url"))
-        if finished_today >= target:
             continue
         db("agent_tasks", "POST", {
             "task_type": "topic_pin_drafts",
@@ -1660,10 +1662,14 @@ def ensure_daily_topic_pin_generation() -> dict:
             },
         })
         queued += 1
+        # Queue one informational batch at a time so the next scheduler pass
+        # rechecks the rolling 1:10 allowance after this batch is actually saved.
+        break
     result = {
         "topics_considered": len(opportunities),
         "active_topics": len(active),
         "tasks_queued": queued,
+        "informational_budget_remaining": info_budget,
         "production_date": production_date,
     }
     if queued:
