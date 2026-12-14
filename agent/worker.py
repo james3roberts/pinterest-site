@@ -197,7 +197,7 @@ from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url
 from daily_pin_plan import build_daily_assignments
-from daily_topic_strategy import choose_active_topics
+from daily_topic_strategy import choose_active_topics, allocate_daily_targets
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import request_trends_token
@@ -707,7 +707,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             raise ValueError("The agent must select the topic before generating its Pins.")
 
         production_date = str(options.get("production_date") or datetime.now(timezone.utc).date().isoformat())
-        daily_target = max(3, min(5, int(options.get("daily_target") or 3)))
+        daily_target = max(1, min(5, int(options.get("daily_target") or 1)))
         existing = db(
             "pinterest_pins", "GET", None,
             "select=id,title,creative_angle,image_url,status&opportunity_id=eq."
@@ -1497,7 +1497,14 @@ def ensure_daily_pin_plan() -> None:
         "&planned_publish_date=gte." + today.isoformat()
         + "&order=planned_publish_date.asc&limit=1000",
     ) or []
-    assignments = build_daily_assignments(eligible, planned, today, commercial_per_day=100, informational_per_day=100, horizon_days=30)
+    commercial_capacity = max(0, int(os.getenv("COMMERCIAL_PINS_PER_DAY", "5")))
+    informational_capacity = max(0, int(os.getenv("INFO_PINS_PER_DAY", "2")))
+    assignments = build_daily_assignments(
+        eligible, planned, today,
+        commercial_per_day=commercial_capacity,
+        informational_per_day=informational_capacity,
+        horizon_days=30,
+    )
     for assignment in assignments:
         pin_id = urllib.parse.quote(str(assignment.pop("id")), safe="")
         updated = db("pinterest_pins", "PATCH", assignment,
@@ -1533,8 +1540,28 @@ def ensure_daily_topic_pin_generation() -> dict:
         "select=pin_id,metrics,period_end&period_end=gte." + lookback + "&limit=5000",
     ) or []
     active = choose_active_topics(opportunities, pins, analytics, max_topics=20)
+    # Reserve a global daily informational budget. Topic performance ranks the
+    # candidates, but one topic cannot multiply the account-wide daily volume.
+    today_pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id&agent_generated=eq.true&pin_type=eq.informational"
+        "&status=not.eq.rejected&created_at=gte."
+        + urllib.parse.quote(day_start_utc, safe=":") + "&limit=1000",
+    ) or []
+    pending_topic_tasks = db(
+        "agent_tasks", "GET", None,
+        "select=input&task_type=eq.topic_pin_drafts&status=in.(pending,in_progress)"
+        "&input->>production_date=eq." + production_date + "&limit=100",
+    ) or []
+    reserved = sum(
+        max(1, min(5, int((row.get("input") or {}).get("daily_target") or 1)))
+        for row in pending_topic_tasks
+    )
+    daily_capacity = max(0, int(os.getenv("INFO_PINS_PER_DAY", "2")))
+    remaining_slots = max(0, daily_capacity - len(today_pins) - reserved)
+    selected_for_today = allocate_daily_targets(active, remaining_slots)
     queued = 0
-    for topic in active:
+    for topic in selected_for_today:
         opportunity_id = str(topic["id"])
         encoded_id = urllib.parse.quote(opportunity_id, safe="")
         if topic["status"] == "discovered":
@@ -1542,7 +1569,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "agent_opportunities", "PATCH", {"status": "approved"},
                 "id=eq." + encoded_id + "&status=eq.discovered",
             )
-        target = max(3, min(5, int(topic["daily_target"])))
+        target = max(1, min(5, int(topic["daily_target"])))
         existing_tasks = db(
             "agent_tasks", "GET", None,
             "select=id,status&task_type=eq.topic_pin_drafts"
