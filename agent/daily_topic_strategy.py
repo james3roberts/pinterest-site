@@ -71,14 +71,32 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
 
 
 def allocate_daily_targets(active_topics: list[dict], available_slots: int) -> list[dict]:
-    """Allocate account-wide informational slots in ranked order."""
+    """Allocate slots fairly in rank order, then give spare slots to top performers."""
     remaining = max(0, int(available_slots))
     selected = []
+    requested_by_id = {}
+    # First give each ranked topic one chance, so the daily budget tests more
+    # than one market when capacity permits.
     for topic in active_topics:
         if remaining <= 0:
             break
         requested = max(1, min(5, int(topic.get("daily_target") or 1)))
-        target = min(requested, remaining)
-        selected.append({**topic, "daily_target": target})
-        remaining -= target
+        selected.append({**topic, "daily_target": 1})
+        requested_by_id[str(topic.get("id") or len(selected))] = requested
+        remaining -= 1
+
+    # If only a few topics are active, spend unused capacity on the strongest
+    # topics rather than leaving the account below its configured budget.
+    while remaining > 0:
+        progressed = False
+        for row in selected:
+            key = str(row.get("id") or "")
+            if row["daily_target"] < requested_by_id.get(key, 1):
+                row["daily_target"] += 1
+                remaining -= 1
+                progressed = True
+                if remaining <= 0:
+                    break
+        if not progressed:
+            break
     return selected
