@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import worker
 from content_pipeline import build_daily_topic_pin_drafts
-from daily_topic_strategy import choose_active_topics
+from daily_topic_strategy import choose_active_topics, allocate_daily_targets
 
 
 class DailyTopicStrategyTests(unittest.TestCase):
@@ -51,6 +51,28 @@ class DailyTopicStrategyTests(unittest.TestCase):
         )
         self.assertEqual(len(second), 3)
         self.assertFalse({row["title"] for row in first} & {row["title"] for row in second})
+
+
+class DailyTopicBudgetTests(unittest.TestCase):
+    def test_daily_budget_is_allocated_in_rank_order_without_exceeding_capacity(self):
+        active = [
+            {"id": "best", "daily_target": 5},
+            {"id": "next", "daily_target": 4},
+            {"id": "third", "daily_target": 3},
+        ]
+        selected = allocate_daily_targets(active, 2)
+        self.assertEqual([(row["id"], row["daily_target"]) for row in selected], [("best", 2)])
+
+    def test_daily_budget_can_spread_slots_across_topics_when_requested(self):
+        active = [
+            {"id": "best", "daily_target": 1},
+            {"id": "next", "daily_target": 3},
+        ]
+        selected = allocate_daily_targets(active, 2)
+        self.assertEqual([(row["id"], row["daily_target"]) for row in selected], [("best", 1), ("next", 1)])
+
+    def test_empty_budget_queues_nothing(self):
+        self.assertEqual(allocate_daily_targets([{"id": "best", "daily_target": 3}], 0), [])
 
 
 class DailyTopicSchedulerTests(unittest.TestCase):
