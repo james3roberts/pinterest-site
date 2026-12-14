@@ -191,7 +191,8 @@ from research_scoring import score_term, score_with_evidence
 from opportunity_dedup import find_duplicate_opportunity
 from pinterest_trends import (fetch_trending_keywords, to_research_items,
                               fetch_trending_product_categories, fetch_product_category_details,
-                              to_product_category_items)
+                              to_product_category_items, fetch_featured_topics,
+                              to_featured_topic_items)
 from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
@@ -399,6 +400,7 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
         source_name == "Pinterest Trends API"
         and metadata.get("record_type") in {
             "pinterest_category_related_search",
+            "pinterest_featured_related_search",
             "pinterest_trending_keyword",
         }
     )
@@ -639,7 +641,18 @@ def process_pinterest_trends_scan(task: dict) -> None:
             except Exception as exc:
                 source_errors.append({"source": "Pinterest trending keywords", "error": str(exc)[:500]})
 
-        signals = category_signals + keyword_signals
+        featured_signals = []
+        if options.get("include_featured_topics", True):
+            try:
+                featured_interest = str(options.get("featured_interest") or "ALL")
+                featured_rows = fetch_featured_topics(region=region, interest=featured_interest)
+                featured_signals = to_featured_topic_items(
+                    featured_rows, region=region, interest=featured_interest
+                )
+            except Exception as exc:
+                source_errors.append({"source": "Pinterest featured topics", "error": str(exc)[:500]})
+
+        signals = category_signals + keyword_signals + featured_signals
         if not signals:
             raise RuntimeError("Pinterest returned no usable shopping-category or keyword data: " + json.dumps(source_errors))
 
@@ -652,13 +665,15 @@ def process_pinterest_trends_scan(task: dict) -> None:
             "status": "completed",
             "completed_at": now(),
             "summary": (
-                f"Saved {len(category_signals)} Pinterest shopping categories and "
-                f"{len(keyword_signals)} Pinterest keyword trends; {qualified_count} passed the initial topic screen."
+                f"Saved {len(category_signals)} Pinterest shopping-category signals, "
+                f"{len(keyword_signals)} keyword trends, and {len(featured_signals)} featured-topic signals; "
+                f"{qualified_count} passed the initial topic screen."
             ),
             "metrics": {
                 "signals_collected": len(signals),
                 "shopping_categories": len(category_signals),
                 "keyword_trends": len(keyword_signals),
+                "featured_topic_signals": len(featured_signals),
                 "category_details": len(details),
                 "raw_signals_saved": len(signals),
                 "qualified_opportunities": qualified_count,
@@ -675,6 +690,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
                 "signals_collected": len(signals),
                 "shopping_categories": len(category_signals),
                 "keyword_trends": len(keyword_signals),
+                "featured_topic_signals": len(featured_signals),
                 "source_errors": source_errors,
             },
             "completed_at": now(),
@@ -683,6 +699,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
         log(task["id"], "pinterest_trends_scan_completed", {
             "run_id": run["id"], "signals": len(signals),
             "categories": len(category_signals), "keywords": len(keyword_signals),
+            "featured_topics": len(featured_signals),
             "qualified": qualified_count, "source_errors": source_errors,
         })
         print(f"[{now()}] Pinterest discovery complete: {len(category_signals)} shopping categories, {len(keyword_signals)} keywords")
