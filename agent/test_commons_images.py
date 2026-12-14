@@ -42,6 +42,21 @@ def file_page(title, license_name, description, attribution_required="false", re
 
 
 class CommonsImageSearchTests(unittest.TestCase):
+    def test_photo_search_uses_product_topic_not_generic_pin_headline(self):
+        self.assertEqual(
+            commons_images.photo_search_query(
+                "MIYCOO insulated lunch bag",
+                "What to Check Before Buying insulated lunch bag",
+            ),
+            "MIYCOO insulated lunch bag",
+        )
+
+    def test_photo_search_falls_back_to_title_only_when_topic_is_missing(self):
+        self.assertEqual(
+            commons_images.photo_search_query("", "Dog bed buying checklist"),
+            "Dog bed buying checklist",
+        )
+
     def test_search_accepts_relevant_cc0_and_public_domain_photos_only(self):
         payload = {"query": {"pages": [
             file_page("File:Dog on a bed.jpg", "CC0", "A dog sleeping on a bed"),

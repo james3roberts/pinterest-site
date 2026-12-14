@@ -201,7 +201,7 @@ from daily_topic_strategy import choose_active_topics
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import request_trends_token
-from commons_images import find_commons_photo
+from commons_images import find_commons_photo, photo_search_query
 
 
 def collect_google_trends() -> list[dict]:
@@ -1057,7 +1057,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         opportunity_rows = db("agent_opportunities", "GET", None,
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
-    photo_query = " ".join(part for part in (topic_name, pin.get("title") or "") if part).strip()
+    photo_query = photo_search_query(topic_name, pin.get("title") or "")
     photo = find_commons_photo(photo_query, variant=0)
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
