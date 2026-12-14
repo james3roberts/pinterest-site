@@ -392,8 +392,18 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
            f"id=eq.{research_existing[0]['id']}")
     else:
         db("agent_research_items", "POST", research_payload)
-    if opportunity_id and not str(item.get("source") or "").startswith("Pinterest"):
-        queue_automatic_product_scout(opportunity_id, run_id, score, item.get("source"))
+    source_name = str(item.get("source") or "").strip()
+    # Pinterest category aggregates are useful context, but only qualified
+    # keyword/related-search signals should advance to product scouting.
+    pinterest_product_lead = (
+        source_name == "Pinterest Trends API"
+        and metadata.get("record_type") in {
+            "pinterest_category_related_search",
+            "pinterest_trending_keyword",
+        }
+    )
+    if opportunity_id and (not source_name.startswith("Pinterest") or pinterest_product_lead):
+        queue_automatic_product_scout(opportunity_id, run_id, score, source_name)
     return bool(niche)
 
 
