@@ -103,5 +103,30 @@ class InformationalBudgetConfigurationTests(unittest.TestCase):
             self.assertEqual(worker.remaining_informational_pin_budget(), 1)
 
  
+
+class FeaturedTopicProductScoutGateTests(unittest.TestCase):
+    def test_qualified_featured_related_search_queues_product_scout(self):
+        calls = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET": return []
+            if table == "agent_opportunities" and method == "POST": return [{"id": "opportunity-1"}]
+            if table == "agent_research_items" and method == "GET": return []
+            if table == "agent_research_items" and method == "POST": return [{"id": "research-1"}]
+            return []
+        item = {
+            "title": "best dog beds", "url": "https://trends.pinterest.com/",
+            "summary": "Featured-topic related search", "source": "Pinterest Trends API",
+            "metadata": {"record_type": "pinterest_featured_related_search"},
+        }
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "score_term", return_value=(60, "evergreen", {"qualified": True}, "Pets")), \
+             patch.object(worker, "score_with_evidence", return_value=(60, {"qualified": True})), \
+             patch.object(worker, "queue_automatic_product_scout") as queue:
+            qualified = worker.upsert_opportunity(item, "run-1")
+        self.assertTrue(qualified)
+        queue.assert_called_once_with("opportunity-1", "run-1", 60, "Pinterest Trends API")
+
+
 if __name__ == "__main__":
     unittest.main()
