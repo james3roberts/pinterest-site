@@ -29,6 +29,20 @@ class DailyPinPlanTests(unittest.TestCase):
         self.assertEqual(len(first), 7)
         self.assertEqual(sum(p["daily_slot"] == "informational" for p in first), 2)
 
+    def test_requested_limits_cannot_exceed_database_slot_constraints(self):
+        rows = self.make("commercial", 8) + self.make("informational", 5)
+        plan = build_daily_assignments(
+            rows, [], date(2026, 12, 6),
+            commercial_per_day=100, informational_per_day=100,
+        )
+        day_one = [p for p in plan if p["planned_publish_date"] == "2026-12-06"]
+        commercial_positions = [p["daily_slot_position"] for p in day_one if p["daily_slot"] == "commercial"]
+        informational_positions = [p["daily_slot_position"] for p in day_one if p["daily_slot"] == "informational"]
+        self.assertEqual(commercial_positions, [1, 2, 3, 4, 5])
+        self.assertEqual(informational_positions, [1, 2, 3])
+        self.assertTrue(all(p["daily_slot_position"] <= 5 for p in plan if p["daily_slot"] == "commercial"))
+        self.assertTrue(all(p["daily_slot_position"] <= 3 for p in plan if p["daily_slot"] == "informational"))
+
     def test_order_is_stable_and_only_known_types_are_planned(self):
         rows = self.make("commercial", 2) + self.make("informational", 1) + [{"id": "other", "pin_type": "unknown"}]
         plan = build_daily_assignments(rows, [], date(2026, 12, 6))
