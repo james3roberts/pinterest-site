@@ -88,12 +88,20 @@ export default function Home() {
             buying guides focused on getting the job done.
           </p>
 
-          <Link
-            to="/guides"
-            className="mt-8 inline-block rounded-lg bg-orange-600 px-7 py-3 font-semibold text-white transition hover:bg-orange-700"
-          >
-            Explore Gear Guides
-          </Link>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link
+              to="/admin/login"
+              className="inline-flex items-center rounded-lg bg-orange-600 px-7 py-3 font-semibold text-white transition hover:bg-orange-700"
+            >
+              Admin Login
+            </Link>
+            <Link
+              to="/admin/mobile"
+              className="inline-flex items-center rounded-lg border border-stone-500 px-7 py-3 font-semibold text-white transition hover:bg-stone-800"
+            >
+              Open Market Hunter
+            </Link>
+          </div>
         </div>
       </section>
 
