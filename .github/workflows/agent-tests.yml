@@ -15,6 +15,7 @@ on:
   pull_request:
     branches:
       - agent-foundation
+      - pinterest-related-search-discovery
     paths:
       - "agent/**"
       - "src/**"
