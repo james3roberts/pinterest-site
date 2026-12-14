@@ -4,6 +4,33 @@ from unittest.mock import patch
 import worker
 
 
+class InformationalDraftBudgetTests(unittest.TestCase):
+    def test_nine_commercial_pins_do_not_earn_an_informational_pin(self):
+        with patch.object(worker, "db", return_value=[
+            {"id": f"commercial-{index}", "pin_type": "commercial"} for index in range(9)
+        ]), patch.dict("os.environ", {"INFO_PIN_RATIO": "10"}):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 0)
+
+    def test_ten_commercial_pins_earn_one_informational_pin(self):
+        with patch.object(worker, "db", return_value=[
+            {"id": f"commercial-{index}", "pin_type": "commercial"} for index in range(10)
+        ]), patch.dict("os.environ", {"INFO_PIN_RATIO": "10"}):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 1)
+
+    def test_new_commercial_batch_can_earn_one_info_pin_after_existing_five(self):
+        with patch.object(worker, "db", return_value=[
+            {"id": f"commercial-{index}", "pin_type": "commercial"} for index in range(5)
+        ]), patch.dict("os.environ", {"INFO_PIN_RATIO": "10"}):
+            self.assertEqual(worker.remaining_informational_pin_budget(additional_commercial=5), 1)
+
+    def test_existing_info_pin_consumes_earned_allowance(self):
+        rows = [
+            {"id": f"commercial-{index}", "pin_type": "commercial"} for index in range(10)
+        ] + [{"id": "info-1", "pin_type": "informational"}]
+        with patch.object(worker, "db", return_value=rows), patch.dict("os.environ", {"INFO_PIN_RATIO": "10"}):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 0)
+
+
 class PinterestProductScoutGateTests(unittest.TestCase):
     def _run_upsert(self, source, record_type):
         calls = []
