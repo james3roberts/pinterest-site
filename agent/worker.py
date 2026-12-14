@@ -196,7 +196,7 @@ from pinterest_trends import (fetch_trending_keywords, to_research_items,
 from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
-from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url
+from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, is_amazon_host
 from daily_pin_plan import build_daily_assignments
 from daily_topic_strategy import choose_active_topics
 from board_strategy import board_for_topic, board_description
@@ -1267,7 +1267,7 @@ def process_pin_publish(task: dict) -> None:
         # candidate at publish time. Approval alone must not bypass a revoked or
         # stale listing verification.
         destination_host = urllib.parse.urlparse(destination_url).hostname
-        amazon_destination = destination_host in {"amazon.com", "www.amazon.com"}
+        amazon_destination = is_amazon_host(destination_host)
         candidate_id = pin.get("product_candidate_id")
         if not informational_pin and (amazon_destination or candidate_id):
             if not candidate_id:
