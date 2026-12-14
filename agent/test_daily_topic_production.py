@@ -67,6 +67,12 @@ class DailyTopicSchedulerTests(unittest.TestCase):
                 return [opportunity]
             if table == "agent_tasks" and method == "GET":
                 return []
+            if table == "pinterest_pins" and method == "GET" and "created_at=gte." in query:
+                return [
+                    {"id": f"commercial-{index}", "pin_type": "commercial",
+                     "destination_url": f"https://retailer.example/item/{index}"}
+                    for index in range(10)
+                ]
             if table in {"pinterest_pins", "pinterest_pin_analytics"} and method == "GET":
                 return []
             if method == "POST":
@@ -86,7 +92,7 @@ class DailyTopicSchedulerTests(unittest.TestCase):
         task = next(payload for table, method, payload, _ in calls
                     if table == "agent_tasks" and method == "POST")
         self.assertEqual(task["task_type"], "topic_pin_drafts")
-        self.assertEqual(task["input"]["daily_target"], 3)
+        self.assertEqual(task["input"]["daily_target"], 1)
         self.assertEqual(task["input"]["opportunity_id"], "topic-1")
 
 
