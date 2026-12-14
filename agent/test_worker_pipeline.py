@@ -235,7 +235,8 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET" and "created_at=gte." in query:
-                return [{"id": f"recent-commercial-{index}", "pin_type": "commercial"} for index in range(10)]
+                return [{"id": f"recent-commercial-{index}", "pin_type": "commercial",
+                     "destination_url": f"https://retailer.example/item/{index}"} for index in range(10)]
             if table == "pinterest_pins" and method == "GET":
                 return [{
                     "id": "pin-first",
