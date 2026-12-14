@@ -259,7 +259,23 @@ def fetch_featured_topics(*, region: str = "US", interest: str = "ALL") -> list[
     if interest not in allowed_interests:
         raise ValueError("interest must be a supported Pinterest featured-topic interest")
     params = urllib.parse.urlencode({"region": region, "interest": interest})
-    return _response_rows(_request_json(f"{API_BASE}/trends/topics/featured?{params}", _access_token()))
+    response = _request_json(f"{API_BASE}/trends/topics/featured?{params}", _access_token())
+    # Pinterest's documented response is a list of market/interest envelopes,
+    # each containing the actual topic records in its "trends" array.
+    # Keep accepting a bare list of topic rows for compatibility with fixtures
+    # and any future response normalization.
+    if isinstance(response, list) and response and all(
+        isinstance(row, dict) and isinstance(row.get("trends"), list) for row in response
+    ):
+        return [
+            topic
+            for envelope in response
+            for topic in envelope.get("trends", [])
+            if isinstance(topic, dict)
+        ]
+    if isinstance(response, dict) and isinstance(response.get("trends"), list):
+        return [topic for topic in response["trends"] if isinstance(topic, dict)]
+    return _response_rows(response)
 
 
 def to_featured_topic_items(
