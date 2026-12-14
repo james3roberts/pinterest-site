@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import worker
 from content_pipeline import build_daily_topic_pin_drafts
-from daily_topic_strategy import choose_active_topics, allocate_daily_targets
+from daily_topic_strategy import choose_active_topics, allocate_daily_targets, weekly_informational_capacity
 
 
 class DailyTopicStrategyTests(unittest.TestCase):
@@ -53,6 +53,17 @@ class DailyTopicStrategyTests(unittest.TestCase):
         self.assertFalse({row["title"] for row in first} & {row["title"] for row in second})
 
 
+class WeeklyInformationalRatioTests(unittest.TestCase):
+    def test_default_ratio_allows_one_info_pin_per_ten_commercial_pins(self):
+        self.assertEqual(weekly_informational_capacity(10, 0), 1)
+        self.assertEqual(weekly_informational_capacity(9, 0), 0)
+
+    def test_ratio_can_be_set_to_one_per_five(self):
+        self.assertEqual(weekly_informational_capacity(10, 0, ratio=5), 2)
+
+    def test_existing_and_reserved_info_pins_consume_allowance(self):
+        self.assertEqual(weekly_informational_capacity(30, 1, ratio=10, reserved=1), 1)
+
 class DailyTopicBudgetTests(unittest.TestCase):
     def test_daily_budget_is_allocated_in_rank_order_without_exceeding_capacity(self):
         active = [
@@ -89,6 +100,8 @@ class DailyTopicSchedulerTests(unittest.TestCase):
                 return [opportunity]
             if table == "agent_tasks" and method == "GET":
                 return []
+            if table == "pinterest_pins" and method == "GET" and "select=id,pin_type" in query:
+                return [{"id": f"commercial-{i}", "pin_type": "commercial"} for i in range(10)]
             if table in {"pinterest_pins", "pinterest_pin_analytics"} and method == "GET":
                 return []
             if method == "POST":
@@ -108,7 +121,7 @@ class DailyTopicSchedulerTests(unittest.TestCase):
         task = next(payload for table, method, payload, _ in calls
                     if table == "agent_tasks" and method == "POST")
         self.assertEqual(task["task_type"], "topic_pin_drafts")
-        self.assertEqual(task["input"]["daily_target"], 2)
+        self.assertEqual(task["input"]["daily_target"], 1)
         self.assertEqual(task["input"]["opportunity_id"], "topic-1")
 
 
