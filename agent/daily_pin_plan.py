@@ -5,6 +5,10 @@ from datetime import date, timedelta
 COMMERCIAL_PER_DAY = 5
 INFORMATIONAL_PER_DAY = 2
 
+# These hard limits must stay in sync with pinterest_pins_daily_slot_check.
+MAX_COMMERCIAL_SLOT_POSITION = 5
+MAX_INFORMATIONAL_SLOT_POSITION = 3
+
 
 def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_date: date,
                             commercial_per_day: int = COMMERCIAL_PER_DAY,
@@ -36,8 +40,8 @@ def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_da
     )
     assignments = []
     for kind, rows, limit in (
-        ("commercial", commercial, max(0, int(commercial_per_day))),
-        ("informational", informational, max(0, int(informational_per_day))),
+        ("commercial", commercial, min(MAX_COMMERCIAL_SLOT_POSITION, max(0, int(commercial_per_day)))),
+        ("informational", informational, min(MAX_INFORMATIONAL_SLOT_POSITION, max(0, int(informational_per_day)))),
     ):
         cursor = 0
         for offset in range(max(1, int(horizon_days))):
