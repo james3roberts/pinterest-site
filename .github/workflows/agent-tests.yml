@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - agent-foundation
+      - pinterest-related-search-discovery
     paths:
       - "agent/**"
       - "src/**"
@@ -14,6 +15,7 @@ on:
   pull_request:
     branches:
       - agent-foundation
+      - pinterest-related-search-discovery
     paths:
       - "agent/**"
       - "src/**"

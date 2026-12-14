@@ -65,6 +65,11 @@ def next_render_attempt(task_input: dict | None, max_retries: int = 2) -> tuple[
     return "failed", updated
 
 
+def is_amazon_host(host: str | None) -> bool:
+    """Match the Amazon.com domain and its subdomains without accepting lookalikes."""
+    value = str(host or "").strip().lower().rstrip(".")
+    return value == "amazon.com" or value.endswith(".amazon.com")
+
 def verified_amazon_product_url(candidate: dict | None) -> str:
     """Return a product URL only when an Amazon listing has an ASIN and verification timestamp."""
     import re
@@ -74,11 +79,11 @@ def verified_amazon_product_url(candidate: dict | None) -> str:
     asin = str(row.get("asin") or "").strip().upper()
     url = str(row.get("amazon_url") or "").strip()
     verified_at = row.get("listing_verified_at")
-    if not verified_at or not re.fullmatch(r"[A-Z0-9]{10}", asin):
+    if row.get("status") not in {"verified", "pin_drafts_created"} or not verified_at or not re.fullmatch(r"[A-Z0-9]{10}", asin):
         return ""
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in {"amazon.com", "www.amazon.com"}:
         return ""
-    if not re.search(rf"/(?:dp|gp/product)/{re.escape(asin)}(?:[/?]|$)", parsed.path, re.I):
+    if not re.search(rf"/(?:dp|gp/product|gp/aw/d)/{re.escape(asin)}(?:[/?]|$)", parsed.path, re.I):
         return ""
     return url

@@ -196,7 +196,7 @@ from pinterest_trends import (fetch_trending_keywords, to_research_items,
 from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
-from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url
+from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, is_amazon_host
 from daily_pin_plan import build_daily_assignments
 from daily_topic_strategy import choose_active_topics
 from board_strategy import board_for_topic, board_description
@@ -734,7 +734,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             raise ValueError("The agent must select the topic before generating its Pins.")
 
         production_date = str(options.get("production_date") or datetime.now(timezone.utc).date().isoformat())
-        daily_target = max(3, min(5, int(options.get("daily_target") or 3)))
+        daily_target = max(1, min(5, int(options.get("daily_target") or 1)))
         existing = db(
             "pinterest_pins", "GET", None,
             "select=id,title,creative_angle,image_url,status&opportunity_id=eq."
@@ -833,12 +833,14 @@ def remaining_informational_pin_budget(additional_commercial: int = 0) -> int:
     rolling_week_start = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
     recent = db(
         "pinterest_pins", "GET", None,
-        "select=id,pin_type&agent_generated=eq.true&status=not.eq.rejected&created_at=gte."
+        "select=id,pin_type,destination_url&agent_generated=eq.true&status=not.eq.rejected&created_at=gte."
         + urllib.parse.quote(rolling_week_start, safe=":") + "&limit=5000",
     ) or []
     commercial = sum(
         1 for pin in recent
-        if str(pin.get("pin_type") or "commercial").casefold() == "commercial"
+        if (str(pin.get("pin_type") or "commercial").casefold() == "commercial"
+        and ("destination_url" not in pin
+             or str(pin.get("destination_url") or "").startswith("https://")))
     ) + max(0, int(additional_commercial))
     informational = sum(
         1 for pin in recent
@@ -1228,7 +1230,7 @@ def process_pin_publish(task: dict) -> None:
             raise ValueError("pin_publish task requires input.pin_id")
         rows = db(
             "pinterest_pins", "GET", None,
-            "select=id,title,description,image_url,destination_url,board_name,status,article_id,pinterest_pin_id,pinterest_url,pin_type"
+            "select=id,title,description,image_url,destination_url,board_name,status,article_id,pinterest_pin_id,pinterest_url,pin_type,product_candidate_id"
             + "&id=eq." + urllib.parse.quote(str(pin_id), safe="") + "&limit=1",
         )
         if not rows:
@@ -1262,6 +1264,25 @@ def process_pin_publish(task: dict) -> None:
             raise ValueError("Pin destination must use HTTPS when supplied.")
         if not informational_pin and not destination_url:
             raise ValueError("Commercial Pins require an HTTPS destination URL.")
+
+        # A commercial Amazon destination must still match a currently verified
+        # candidate at publish time. Approval alone must not bypass a revoked or
+        # stale listing verification.
+        destination_host = urllib.parse.urlparse(destination_url).hostname
+        amazon_destination = is_amazon_host(destination_host)
+        candidate_id = pin.get("product_candidate_id")
+        if not informational_pin and (amazon_destination or candidate_id):
+            if not candidate_id:
+                raise ValueError("Amazon commercial Pins must be linked to a verified product candidate.")
+            candidate_rows = db(
+                "agent_product_candidates", "GET", None,
+                "select=asin,amazon_url,listing_verified_at,status&id=eq."
+                + urllib.parse.quote(str(candidate_id), safe="") + "&limit=1",
+            )
+            verified_url = verified_amazon_product_url(candidate_rows[0] if candidate_rows else {})
+            if not verified_url or verified_url != destination_url:
+                raise ValueError("Commercial Pin blocked: its destination no longer matches a currently verified product listing.")
+
         if pin.get("article_id"):
             articles = db("articles", "GET", None,
                 "select=status,slug&id=eq." + urllib.parse.quote(str(pin["article_id"]), safe="") + "&limit=1")
@@ -1590,6 +1611,18 @@ def ensure_daily_topic_pin_generation() -> dict:
     ) or []
     if not opportunities:
         return {"topics_considered": 0, "tasks_queued": 0}
+    info_budget = remaining_informational_pin_budget()
+    if info_budget <= 0:
+        return {"topics_considered": len(opportunities), "tasks_queued": 0,
+                "informational_budget_remaining": 0}
+    pending_topic_tasks = db(
+        "agent_tasks", "GET", None,
+        "select=id&task_type=eq.topic_pin_drafts&status=in.(pending,in_progress)&limit=1",
+    ) or []
+    if pending_topic_tasks:
+        return {"topics_considered": len(opportunities), "tasks_queued": 0,
+                "informational_budget_remaining": info_budget,
+                "reason": "An informational batch is already pending or in progress."}
     pins = db(
         "pinterest_pins", "GET", None,
         "select=id,opportunity_id&opportunity_id=not.is.null"
@@ -1609,7 +1642,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "agent_opportunities", "PATCH", {"status": "approved"},
                 "id=eq." + encoded_id + "&status=eq.discovered",
             )
-        target = max(3, min(5, int(topic["daily_target"])))
+        target = max(1, min(5, int(info_budget), int(topic["daily_target"])))
         existing_tasks = db(
             "agent_tasks", "GET", None,
             "select=id,status&task_type=eq.topic_pin_drafts"
@@ -1618,16 +1651,6 @@ def ensure_daily_topic_pin_generation() -> dict:
             + "&input->>production_date=eq." + production_date + "&limit=1",
         ) or []
         if existing_tasks:
-            continue
-        today_pins = db(
-            "pinterest_pins", "GET", None,
-            "select=id,image_url&opportunity_id=eq." + encoded_id
-            + "&agent_generated=eq.true&created_at=gte."
-            + urllib.parse.quote(day_start_utc, safe=":")
-            + "&status=not.eq.rejected&limit=100",
-        ) or []
-        finished_today = sum(1 for pin in today_pins if pin.get("image_url"))
-        if finished_today >= target:
             continue
         db("agent_tasks", "POST", {
             "task_type": "topic_pin_drafts",
@@ -1641,10 +1664,14 @@ def ensure_daily_topic_pin_generation() -> dict:
             },
         })
         queued += 1
+        # Queue one informational batch at a time so the next scheduler pass
+        # rechecks the rolling 1:10 allowance after this batch is actually saved.
+        break
     result = {
         "topics_considered": len(opportunities),
         "active_topics": len(active),
         "tasks_queued": queued,
+        "informational_budget_remaining": info_budget,
         "production_date": production_date,
     }
     if queued:

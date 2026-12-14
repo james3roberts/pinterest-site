@@ -1,0 +1,84 @@
+import unittest
+
+from daily_topic_strategy import choose_active_topics
+
+
+class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
+    def test_uses_latest_cumulative_snapshot_per_pin_not_sum_of_daily_snapshots(self):
+        opportunities = [{
+            "id": "topic-1",
+            "opportunity_title": "Insulated lunch bags",
+            "niche": "Kitchen",
+            "status": "approved",
+            "score": 40,
+        }]
+        pins = [{"id": "pin-1", "opportunity_id": "topic-1"}]
+        analytics = [
+            {
+                "pin_id": "pin-1",
+                "period_end": "2026-12-12",
+                "metrics": {
+                    "IMPRESSION": 1200,
+                    "SAVE": 20,
+                    "OUTBOUND_CLICK": 14,
+                    "PIN_CLICK": 30,
+                },
+            },
+            {
+                "pin_id": "pin-1",
+                "period_end": "2026-12-13",
+                "metrics": {
+                    "IMPRESSION": 150,
+                    "SAVE": 2,
+                    "OUTBOUND_CLICK": 1,
+                    "PIN_CLICK": 4,
+                },
+            },
+            {
+                "pin_id": "pin-1",
+                "period_end": "2026-12-14",
+                "metrics": {
+                    "IMPRESSION": 180,
+                    "SAVE": 3,
+                    "OUTBOUND_CLICK": 2,
+                    "PIN_CLICK": 5,
+                },
+            },
+        ]
+
+        result = choose_active_topics(opportunities, pins, analytics)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["performance"]["impressions"], 180)
+        self.assertEqual(result[0]["performance"]["saves"], 3)
+        self.assertEqual(result[0]["performance"]["outbound_clicks"], 2)
+        self.assertEqual(result[0]["performance"]["pin_clicks"], 5)
+
+    def test_latest_snapshot_is_selected_independently_for_each_pin(self):
+        opportunities = [{
+            "id": "topic-1",
+            "opportunity_title": "Travel organizers",
+            "niche": "Travel",
+            "status": "approved",
+            "score": 30,
+        }]
+        pins = [
+            {"id": "pin-1", "opportunity_id": "topic-1"},
+            {"id": "pin-2", "opportunity_id": "topic-1"},
+        ]
+        analytics = [
+            {"pin_id": "pin-1", "period_end": "2026-12-13",
+             "metrics": {"OUTBOUND_CLICK": 8}},
+            {"pin_id": "pin-1", "period_end": "2026-12-14",
+             "metrics": {"OUTBOUND_CLICK": 2}},
+            {"pin_id": "pin-2", "period_end": "2026-12-14",
+             "metrics": {"OUTBOUND_CLICK": 3}},
+        ]
+
+        result = choose_active_topics(opportunities, pins, analytics)
+
+        self.assertEqual(result[0]["performance"]["outbound_clicks"], 5)
+
+
+if __name__ == "__main__":
+    unittest.main()
