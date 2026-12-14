@@ -74,7 +74,7 @@ def verified_amazon_product_url(candidate: dict | None) -> str:
     asin = str(row.get("asin") or "").strip().upper()
     url = str(row.get("amazon_url") or "").strip()
     verified_at = row.get("listing_verified_at")
-    if not verified_at or not re.fullmatch(r"[A-Z0-9]{10}", asin):
+    if row.get("status") != "verified" or not verified_at or not re.fullmatch(r"[A-Z0-9]{10}", asin):
         return ""
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in {"amazon.com", "www.amazon.com"}:
