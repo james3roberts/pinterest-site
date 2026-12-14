@@ -1,4 +1,4 @@
-"""Rank active Pinterest topics and choose daily production volume from performance."""
+"""Rank active Pinterest topics and allocate a bounded daily production budget."""
 from __future__ import annotations
 
 def _metric_value(node, key: str) -> float:
@@ -68,3 +68,44 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         })
     ranked.sort(key=lambda item: (item["combined_score"], item["base_score"], item["topic"]), reverse=True)
     return ranked[:max(1, min(20, int(max_topics)))]
+
+
+def allocate_daily_targets(active_topics: list[dict], available_slots: int) -> list[dict]:
+    """Allocate slots fairly in rank order, then give spare slots to top performers."""
+    remaining = max(0, int(available_slots))
+    selected = []
+    requested_by_id = {}
+    # First give each ranked topic one chance, so the daily budget tests more
+    # than one market when capacity permits.
+    for topic in active_topics:
+        if remaining <= 0:
+            break
+        requested = max(1, min(5, int(topic.get("daily_target") or 1)))
+        selected.append({**topic, "daily_target": 1})
+        requested_by_id[str(topic.get("id") or len(selected))] = requested
+        remaining -= 1
+
+    # If only a few topics are active, spend unused capacity on the strongest
+    # topics rather than leaving the account below its configured budget.
+    while remaining > 0:
+        progressed = False
+        for row in selected:
+            key = str(row.get("id") or "")
+            if row["daily_target"] < requested_by_id.get(key, 1):
+                row["daily_target"] += 1
+                remaining -= 1
+                progressed = True
+                if remaining <= 0:
+                    break
+        if not progressed:
+            break
+    return selected
+
+
+def weekly_informational_capacity(commercial_count: int, informational_count: int,
+                                  ratio: int = 10, reserved: int = 0) -> int:
+    """Return remaining info-Pin allowance under a rolling commercial ratio."""
+    denominator = max(5, min(10, int(ratio)))
+    allowance = max(0, int(commercial_count)) // denominator
+    used = max(0, int(informational_count)) + max(0, int(reserved))
+    return max(0, allowance - used)
