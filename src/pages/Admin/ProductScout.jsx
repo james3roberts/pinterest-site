@@ -122,6 +122,16 @@ export default function ProductScout() {
     const canonicalUrl = canonicalAmazonProductUrl(form.amazon_url);
     const regularPrice = optionalNumber(form.regular_price);
     const dealPrice = optionalNumber(form.deal_price);
+    const rating = optionalNumber(form.rating);
+    const reviewCount = optionalNumber(form.review_count);
+    if (rating !== null && rating > 5) {
+      setError("Rating must be between 0 and 5.");
+      return;
+    }
+    if (reviewCount !== null && !Number.isInteger(reviewCount)) {
+      setError("Review count must be a whole number.");
+      return;
+    }
     const { error: saveError } = await supabase
       .from("agent_product_candidates")
       .update({
@@ -134,8 +144,8 @@ export default function ProductScout() {
         regular_price: regularPrice,
         deal_price: dealPrice,
         price: dealPrice ?? regularPrice,
-        rating: optionalNumber(form.rating),
-        review_count: optionalNumber(form.review_count),
+        rating,
+        review_count: reviewCount,
         bought_last_month: form.bought_last_month.trim() || null,
         amazon_choice: Boolean(form.amazon_choice),
         affiliate_status: "not_approved",
