@@ -100,3 +100,12 @@ def allocate_daily_targets(active_topics: list[dict], available_slots: int) -> l
         if not progressed:
             break
     return selected
+
+
+def weekly_informational_capacity(commercial_count: int, informational_count: int,
+                                  ratio: int = 10, reserved: int = 0) -> int:
+    """Return remaining info-Pin allowance under a rolling commercial ratio."""
+    denominator = max(5, min(10, int(ratio)))
+    allowance = max(0, int(commercial_count)) // denominator
+    used = max(0, int(informational_count)) + max(0, int(reserved))
+    return max(0, allowance - used)
