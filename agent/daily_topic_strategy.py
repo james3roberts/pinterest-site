@@ -1,4 +1,4 @@
-"""Rank active Pinterest topics and choose daily production volume from performance."""
+"""Rank active Pinterest topics and allocate a bounded daily production budget."""
 from __future__ import annotations
 
 def _metric_value(node, key: str) -> float:
@@ -68,3 +68,17 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         })
     ranked.sort(key=lambda item: (item["combined_score"], item["base_score"], item["topic"]), reverse=True)
     return ranked[:max(1, min(20, int(max_topics)))]
+
+
+def allocate_daily_targets(active_topics: list[dict], available_slots: int) -> list[dict]:
+    """Allocate account-wide informational slots in ranked order."""
+    remaining = max(0, int(available_slots))
+    selected = []
+    for topic in active_topics:
+        if remaining <= 0:
+            break
+        requested = max(1, min(5, int(topic.get("daily_target") or 1)))
+        target = min(requested, remaining)
+        selected.append({**topic, "daily_target": target})
+        remaining -= target
+    return selected
