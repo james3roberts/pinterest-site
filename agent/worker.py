@@ -197,7 +197,7 @@ from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url
 from daily_pin_plan import build_daily_assignments
-from daily_topic_strategy import choose_active_topics, allocate_daily_targets
+from daily_topic_strategy import choose_active_topics, allocate_daily_targets, weekly_informational_capacity
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import request_trends_token
@@ -1498,7 +1498,7 @@ def ensure_daily_pin_plan() -> None:
         + "&order=planned_publish_date.asc&limit=1000",
     ) or []
     commercial_capacity = max(0, int(os.getenv("COMMERCIAL_PINS_PER_DAY", "5")))
-    informational_capacity = max(0, int(os.getenv("INFO_PINS_PER_DAY", "2")))
+    informational_capacity = max(0, int(os.getenv("INFO_PINS_PER_DAY", "1")) )
     assignments = build_daily_assignments(
         eligible, planned, today,
         commercial_per_day=commercial_capacity,
@@ -1542,12 +1542,17 @@ def ensure_daily_topic_pin_generation() -> dict:
     active = choose_active_topics(opportunities, pins, analytics, max_topics=20)
     # Reserve a global daily informational budget. Topic performance ranks the
     # candidates, but one topic cannot multiply the account-wide daily volume.
-    today_pins = db(
+    rolling_week_start = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    recent_generated_pins = db(
         "pinterest_pins", "GET", None,
-        "select=id&agent_generated=eq.true&pin_type=eq.informational"
+        "select=id,pin_type&agent_generated=eq.true"
         "&status=not.eq.rejected&created_at=gte."
-        + urllib.parse.quote(day_start_utc, safe=":") + "&limit=1000",
+        + urllib.parse.quote(rolling_week_start, safe=":") + "&limit=5000",
     ) or []
+    commercial_count = sum(1 for pin in recent_generated_pins
+                           if str(pin.get("pin_type") or "commercial").casefold() == "commercial")
+    informational_count = sum(1 for pin in recent_generated_pins
+                              if str(pin.get("pin_type") or "").casefold() == "informational")
     pending_topic_tasks = db(
         "agent_tasks", "GET", None,
         "select=input&task_type=eq.topic_pin_drafts&status=in.(pending,in_progress)"
@@ -1557,8 +1562,10 @@ def ensure_daily_topic_pin_generation() -> dict:
         max(1, min(5, int((row.get("input") or {}).get("daily_target") or 1)))
         for row in pending_topic_tasks
     )
-    daily_capacity = max(0, int(os.getenv("INFO_PINS_PER_DAY", "2")))
-    remaining_slots = max(0, daily_capacity - len(today_pins) - reserved)
+    ratio = max(5, min(10, int(os.getenv("INFO_PIN_RATIO", "10"))))
+    remaining_slots = weekly_informational_capacity(
+        commercial_count, informational_count, ratio=ratio, reserved=reserved,
+    )
     selected_for_today = allocate_daily_targets(active, remaining_slots)
     queued = 0
     for topic in selected_for_today:
