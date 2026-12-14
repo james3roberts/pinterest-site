@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - agent-foundation
+      - pinterest-related-search-discovery
     paths:
       - "agent/**"
       - "src/**"
