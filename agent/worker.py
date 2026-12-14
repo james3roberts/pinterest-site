@@ -861,7 +861,7 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
     )
     candidate = candidate_rows[0] if candidate_rows else {}
     product_url = verified_amazon_product_url(candidate)
-    verified = bool(product_url)
+    verified = candidate.get("status") in {"verified", "pin_drafts_created"} and bool(product_url)
 
     existing = db("pinterest_pins", "GET", None,
         "select=id,title,image_url,destination_url,pin_type,board_name,status,creative_angle&product_candidate_id=eq." + candidate_filter
@@ -1099,8 +1099,8 @@ def process_product_candidate_verified(task: dict) -> None:
         if not rows:
             raise ValueError(f"Product candidate not found: {candidate_id}")
         candidate = rows[0]
-        if candidate.get("status") != "verified":
-            raise ValueError("Product candidate must be in verified status before commercial drafts can be created.")
+        if candidate.get("status") not in {"verified", "pin_drafts_created"}:
+            raise ValueError("Product candidate must be verified before commercial drafts can be created.")
         product_url = verified_amazon_product_url(candidate)
         if not product_url:
             raise ValueError("Verified candidate is missing a matching direct Amazon product URL, ASIN, or verification timestamp.")
