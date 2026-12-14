@@ -319,4 +319,56 @@ def to_product_category_items(
                 ),
             },
         })
+    # Turn Pinterest's category-level related searches into independent topic
+    # leads. They retain their parent category and click/save context, but still
+    # pass through the normal product-intent and product-category qualification
+    # checks before they can trigger product research.
+    seen_searches = set()
+    for category, item in combined.items():
+        detail = details_by_category.get(category, {})
+        related = detail.get("related_searches") or []
+        label = _category_title(category)
+        for rank, raw_term in enumerate(related[:8], start=1):
+            term = str(raw_term or "").strip()
+            key = term.casefold()
+            if not term or len(term) > 240 or key in seen_searches:
+                continue
+            seen_searches.add(key)
+            metric_parts = []
+            for metric_name, metric_label in (
+                ("OUTBOUND_CLICK", "category outbound-click"),
+                ("SAVE", "category save"),
+                ("ENGAGEMENT", "category engagement"),
+            ):
+                values = item["metrics"].get(metric_name) or {}
+                pct = values.get("pct_change_mom")
+                if isinstance(pct, (int, float)):
+                    metric_parts.append(f"{metric_label} change: {pct}% month over month")
+            summary = (
+                f"Pinterest related search for {label} in {region}. "
+                + ("; ".join(metric_parts) + ". " if metric_parts else "")
+                + "These are category-level Pinterest signals, not product-level clicks or confirmed sales."
+            )
+            output.append({
+                "title": term,
+                "url": TRENDS_URL,
+                "summary": summary[:900],
+                "source": "Pinterest Trends API",
+                "metadata": {
+                    "record_type": "pinterest_category_related_search",
+                    "platform": "Pinterest",
+                    "region": region,
+                    "parent_product_category": category,
+                    "parent_product_category_label": label,
+                    "related_search_rank": rank,
+                    "category_metrics": item["metrics"],
+                    "metrics_highlights": detail.get("metrics_highlights") or {},
+                    "qualified": False,
+                    "measurement_note": (
+                        "Related search came from a Pinterest shopping-category detail response. "
+                        "Parent-category metrics are category-level interest signals, not product-level "
+                        "search volume, outbound clicks, sales, or conversion data."
+                    ),
+                },
+            })
     return output
