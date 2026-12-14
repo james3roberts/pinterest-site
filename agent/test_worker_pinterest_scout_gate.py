@@ -130,3 +130,50 @@ class FeaturedTopicProductScoutGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VerifiedProductCandidateTaskTests(unittest.TestCase):
+    def _run_task(self, candidate):
+        calls = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_product_candidates" and method == "GET":
+                return [candidate]
+            return []
+        with patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "create_pin_drafts_for_candidate", return_value={
+                 "commercial_ready": True, "created": 5, "present": 5,
+                 "unrendered": 5, "render_task_queued": True,
+             }) as create_drafts, \\
+             patch.object(worker, "log"), \\
+             patch.object(worker, "now", return_value="2026-12-14T12:00:00+00:00"):
+            worker.process_product_candidate_verified({"id": "task-verified-1", "input": {"candidate_id": "candidate-1"}})
+        return calls, create_drafts
+
+    def test_verified_listing_queues_commercial_drafts_without_affiliate_link(self):
+        candidate = {
+            "id": "candidate-1", "opportunity_id": "opportunity-1",
+            "product_title": "Insulated lunch bag", "amazon_url": "https://www.amazon.com/dp/B095YC5M82",
+            "asin": "B095YC5M82", "listing_verified_at": "2026-12-14T11:00:00Z",
+            "status": "verified", "affiliate_status": "not_approved",
+        }
+        calls, create_drafts = self._run_task(candidate)
+        create_drafts.assert_called_once_with("candidate-1", "Insulated lunch bag", "opportunity-1")
+        candidate_updates = [call for call in calls if call[0] == "agent_product_candidates" and call[1] == "PATCH"]
+        self.assertEqual(candidate_updates[0][2], {"status": "pin_drafts_created"})
+        task_updates = [call for call in calls if call[0] == "agent_tasks" and call[1] == "PATCH"]
+        self.assertEqual(task_updates[0][2]["status"], "completed")
+        self.assertFalse(task_updates[0][2]["result"]["affiliate_link_added"])
+
+    def test_unverified_candidate_cannot_create_commercial_drafts(self):
+        candidate = {
+            "id": "candidate-1", "product_title": "Insulated lunch bag",
+            "amazon_url": "https://www.amazon.com/dp/B095YC5M82",
+            "asin": "B095YC5M82", "listing_verified_at": "2026-12-14T11:00:00Z",
+            "status": "needs_listing_review", "affiliate_status": "not_approved",
+        }
+        calls, create_drafts = self._run_task(candidate)
+        create_drafts.assert_not_called()
+        task_updates = [call for call in calls if call[0] == "agent_tasks" and call[1] == "PATCH"]
+        self.assertEqual(task_updates[0][2]["status"], "failed")
+        self.assertIn("verified status", task_updates[0][2]["error_message"])
