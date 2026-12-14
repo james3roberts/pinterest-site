@@ -157,9 +157,9 @@ export default function ProductScout() {
       setBusy("");
       return;
     }
-    await queueDrafts(candidate.id);
     setConfirmed((current) => ({ ...current, [candidate.id]: false }));
     await load();
+    await queueDrafts(candidate.id);
     setBusy("");
   }
 
@@ -182,7 +182,6 @@ export default function ProductScout() {
     setBusy(candidate.id);
     setError("");
     await queueDrafts(candidate.id);
-    await load();
     setBusy("");
   }
 
