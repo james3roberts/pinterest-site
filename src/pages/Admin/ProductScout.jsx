@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { amazonProductAsin, canonicalAmazonProductUrl } from "../../lib/productEvidence";
+import { summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 const CANDIDATE_FIELDS = [
   "id", "opportunity_id", "research_item_id", "product_title", "brand", "marketplace",
@@ -33,6 +34,7 @@ function optionalNumber(value) {
 
 export default function ProductScout() {
   const [candidates, setCandidates] = useState([]);
+  const [pinStats, setPinStats] = useState({});
   const [forms, setForms] = useState({});
   const [confirmed, setConfirmed] = useState({});
   const [loading, setLoading] = useState(true);
@@ -50,14 +52,49 @@ export default function ProductScout() {
       .limit(50);
     if (loadError) setError(loadError.message);
     else {
-      setCandidates(data || []);
+      const nextCandidates = data || [];
+      setCandidates(nextCandidates);
       setForms((current) => {
         const next = { ...current };
-        for (const candidate of data || []) {
+        for (const candidate of nextCandidates) {
           if (!next[candidate.id]) next[candidate.id] = initialForm(candidate);
         }
         return next;
       });
+
+      const candidateIds = nextCandidates.map((candidate) => candidate.id);
+      if (candidateIds.length) {
+        const { data: pinRows, error: pinError } = await supabase
+          .from("pinterest_pins")
+          .select("id,product_candidate_id,pinterest_pin_id")
+          .in("product_candidate_id", candidateIds)
+          .not("pinterest_pin_id", "is", null)
+          .limit(500);
+        if (pinError) setError(pinError.message);
+        else {
+          const pinToCandidate = Object.fromEntries((pinRows || []).map((pin) => [pin.id, pin.product_candidate_id]));
+          const pinIds = (pinRows || []).map((pin) => pin.id);
+          if (pinIds.length) {
+            const { data: metricRows, error: metricError } = await supabase
+              .from("pinterest_pin_analytics")
+              .select("pin_id,period_start,period_end,metrics,fetched_at")
+              .in("pin_id", pinIds)
+              .order("fetched_at", { ascending: false })
+              .limit(1000);
+            if (metricError) setError(metricError.message);
+            else {
+              const grouped = {};
+              for (const row of metricRows || []) {
+                const candidateId = pinToCandidate[row.pin_id];
+                if (!candidateId) continue;
+                if (!grouped[candidateId]) grouped[candidateId] = [];
+                grouped[candidateId].push(row);
+              }
+              setPinStats(Object.fromEntries(candidateIds.map((id) => [id, summarizePinterestPinAnalytics(grouped[id] || [])])));
+            }
+          } else setPinStats({});
+        }
+      } else setPinStats({});
     }
     setLoading(false);
   }, []);
@@ -222,6 +259,20 @@ export default function ProductScout() {
               </div>
               <h2 className="mt-2 text-lg font-bold text-stone-900">{candidate.product_title}</h2>
               {candidate.research_notes && <p className="mt-1 text-sm text-stone-600">{candidate.research_notes}</p>}
+              {(() => {
+                const stats = pinStats[candidate.id] || { pinCount: 0, outboundClicks: 0, impressions: 0, saves: 0 };
+                return <div className="mt-3 rounded-lg bg-stone-50 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Pinterest performance</p>
+                  {stats.pinCount > 0
+                    ? <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-700">
+                        <span><strong>{stats.outboundClicks.toLocaleString()}</strong> outbound clicks</span>
+                        <span>{stats.impressions.toLocaleString()} impressions</span>
+                        <span>{stats.saves.toLocaleString()} saves</span>
+                      </div>
+                    : <p className="mt-1 text-sm text-stone-500">No Pin click data yet. After a linked Pin is published, use “Sync outbound-click results” in Market Hunter.</p>}
+                  <p className="mt-1 text-xs text-stone-400">Outbound clicks are clicks from Pinterest to the destination. Counts use the latest available 90-day snapshot per Pin.</p>
+                </div>;
+              })()}
               {candidate.amazon_search_url && <a href={candidate.amazon_search_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-orange-700 hover:bg-stone-50">Open Amazon search results ↗</a>}
 
               {candidate.status === "rejected" ? null : candidate.status === "pin_drafts_created" ? (
