@@ -56,3 +56,10 @@ export function buildVerifiedProductPinDrafts(candidate, angles, maxDrafts = 2) 
     agent_generated: true,
   }));
 }
+
+
+// Strip all query parameters (including any affiliate tag) before a normal product URL is saved.
+export function canonicalAmazonProductUrl(value) {
+  const asin = amazonProductAsin(value);
+  return asin ? `https://www.amazon.com/dp/${asin}` : null;
+}

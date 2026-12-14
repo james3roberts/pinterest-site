@@ -83,8 +83,12 @@ class PinterestShoppingCategoryTests(unittest.TestCase):
             "has_prediction": True,
         }]
         items = to_product_category_items([engagement, outbound, saves], details)
-        self.assertEqual(len(items), 1)
+        self.assertEqual(len(items), 3)
         item = items[0]
+        related = items[1:]
+        self.assertEqual([row["title"] for row in related], ["orthopedic dog bed", "washable dog bed"])
+        self.assertTrue(all(row["source"] == "Pinterest Trends API" for row in related))
+        self.assertTrue(all(row["metadata"]["record_type"] == "pinterest_category_related_search" for row in related))
         self.assertEqual(item["title"], "Dog Beds")
         self.assertEqual(item["metadata"]["metrics"]["OUTBOUND_CLICK"]["pct_change_mom"], 42)
         self.assertEqual(item["metadata"]["demographics"]["gender"]["female"], 70)

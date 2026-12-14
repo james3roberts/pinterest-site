@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amazonProductAsin, amazonEvidenceMatchesCandidate, safeAffiliateStatus, buildVerifiedProductPinDrafts } from "../src/lib/productEvidence.js";
+import { amazonProductAsin, amazonEvidenceMatchesCandidate, safeAffiliateStatus, buildVerifiedProductPinDrafts, canonicalAmazonProductUrl } from "../src/lib/productEvidence.js";
 
 test("extracts ASINs from common Amazon product URL formats", () => {
   assert.equal(amazonProductAsin("https://www.amazon.com/dp/B095YC5M82?tag=anything"), "B095YC5M82");
@@ -76,4 +76,13 @@ test("verified Pin draft builder refuses missing, mismatched, or stale verificat
   candidate.amazon_url = "https://www.amazon.com/dp/B095YC5M82";
   candidate.status = "needs_listing_review";
   assert.deepEqual(buildVerifiedProductPinDrafts(candidate, angles), []);
+});
+
+
+test("canonical product destination strips query parameters and affiliate tags", () => {
+  assert.equal(
+    canonicalAmazonProductUrl("https://www.amazon.com/dp/B095YC5M82?tag=affiliate-20&ref=abc"),
+    "https://www.amazon.com/dp/B095YC5M82",
+  );
+  assert.equal(canonicalAmazonProductUrl("https://www.amazon.com/s?k=gift"), null);
 });

@@ -30,6 +30,9 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "draft" for row in drafts))
         self.assertTrue(all(row["agent_generated"] for row in drafts))
 
+    def test_informational_batch_can_be_zero_when_account_ratio_is_exhausted(self):
+        self.assertEqual(build_informational_pin_drafts("walking shoes", max_drafts=0), [])
+
     def test_informational_batch_is_capped_at_three(self):
         self.assertEqual(len(build_informational_pin_drafts("walking shoes", max_drafts=3)), 3)
         self.assertEqual(len(build_informational_pin_drafts("walking shoes", max_drafts=20)), 3)

@@ -19,6 +19,7 @@ export default function Agent() {
   const [runs, setRuns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -47,11 +48,34 @@ export default function Agent() {
     const { error: insertError } = await supabase.from("agent_tasks").insert({
       task_type: "pinterest_trends_scan",
       status: "pending",
-      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true },
+      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true, include_featured_topics: true, featured_interest: "ALL" },
     });
     if (insertError) setError(insertError.message);
-    else setNotice("Pinterest discovery queued. The worker will collect shopping categories ranked by engagement, outbound clicks, and saves, plus category demographics and related searches.");
+    else setNotice("Pinterest discovery queued. The worker will collect shopping categories, outbound-click/save signals, category related searches, growing keywords, and Pinterest's five featured topics with their related searches.");
     setWorking(false);
+  }
+
+  async function queueAnalyticsSync() {
+    setSyncing(true);
+    setNotice("");
+    setError("");
+    const { data: pending, error: lookupError } = await supabase.from("agent_tasks")
+      .select("id")
+      .eq("task_type", "pin_analytics_sync")
+      .in("status", ["pending", "in_progress"])
+      .limit(1);
+    if (lookupError) setError("Could not check for an existing analytics sync: " + lookupError.message);
+    else if (pending?.length) setNotice("Pinterest click-data sync is already queued.");
+    else {
+      const { error: insertError } = await supabase.from("agent_tasks").insert({
+        task_type: "pin_analytics_sync",
+        status: "pending",
+        input: { requested_from: "market_hunter_performance_review" },
+      });
+      if (insertError) setError("Could not queue Pinterest analytics sync: " + insertError.message);
+      else setNotice("Pinterest analytics sync queued. The worker will fetch the latest 90-day organic metrics for published Pins.");
+    }
+    setSyncing(false);
   }
 
   async function setOpportunityStatus(id, status) {
@@ -88,7 +112,7 @@ export default function Agent() {
             <h1 className="mt-1 text-2xl font-bold text-stone-900">JRC Market Hunter</h1>
             <p className="mt-1 text-sm text-stone-500">Research, opportunity memory, and content planning</p>
           </div>
-          <div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Phone view</Link><Link to="/admin" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">Dashboard</Link></div>
+          <div className="flex flex-wrap gap-2"><Link to="/admin/product-scout" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Product review</Link><Link to="/admin/mobile" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Phone view</Link><Link to="/admin" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">Dashboard</Link></div>
         </div>
       </header>
 
@@ -101,11 +125,12 @@ export default function Agent() {
         </section>
 
         <section className="flex flex-col justify-between gap-4 rounded-xl border border-orange-200 bg-white p-5 sm:flex-row sm:items-center">
-          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run Pinterest-only discovery from your phone. The Ubuntu worker collects shopping categories, category demographics, related searches, and growing keywords, then ranks the findings for JRC.</p>
-            {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
+          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run Pinterest-only discovery from your phone. The worker collects shopping categories, category demographics, growing keywords, and Pinterest's featured topics. Qualified related searches can advance to product research.</p>
+            {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Featured-topic signals: {latestRun.metrics?.featured_topic_signals ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
           </div>
           <div className="flex shrink-0 flex-col gap-2">
             <button onClick={queuePinterestScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Find Pinterest opportunities"}</button>
+            <button onClick={queueAnalyticsSync} disabled={syncing} className="rounded-lg border border-stone-300 px-5 py-3 text-sm font-bold text-stone-700 hover:bg-stone-50 disabled:opacity-50">{syncing ? "Queueing..." : "Sync outbound-click results"}</button>
           </div>
         </section>
 

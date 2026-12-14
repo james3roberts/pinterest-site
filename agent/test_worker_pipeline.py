@@ -6,7 +6,7 @@ from content_pipeline import build_informational_pin_drafts, build_pin_drafts
 
 
 class ProductScoutPipelineTests(unittest.TestCase):
-    def test_unverified_opportunity_creates_only_two_informational_pins(self):
+    def test_unverified_opportunity_does_not_create_info_pins_before_ratio_is_earned(self):
         calls = []
         pin_rows = []
 
@@ -53,15 +53,11 @@ class ProductScoutPipelineTests(unittest.TestCase):
              patch.object(worker, "log"):
             worker.process_product_scout(task)
 
-        self.assertEqual(len(pin_rows), 2)
-        self.assertTrue(all(row["agent_generated"] for row in pin_rows))
-        self.assertTrue(all(row["status"] == "draft" for row in pin_rows))
-        self.assertTrue(all(row.get("pin_type") == "informational" for row in pin_rows))
-        self.assertTrue(all(row.get("destination_url") is None for row in pin_rows))
+        self.assertEqual(pin_rows, [])
         completion = next(payload for table, method, payload, query in calls
                           if table == "agent_tasks" and method == "PATCH" and "task-1" in query)
         self.assertEqual(completion["status"], "completed")
-        self.assertEqual(completion["result"]["pin_drafts_created"], 2)
+        self.assertEqual(completion["result"]["pin_drafts_created"], 0)
         self.assertTrue(completion["result"]["commercial_drafts_blocked_pending_listing_verification"])
         self.assertFalse(completion["result"]["affiliate_destination_added"])
         self.assertTrue(completion["result"]["listing_verification_required_for_product_claims"])
@@ -238,6 +234,8 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
 
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET" and "created_at=gte." in query:
+                return [{"id": f"recent-commercial-{index}", "pin_type": "commercial"} for index in range(10)]
             if table == "pinterest_pins" and method == "GET":
                 return [{
                     "id": "pin-first",
