@@ -1083,6 +1083,69 @@ def process_product_scout(task: dict) -> None:
         log(task["id"], "product_scout_failed", {"error": str(exc)[:1500]})
         print(f"[{now()}] Product scout failed: {exc}")
 
+
+def process_product_candidate_verified(task: dict) -> None:
+    """Create commercial Pin drafts only after an admin verifies an exact Amazon listing."""
+    try:
+        candidate_id = (task.get("input") or {}).get("candidate_id")
+        if not candidate_id:
+            raise ValueError("product_candidate_verified task requires input.candidate_id")
+        encoded_id = urllib.parse.quote(str(candidate_id), safe="")
+        rows = db(
+            "agent_product_candidates", "GET", None,
+            "select=id,opportunity_id,product_title,amazon_url,asin,listing_verified_at,status,affiliate_status"
+            + "&id=eq." + encoded_id + "&limit=1",
+        )
+        if not rows:
+            raise ValueError(f"Product candidate not found: {candidate_id}")
+        candidate = rows[0]
+        if candidate.get("status") != "verified":
+            raise ValueError("Product candidate must be in verified status before commercial drafts can be created.")
+        product_url = verified_amazon_product_url(candidate)
+        if not product_url:
+            raise ValueError("Verified candidate is missing a matching direct Amazon product URL, ASIN, or verification timestamp.")
+
+        pin_state = create_pin_drafts_for_candidate(
+            str(candidate_id),
+            str(candidate.get("product_title") or "Verified product"),
+            candidate.get("opportunity_id"),
+        )
+        if not pin_state.get("commercial_ready"):
+            raise RuntimeError("The verified product did not produce a commercial Pin draft. The candidate remains verified for retry.")
+        db(
+            "agent_product_candidates", "PATCH",
+            {"status": "pin_drafts_created"},
+            "id=eq." + encoded_id + "&status=eq.verified",
+        )
+        result = {
+            "candidate_id": candidate_id,
+            "product_title": candidate.get("product_title"),
+            "destination_url": product_url,
+            "pin_drafts_created": pin_state.get("created", 0),
+            "pin_drafts_present": pin_state.get("present", 0),
+            "pin_graphics_pending": pin_state.get("unrendered", 0),
+            "graphics_queued": pin_state.get("render_task_queued", False),
+            "affiliate_link_added": False,
+            "affiliate_status": candidate.get("affiliate_status") or "unknown",
+        }
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "result": result,
+            "error_message": None,
+            "completed_at": now(),
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "verified_product_pin_drafts_created", result)
+        print(f"[{now()}] Verified product drafted: {candidate.get('product_title')}; {pin_state.get('present', 0)} Pins present")
+    except Exception as exc:
+        error_message = str(exc)[:1500]
+        db("agent_tasks", "PATCH", {
+            "status": "failed",
+            "error_message": error_message,
+            "completed_at": now(),
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "verified_product_drafts_failed", {"error": error_message})
+        print(f"[{now()}] Verified product draft task failed: {error_message}")
+
 def fetch_authorized_product_image(image_url: str):
     """Fetch an HTTPS product image only from explicitly approved hostnames."""
     from PIL import Image
@@ -1493,7 +1556,7 @@ def ensure_premium_pin_graphics() -> dict:
 
 
 def run_once() -> bool:
-    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync,user_topic_suggestion"
+    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,product_candidate_verified,pin_analytics_sync,user_topic_suggestion"
     if os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on"):
         task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
@@ -1534,6 +1597,8 @@ def run_once() -> bool:
         process_user_topic_suggestion(task)
     elif task["task_type"] == "product_scout":
         process_product_scout(task)
+    elif task["task_type"] == "product_candidate_verified":
+        process_product_candidate_verified(task)
     elif task["task_type"] == "pin_render":
         process_pin_render(task)
     elif task["task_type"] == "pin_publish":
