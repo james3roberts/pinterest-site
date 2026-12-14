@@ -161,7 +161,7 @@ def exchange_authorization_code(
     granted = set(str(result.get("scope") or "").replace(",", " ").split())
     required = {"user_accounts:read", "boards:read", "boards:write", "pins:read", "pins:write"}
     if not required.issubset(granted):
-        raise PinterestPublishError("Pinterest OAuth did not grant all required board and Pin scopes.")
+        raise PinterestPublishError("Pinterest OAuth did not grant the required Trends, board, and Pin scopes.")
     result["access_token_expires_at"] = int(time.time()) + int(result.get("expires_in") or 0)
     return result
 
@@ -215,7 +215,7 @@ def refresh_access_token(
     granted = set(str(result.get("scope") or "").replace(",", " ").split())
     required = {"user_accounts:read", "boards:read", "boards:write", "pins:read", "pins:write"}
     if not required.issubset(granted):
-        raise PinterestPublishError("Pinterest OAuth token is missing one or more required board/Pin scopes.")
+        raise PinterestPublishError("Pinterest OAuth token is missing one or more required Trends, board, or Pin scopes.")
     result["access_token_expires_at"] = int(time.time()) + int(result.get("expires_in") or 0)
     return result
 
