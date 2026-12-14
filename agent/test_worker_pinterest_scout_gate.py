@@ -182,7 +182,7 @@ class VerifiedProductCandidateTaskTests(unittest.TestCase):
         create_drafts.assert_not_called()
         task_updates = [call for call in calls if call[0] == "agent_tasks" and call[1] == "PATCH"]
         self.assertEqual(task_updates[0][2]["status"], "failed")
-        self.assertIn("verified status", task_updates[0][2]["error_message"])
+        self.assertIn("must be verified", task_updates[0][2]["error_message"])
 
 
 if __name__ == "__main__":
