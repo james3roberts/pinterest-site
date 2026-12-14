@@ -1228,7 +1228,7 @@ def process_pin_publish(task: dict) -> None:
             raise ValueError("pin_publish task requires input.pin_id")
         rows = db(
             "pinterest_pins", "GET", None,
-            "select=id,title,description,image_url,destination_url,board_name,status,article_id,pinterest_pin_id,pinterest_url,pin_type"
+            "select=id,title,description,image_url,destination_url,board_name,status,article_id,pinterest_pin_id,pinterest_url,pin_type,product_candidate_id"
             + "&id=eq." + urllib.parse.quote(str(pin_id), safe="") + "&limit=1",
         )
         if not rows:
@@ -1262,6 +1262,25 @@ def process_pin_publish(task: dict) -> None:
             raise ValueError("Pin destination must use HTTPS when supplied.")
         if not informational_pin and not destination_url:
             raise ValueError("Commercial Pins require an HTTPS destination URL.")
+
+        # A commercial Amazon destination must still match a currently verified
+        # candidate at publish time. Approval alone must not bypass a revoked or
+        # stale listing verification.
+        destination_host = urllib.parse.urlparse(destination_url).hostname
+        amazon_destination = destination_host in {"amazon.com", "www.amazon.com"}
+        candidate_id = pin.get("product_candidate_id")
+        if not informational_pin and (amazon_destination or candidate_id):
+            if not candidate_id:
+                raise ValueError("Amazon commercial Pins must be linked to a verified product candidate.")
+            candidate_rows = db(
+                "agent_product_candidates", "GET", None,
+                "select=asin,amazon_url,listing_verified_at,status&id=eq."
+                + urllib.parse.quote(str(candidate_id), safe="") + "&limit=1",
+            )
+            verified_url = verified_amazon_product_url(candidate_rows[0] if candidate_rows else {})
+            if not verified_url or verified_url != destination_url:
+                raise ValueError("Commercial Pin blocked: its destination no longer matches a currently verified product listing.")
+
         if pin.get("article_id"):
             articles = db("articles", "GET", None,
                 "select=status,slug&id=eq." + urllib.parse.quote(str(pin["article_id"]), safe="") + "&limit=1")
