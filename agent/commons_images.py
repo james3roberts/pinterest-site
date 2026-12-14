@@ -22,6 +22,17 @@ def _plain(value: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", " ", str(value or ""))).strip()
 
 
+def photo_search_query(topic_name: str, pin_title: str = "") -> str:
+    """Prefer the actual market/product topic over generic Pin headline copy.
+
+    Headlines contain words such as checklist, buying, and guide that can
+    distract Commons search from the subject the image must depict.
+    """
+    topic = re.sub(r"\\s+", " ", str(topic_name or "")).strip()
+    fallback = re.sub(r"\\s+", " ", str(pin_title or "")).strip()
+    return (topic or fallback)[:180]
+
+
 def _tokens(value: str) -> set[str]:
     ignored = {
         "best", "top", "under", "with", "for", "the", "and", "from", "guide",
