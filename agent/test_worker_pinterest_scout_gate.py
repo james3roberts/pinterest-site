@@ -158,6 +158,19 @@ class VerifiedProductCandidateTaskTests(unittest.TestCase):
         self.assertEqual(task_updates[0][2]["status"], "completed")
         self.assertFalse(task_updates[0][2]["result"]["affiliate_link_added"])
 
+
+    def test_recovered_task_is_idempotent_after_candidate_status_was_advanced(self):
+        candidate = {
+            "id": "candidate-1", "opportunity_id": "opportunity-1",
+            "product_title": "Insulated lunch bag", "amazon_url": "https://www.amazon.com/dp/B095YC5M82",
+            "asin": "B095YC5M82", "listing_verified_at": "2026-12-14T11:00:00Z",
+            "status": "pin_drafts_created", "affiliate_status": "not_approved",
+        }
+        calls, create_drafts = self._run_task(candidate)
+        create_drafts.assert_called_once_with("candidate-1", "Insulated lunch bag", "opportunity-1")
+        task_updates = [call for call in calls if call[0] == "agent_tasks" and call[1] == "PATCH"]
+        self.assertEqual(task_updates[0][2]["status"], "completed")
+
     def test_unverified_candidate_cannot_create_commercial_drafts(self):
         candidate = {
             "id": "candidate-1", "product_title": "Insulated lunch bag",
