@@ -7,6 +7,8 @@ from pinterest_trends import (
     fetch_trending_keywords,
     to_research_items,
     to_product_category_items,
+    fetch_featured_topics,
+    to_featured_topic_items,
 )
 from product_evidence import should_auto_scout
 from research_scoring import score_term
@@ -132,3 +134,35 @@ class PinterestTrendsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class PinterestFeaturedTopicsTests(unittest.TestCase):
+    def test_featured_topics_endpoint_uses_documented_market_and_interest(self):
+        rows = [{"title": "Gift Ideas", "related_searches": ["gifts for men"]}]
+        with patch.dict(os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}):
+            with patch("pinterest_trends._request_json", return_value=rows) as request:
+                result = fetch_featured_topics(region="US", interest="ALL")
+        self.assertIn("/trends/topics/featured?", request.call_args.args[0])
+        self.assertIn("region=US", request.call_args.args[0])
+        self.assertIn("interest=ALL", request.call_args.args[0])
+        self.assertEqual(result, rows)
+
+    def test_featured_topics_expand_related_searches_with_provenance(self):
+        rows = [
+            {"id": "topic-1", "title": "Holiday Gift Ideas", "percent_growth_mom": 35,
+             "related_interests": ["Shopping"],
+             "related_searches": ["best gifts for men", "best dog beds", "best gifts for men"]},
+            {"id": "topic-2", "title": "Pets", "related_searches": ["best dog beds", "orthopedic dog beds"]},
+        ]
+        items = to_featured_topic_items(rows, region="US", interest="ALL")
+        topics = [x for x in items if x["metadata"]["record_type"] == "pinterest_featured_topic"]
+        leads = [x for x in items if x["metadata"]["record_type"] == "pinterest_featured_related_search"]
+        self.assertEqual(len(topics), 2)
+        self.assertEqual([x["title"] for x in leads], ["best gifts for men", "best dog beds", "orthopedic dog beds"])
+        self.assertEqual(leads[0]["metadata"]["parent_featured_topic"], "Holiday Gift Ideas")
+        self.assertEqual(leads[0]["metadata"]["parent_topic_growth_mom"], 35)
+        self.assertIn("not product-level", leads[0]["metadata"]["measurement_note"])
+
+    def test_featured_topic_interest_is_validated(self):
+        with self.assertRaisesRegex(ValueError, "supported Pinterest"):
+            fetch_featured_topics(interest="SPORTS")
+
