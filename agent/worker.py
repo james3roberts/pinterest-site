@@ -1517,7 +1517,7 @@ def ensure_daily_pin_plan() -> None:
 
 
 def ensure_daily_topic_pin_generation() -> dict:
-    """Select the strongest 10–20 topics and queue 3–5 fresh Pins per topic."""
+    """Rank active topics and queue only the remaining account-wide daily Pin budget."""
     from zoneinfo import ZoneInfo
     local_now = datetime.now(ZoneInfo(os.getenv("JRC_TIMEZONE", "America/Denver")))
     production_date = local_now.date().isoformat()
