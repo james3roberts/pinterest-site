@@ -244,6 +244,80 @@ def fetch_product_category_details(
     return _response_rows(_request_json(url, _access_token()))
 
 
+
+def fetch_featured_topics(*, region: str = "US", interest: str = "ALL") -> list[dict[str, Any]]:
+    """Fetch Pinterest's editorially featured top topics for one interest and market."""
+    region = region.strip().upper()
+    interest = interest.strip().upper()
+    allowed_interests = {
+        "ALL", "ANIMALS", "ARCHITECTURE", "ART", "BEAUTY", "DIY_AND_CRAFTS",
+        "EDUCATION", "EVENT_PLANNING", "FASHION", "FOOD_AND_DRINKS", "GARDENING",
+        "HEALTH", "HOME_DECOR", "PARENTING", "TRAVEL", "WEDDING",
+    }
+    if region not in {"US", "GB+IE", "CA"}:
+        raise ValueError("region must be US, GB+IE, or CA")
+    if interest not in allowed_interests:
+        raise ValueError("interest must be a supported Pinterest featured-topic interest")
+    params = urllib.parse.urlencode({"region": region, "interest": interest})
+    return _response_rows(_request_json(f"{API_BASE}/trends/topics/featured?{params}", _access_token()))
+
+
+def to_featured_topic_items(
+    topic_rows: list[dict[str, Any]], *, region: str = "US", interest: str = "ALL"
+) -> list[dict[str, Any]]:
+    """Preserve featured topics and expand their related searches as separate leads."""
+    output: list[dict[str, Any]] = []
+    seen_searches: set[str] = set()
+    for rank, topic in enumerate(topic_rows[:5], start=1):
+        title = str(topic.get("title") or "").strip()
+        if not title:
+            continue
+        topic_id = str(topic.get("id") or "").strip()
+        growth = topic.get("percent_growth_mom")
+        related = topic.get("related_searches") or []
+        related = related if isinstance(related, list) else []
+        output.append({
+            "title": title, "url": TRENDS_URL,
+            "summary": (
+                f"Pinterest featured topic #{rank} for {interest} in {region}. "
+                + (f"Month-over-month interest growth: {growth}%. " if isinstance(growth, (int, float)) else "")
+                + "Editorial trend signal, not proof of product demand or sales."
+            )[:900],
+            "source": "Pinterest Featured Topics API",
+            "metadata": {
+                "record_type": "pinterest_featured_topic", "platform": "Pinterest",
+                "region": region, "interest": interest, "featured_rank": rank,
+                "pinterest_topic_id": topic_id, "percent_growth_mom": growth,
+                "related_interests": topic.get("related_interests") or [],
+                "related_searches": related[:8],
+                "measurement_note": "Pinterest editorially featured topic and interest signals, not product-level clicks, purchases, or sales.",
+            },
+        })
+        for search_rank, raw_term in enumerate(related[:8], start=1):
+            term = str(raw_term or "").strip()
+            key = term.casefold()
+            if not term or len(term) > 240 or key in seen_searches:
+                continue
+            seen_searches.add(key)
+            output.append({
+                "title": term, "url": TRENDS_URL,
+                "summary": (
+                    f"Related search for Pinterest featured topic {title} (rank #{rank}) in {region}. "
+                    "Featured-topic context is an interest signal, not product-level clicks or sales."
+                )[:900],
+                "source": "Pinterest Trends API",
+                "metadata": {
+                    "record_type": "pinterest_featured_related_search", "platform": "Pinterest",
+                    "region": region, "interest": interest, "parent_featured_topic": title,
+                    "parent_topic_id": topic_id, "featured_topic_rank": rank,
+                    "related_search_rank": search_rank, "parent_topic_growth_mom": growth,
+                    "qualified": False,
+                    "measurement_note": "Related search from Pinterest's featured-topic endpoint; editorial interest context is not product-level search volume, clicks, purchases, or sales.",
+                },
+            })
+    return output
+
+
 def _category_title(value: str) -> str:
     return " ".join(part.capitalize() for part in str(value or "").replace("&", " and ").replace("_", " ").split())
 
