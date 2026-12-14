@@ -86,7 +86,7 @@ class DailyTopicSchedulerTests(unittest.TestCase):
         task = next(payload for table, method, payload, _ in calls
                     if table == "agent_tasks" and method == "POST")
         self.assertEqual(task["task_type"], "topic_pin_drafts")
-        self.assertEqual(task["input"]["daily_target"], 3)
+        self.assertEqual(task["input"]["daily_target"], 2)
         self.assertEqual(task["input"]["opportunity_id"], "topic-1")
 
 
