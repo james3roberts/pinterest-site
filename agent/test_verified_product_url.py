@@ -1,8 +1,17 @@
 import unittest
-from product_evidence import verified_amazon_product_url
+from product_evidence import is_amazon_host, verified_amazon_product_url
 
 
 class VerifiedAmazonProductUrlTests(unittest.TestCase):
+    def test_amazon_host_matching_includes_subdomains_not_lookalikes(self):
+        self.assertTrue(is_amazon_host("amazon.com"))
+        self.assertTrue(is_amazon_host("www.amazon.com"))
+        self.assertTrue(is_amazon_host("m.amazon.com"))
+        self.assertTrue(is_amazon_host("smile.amazon.com"))
+        self.assertFalse(is_amazon_host("amazon.com.attacker.example"))
+        self.assertFalse(is_amazon_host("notamazon.com"))
+        self.assertFalse(is_amazon_host("example.com"))
+
     def test_accepts_verified_product_listing_with_matching_asin(self):
         row = {"asin": "B012345678", "amazon_url": "https://www.amazon.com/dp/B012345678",
                "listing_verified_at": "2026-12-11T22:00:00Z", "status": "verified"}
