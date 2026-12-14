@@ -64,6 +64,28 @@ class WeeklyInformationalRatioTests(unittest.TestCase):
     def test_existing_and_reserved_info_pins_consume_allowance(self):
         self.assertEqual(weekly_informational_capacity(30, 1, ratio=10, reserved=1), 1)
 
+    def test_calendar_does_not_schedule_info_without_ten_recent_commercial_pins(self):
+        with patch.object(worker, "db", side_effect=lambda table, method="GET", payload=None, query="": (
+            [{"id": "info-1", "pin_type": "informational", "created_at": "2026-12-14"}]
+            if table == "pinterest_pins" and "planned_publish_date=is.null" in query
+            else [{"id": f"commercial-{i}"} for i in range(9)]
+            if table == "pinterest_pins" and "pin_type=eq.commercial" in query
+            else []
+        )), patch.object(worker, "build_daily_assignments", return_value=[]) as planner:
+            worker.ensure_daily_pin_plan()
+        self.assertEqual(planner.call_args.kwargs["informational_per_day"], 0)
+
+    def test_calendar_allows_one_info_pin_after_ten_commercial_pins(self):
+        with patch.object(worker, "db", side_effect=lambda table, method="GET", payload=None, query="": (
+            [{"id": "info-1", "pin_type": "informational", "created_at": "2026-12-14"}]
+            if table == "pinterest_pins" and "planned_publish_date=is.null" in query
+            else [{"id": f"commercial-{i}"} for i in range(10)]
+            if table == "pinterest_pins" and "pin_type=eq.commercial" in query
+            else []
+        )), patch.object(worker, "build_daily_assignments", return_value=[]) as planner:
+            worker.ensure_daily_pin_plan()
+        self.assertEqual(planner.call_args.kwargs["informational_per_day"], 1)
+
 class DailyTopicBudgetTests(unittest.TestCase):
     def test_daily_budget_is_allocated_in_rank_order_without_exceeding_capacity(self):
         active = [
