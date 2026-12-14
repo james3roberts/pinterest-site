@@ -90,3 +90,18 @@ class PinterestProductScoutGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InformationalBudgetConfigurationTests(unittest.TestCase):
+    def test_invalid_ratio_uses_safe_default(self):
+        with patch.object(worker, "db", return_value=[
+            {"id": f"commercial-{index}", "pin_type": "commercial"} for index in range(10)
+        ]), patch.dict("os.environ", {"INFO_PIN_RATIO": "not-a-number"}):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 1)
+
+    def test_ratio_is_clamped_to_supported_range(self):
+        rows = [{"id": f"commercial-{index}", "pin_type": "commercial"} for index in range(10)]
+        with patch.object(worker, "db", return_value=rows), patch.dict("os.environ", {"INFO_PIN_RATIO": "1"}):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 1)
+        with patch.object(worker, "db", return_value=rows), patch.dict("os.environ", {"INFO_PIN_RATIO": "100"}):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 1)
