@@ -55,3 +55,5 @@ test("Pinterest Pin URL parser accepts only canonical Pinterest Pin URLs", () =>
   assert.equal(extractPinterestPinId("javascript:alert(1)"), null);
   assert.equal(extractPinterestPinId("https://www.pinterest.com/pin/not-a-number/"), null);
 });
+
+// Regression coverage for the editable manual-upload copy package.
