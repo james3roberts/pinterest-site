@@ -789,8 +789,13 @@ def process_topic_pin_drafts(task: dict) -> None:
             draft["board_name"] = draft.get("board_name") or board_for_topic(
                 " ".join((opportunity["opportunity_title"], opportunity.get("niche") or ""))
             )
-            draft["destination_url"] = None
-            draft["pin_type"] = "informational"
+            # New topic Pins link to a relevant Amazon search page so manual
+            # publishing can generate outbound shopping traffic before affiliate
+            # approval. This is not an affiliate link or a verified product claim.
+            draft["destination_url"] = "https://www.amazon.com/s?" + urllib.parse.urlencode(
+                {"k": opportunity["opportunity_title"]}
+            )
+            draft["pin_type"] = "commercial"
             draft["agent_generated"] = True
             missing.append(draft)
 
@@ -819,7 +824,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             "related_searches_used": related_searches[:20],
             "pin_drafts_created": len(created), "pin_drafts_present": len(all_pins),
             "graphics_rendered": graphics_rendered,
-            "destination_policy": "No retailer or affiliate destination; Pinterest topic content only until product links are authorized.",
+            "destination_policy": "Non-affiliate Amazon search destination; no individual product claims or affiliate tracking.",
         }
         db("agent_tasks", "PATCH", {
             "status": "completed", "result": result, "completed_at": now(), "error_message": None,
