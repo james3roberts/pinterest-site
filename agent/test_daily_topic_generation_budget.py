@@ -48,6 +48,62 @@ class InformationalPinBudgetTests(unittest.TestCase):
 
         self.assertEqual(budget, 1)
 
+    def test_failed_topic_batch_is_retried_once_and_reused(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "topic-1", "opportunity_title": "Dog Beds",
+                    "niche": "pets", "status": "approved", "score": 82,
+                }]
+            if table == "agent_tasks" and method == "GET" and "input->>opportunity_id" in query:
+                return [{
+                    "id": "failed-task-1", "status": "failed",
+                    "input": {"opportunity_id": "topic-1", "production_date": "2026-12-14",
+                              "daily_target": 1, "retry_count": 0},
+                }]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        self.assertEqual(result["tasks_queued"], 1)
+        retry = next(
+            payload for table, method, payload, query in calls
+            if table == "agent_tasks" and method == "PATCH"
+        )
+        self.assertEqual(retry["status"], "pending")
+        self.assertEqual(retry["input"]["retry_count"], 1)
+        self.assertEqual(retry["input"]["requested_from"], "automatic_daily_topic_retry")
+        self.assertIsNone(retry["error_message"])
+
+    def test_topic_batch_at_retry_limit_is_not_retried_again(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "topic-1", "opportunity_title": "Dog Beds",
+                    "niche": "pets", "status": "approved", "score": 82,
+                }]
+            if table == "agent_tasks" and method == "GET" and "input->>opportunity_id" in query:
+                return [{
+                    "id": "failed-task-1", "status": "failed",
+                    "input": {"opportunity_id": "topic-1", "production_date": "2026-12-14",
+                              "daily_target": 1, "retry_count": 1},
+                }]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        self.assertEqual(result["tasks_queued"], 0)
+        self.assertFalse(any(table == "agent_tasks" and method == "PATCH"
+                             for table, method, _, _ in calls))
+
     def test_topic_generation_queues_commercial_batch_even_when_info_allowance_is_zero(self):
         calls = []
 
