@@ -36,6 +36,28 @@ def _tokens(value: str) -> set[str]:
     return {irregular.get(w, w) for w in normalized}
 
 
+
+# Product nouns that should appear in an image title when the query names one.
+# This intentionally favors fewer relevant photos over a larger batch of
+# loosely related people, places, or decorative images.
+_PRODUCT_ANCHORS = {
+    "gift", "shoe", "boot", "sneaker", "glove", "sock", "bed", "collar",
+    "leash", "toy", "bag", "backpack", "purse", "wallet", "organizer",
+    "jacket", "coat", "sweater", "shirt", "pant", "jean", "dress",
+    "blanket", "pillow", "mattress", "chair", "desk", "lamp", "watch",
+    "headphone", "earbud", "camera", "bottle", "tumbler", "mug",
+    "lunchbox", "cooler", "tent", "stroller", "carrier", "vacuum",
+    "tool", "drill", "saw", "ladder", "grill", "pan", "pot",
+}
+
+
+def _has_product_anchor_in_title(query: str, title: str) -> bool:
+    """Reject metadata-only keyword matches when the image title misses the product."""
+    query_tokens = _tokens(query)
+    title_tokens = _tokens(title)
+    anchors = query_tokens & _PRODUCT_ANCHORS
+    return not anchors or bool(anchors & title_tokens)
+
 def _search(query: str) -> list[dict]:
     key = re.sub(r"\s+", " ", query.strip().lower())
     now = time.monotonic()
@@ -123,6 +145,8 @@ def _search(query: str) -> list[dict]:
             str(tag.get("name") or "") for tag in (item.get("tags") or [])
             if isinstance(tag, dict)
         )
+        if not _has_product_anchor_in_title(query, title):
+            continue
         matched = wanted & _tokens(" ".join((title, tags)))
         # Multi-word product searches need two meaningful matches; a generic
         # subject-only photo (dog) must not pass for a product (dog beds).
@@ -176,9 +200,14 @@ def find_openverse_photo(query: str, variant: int = 0) -> dict:
         raise OpenverseImageError(
             f"Only {len(results)} suitable non-Wikimedia Openverse photos matched '{query}'."
         )
-    # Cycle only when the provider returns fewer photos than the Pin batch;
-    # otherwise use a different ranked photograph for each Pin.
-    item = results[variant % len(results)]
+    # Never cycle back to a photograph within the same generated batch.
+    # A missing variant is safer than silently publishing repeated or unrelated art.
+    if variant >= len(results):
+        raise OpenverseImageError(
+            f"Only {len(results)} distinct relevant non-Wikimedia photos matched '{query}'; "
+            f"variant {variant} would repeat an image."
+        )
+    item = results[variant]
     request = urllib.request.Request(
         item["image_url"],
         headers={"User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project)"},
