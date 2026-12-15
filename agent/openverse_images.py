@@ -155,7 +155,7 @@ def _search(query: str) -> list[dict]:
 
 def find_openverse_photo(query: str, variant: int = 0) -> dict:
     """Return a validated CC0/PDM/CC-BY photo, never sourced from Wikimedia."""
-    cleaned = re.sub(r"\\s+", " ", str(query or "").strip())
+    cleaned = re.sub(r"\s+", " ", str(query or "").strip())
     # Search the complete topic, then its meaningful words in original order.
     # Do not truncate to two words: that can discard the actual product type.
     ignored = {
