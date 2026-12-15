@@ -76,14 +76,14 @@ class OpenverseImageSearchTests(unittest.TestCase):
         self.assertEqual(rows, [])
 
     def test_accepts_two_term_match_for_multiword_product(self):
-        payload = {"results": [result("White Dog", source="stocksnap")]}
+        payload = {"results": [result("Dog Bed", source="stocksnap")]}
         payload["results"][0]["tags"] = [{"name": "pet bed"}]
         with patch.object(openverse_images.urllib.request, "urlopen",
                           return_value=FakeResponse(json.dumps(payload).encode())):
             rows = openverse_images._search("dog beds")
         self.assertEqual(len(rows), 1)
 
-    def test_photo_variants_select_different_results_and_wrap_safely(self):
+    def test_photo_variants_select_different_results_without_wrapping(self):
         photo = io.BytesIO()
         Image.new("RGB", (40, 30), (20, 40, 60)).save(photo, format="JPEG")
         rows = [
@@ -93,8 +93,32 @@ class OpenverseImageSearchTests(unittest.TestCase):
         with patch.object(openverse_images, "_search", return_value=rows):
             with patch.object(openverse_images.urllib.request, "urlopen",
                               return_value=FakeResponse(photo.getvalue())):
-                selected = openverse_images.find_openverse_photo("dog beds", variant=3)
+                selected = openverse_images.find_openverse_photo("dog beds", variant=1)
         self.assertEqual(selected["title"], "Second")
+
+    def test_photo_variant_does_not_repeat_when_results_are_exhausted(self):
+        rows = [{"image_url": "https://cdn.example.test/first.jpg", "title": "First"}]
+        with patch.object(openverse_images, "_search", return_value=rows):
+            with self.assertRaises(openverse_images.OpenverseImageError):
+                openverse_images.find_openverse_photo("dog beds", variant=1)
+
+    def test_product_anchor_must_appear_in_image_title(self):
+        self.assertFalse(
+            openverse_images._has_product_anchor_in_title(
+                "gifts for women", "Teacher, Occupations Women series"
+            )
+        )
+        self.assertTrue(
+            openverse_images._has_product_anchor_in_title(
+                "best gifts for women under $50", "Christmas Gift"
+            )
+        )
+        self.assertFalse(
+            openverse_images._has_product_anchor_in_title("walking shoes", "Man Walking")
+        )
+        self.assertTrue(
+            openverse_images._has_product_anchor_in_title("walking shoes", "Shoes Jeans")
+        )
 
     def test_search_results_are_cached(self):
         payload = {"results": []}
