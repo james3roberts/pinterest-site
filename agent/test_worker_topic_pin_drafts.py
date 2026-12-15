@@ -76,8 +76,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             writes.append((table, method, payload))
             return [{"id": "ok"}]
 
-        with patch.object(worker, "db", side_effect=fake_db), \\
-             patch.object(worker, "build_daily_topic_pin_drafts") as build, \\
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "build_daily_topic_pin_drafts") as build, \
              patch.object(worker, "upload_pin_asset", side_effect=RuntimeError("Wikimedia HTTP 429")):
             worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1"}})
 
@@ -125,8 +125,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             events.append("new-drafts-built")
             return drafts
 
-        with patch.object(worker, "db", side_effect=fake_db), \\
-             patch.object(worker, "build_daily_topic_pin_drafts", side_effect=build_drafts), \\
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "build_daily_topic_pin_drafts", side_effect=build_drafts), \
              patch.object(worker, "upload_pin_asset", return_value="https://example.test/old.png") as upload:
             worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1"}})
 
