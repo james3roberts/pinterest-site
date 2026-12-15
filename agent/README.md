@@ -12,7 +12,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Leaves affiliate-fit unknown until a real affiliate route is verified. Pinterest platform interest signals are never treated as proof of purchases, sales, or commission eligibility.
 - Stores opportunity history, source evidence, run metrics, and task logs.
 - Builds the full manual Pin package (title, description, destination, canonical board assignment, and a hosted original graphic) independently of Pinterest API approval. Manual upload remains available while API publishing is unavailable.
-- Pin graphic rendering uses the free local Pillow renderer plus the anonymous Wikimedia Commons image-search API. It searches for distinct CC0/public-domain photographs, checks the available license and restriction metadata, downloads and validates them, and places a real photo into the editorial Pin layout. If a suitable photograph is unavailable, rendering fails safely rather than substituting abstract vector shapes. Photo title, creator, license URL, and source are retained in the media asset alt text. No paid image API or retailer photos are used.
+- Pin graphic rendering uses the free local Pillow renderer plus the anonymous Openverse image API. It searches for relevant CC0/public-domain photographs only, excludes Wikimedia results, downloads and validates them, and places a real photo into the editorial Pin layout. If a suitable photograph is unavailable, rendering fails safely rather than substituting abstract vector shapes. Photo title, creator, license URL, and source are retained in the media asset alt text. Different Pins in a batch request different ranked photo results where available. No paid image API or retailer photos are used.
 - When Jim approves a Pinterest opportunity, queues two original informational/save-worthy Pin drafts by default (configurable with INFO_PIN_DRAFTS_PER_CANDIDATE). Drafts are linked directly to the opportunity, have no retailer destination, and do not require a product listing, Amazon account, or affiliate approval.
 - Retains unqualified Pinterest categories and keyword trends as raw research evidence; only topics that pass the initial product-intent screen appear in the opportunity radar.
 - Recovers stale in-progress tasks after a restart.
@@ -60,7 +60,7 @@ Optional worker settings in `.env`:
 - `PIN_DRAFTS_PER_CANDIDATE` (default `5`; maximum `5`)
 - `INFO_PIN_DRAFTS_PER_CANDIDATE` (default `2`; maximum `3`)
 
-The startup retry handles temporary connectivity delays during boot; it does not replace checking the Supabase schema, Storage permissions, or a live worker run after deployment.
+The startup retry handles temporary connectivity delays during boot; it does not replace checking the Supabase schema, Storage permissions, or a live worker run after deployment. The update script also runs a temporary Supabase Storage upload/read/delete probe and prints a sanitized summary of recent tasks and Pin drafts after the worker starts. The probe object is removed immediately.
 
 ## External data and affiliate access constraints
 
