@@ -801,6 +801,7 @@ def process_topic_pin_drafts(task: dict) -> None:
         ]
         if any(not pin.get("id") for pin in created):
             raise RuntimeError("Pinterest Pin drafts were created, but their IDs were not returned; graphics were not rendered.")
+        all_pins = existing + created
         graphics_rendered = 0
         for pin in created:
             if not pin.get("id"):
