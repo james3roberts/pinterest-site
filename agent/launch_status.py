@@ -63,7 +63,20 @@ def main() -> int:
     if report["tasks"]:
         print("Recent tasks:")
         for task in report["tasks"][:8]:
-            line = f"  - {task.get('task_type') or 'unknown'}: {task.get('status') or 'unknown'}"
+            task_type = task.get("task_type") or "unknown"
+            line = f"  - {task_type}: {task.get('status') or 'unknown'}"
+            result = task.get("result") if isinstance(task.get("result"), dict) else {}
+            if task_type == "topic_pin_drafts" and result:
+                line += (
+                    f" — {result.get('pin_drafts_created', 0)} new Pins; "
+                    f"{result.get('graphics_rendered', 0)} images rendered"
+                )
+            elif task_type == "pin_analytics_sync" and result:
+                errors = result.get("errors") or []
+                line += (
+                    f" — {result.get('snapshots_saved', 0)}/{result.get('pins_checked', 0)} "
+                    f"analytics snapshots; {len(errors)} errors"
+                )
             if task.get("error_message"):
                 line += " — " + str(task["error_message"]).replace("\n", " ")[:220]
             print(line)
