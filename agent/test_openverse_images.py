@@ -120,6 +120,24 @@ class OpenverseImageSearchTests(unittest.TestCase):
             openverse_images._has_product_anchor_in_title("walking shoes", "Shoes Jeans")
         )
 
+    def test_gift_search_expands_to_relevant_phrases_and_deduplicates(self):
+        photo = io.BytesIO()
+        Image.new("RGB", (40, 30), (20, 40, 60)).save(photo, format="JPEG")
+        first = {"image_url": "https://cdn.example.test/christmas.jpg", "title": "Christmas Gift"}
+        second = {"image_url": "https://cdn.example.test/wrapped.jpg", "title": "Wrapped Gift"}
+        with patch.object(
+            openverse_images, "_search",
+            side_effect=[[first], [], [second], [first, second], []],
+        ) as search:
+            with patch.object(
+                openverse_images.urllib.request, "urlopen",
+                return_value=FakeResponse(photo.getvalue()),
+            ):
+                selected = openverse_images.find_openverse_photo("gifts for women", variant=1)
+        self.assertEqual(selected["title"], "Wrapped Gift")
+        self.assertEqual(search.call_count, 5)
+        self.assertEqual(search.call_args_list[2].args[0], "gift box")
+
     def test_search_results_are_cached(self):
         payload = {"results": []}
         with patch.object(openverse_images.urllib.request, "urlopen",
