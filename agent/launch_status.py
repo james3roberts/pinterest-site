@@ -17,7 +17,8 @@ def collect_status(db_call) -> dict:
         "&order=created_at.desc&limit=30",
     ) or []
 
-    drafts = [pin for pin in pins if pin.get("status") in {"draft", "ready"}]
+    drafts = [pin for pin in pins if pin.get("status") == "draft"]
+    approved_ready = [pin for pin in pins if pin.get("status") == "ready"]
     complete = [
         pin for pin in drafts
         if pin.get("image_url")
@@ -33,6 +34,7 @@ def collect_status(db_call) -> dict:
         "pins": pins,
         "draft_count": len(drafts),
         "review_ready_count": len(complete),
+        "approved_ready_count": sum(1 for pin in approved_ready if pin.get("image_url")),
         "missing_image_count": sum(1 for pin in drafts if not pin.get("image_url")),
         "missing_commercial_destination_count": sum(
             1 for pin in drafts
@@ -54,9 +56,9 @@ def main() -> int:
 
     print("JRC Market Hunter — latest database status")
     print(
-        "Pin drafts: {draft_count} | ready for review: {review_ready_count} | "
-        "missing photos: {missing_image_count} | commercial drafts missing destinations: "
-        "{missing_commercial_destination_count}".format(**report)
+        "Drafts: {draft_count} | ready for review: {review_ready_count} | "
+        "approved for manual upload: {approved_ready_count} | missing photos: {missing_image_count} | "
+        "commercial drafts missing destinations: {missing_commercial_destination_count}".format(**report)
     )
     if report["tasks"]:
         print("Recent tasks:")
