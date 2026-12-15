@@ -15,11 +15,27 @@ test("informational Pins can be manually uploaded without a destination", () => 
   assert.equal(canManuallyPublishPin({ ...pin, image_url: null }), false);
 });
 
-test("manual package clearly labels a link-free informational Pin and its board", () => {
-  assert.equal(
-    buildManualPinPackage({ title: "Title", description: "Useful details", boardName: "Everyday Buying Guides", informational: true }),
-    "Title\n\nUseful details\n\nDestination: No link (informational Pin)\n\nBoard: Everyday Buying Guides",
-  );
+test("manual package includes editable title, description, hashtags, destination, and board sections", () => {
+  const result = buildManualPinPackage({
+    title: "Insulated Lunch Bags",
+    description: "Compare the details before choosing.",
+    keywords: ["insulated lunch bags", "buying guide"],
+    destinationUrl: "https://example.com/lunch-bags",
+    boardName: "Everyday Buying Guides",
+  });
+  assert.match(result, /TITLE\\nInsulated Lunch Bags/);
+  assert.match(result, /DESCRIPTION\\nCompare the details before choosing\\./);
+  assert.match(result, /HASHTAGS\\n#insulated #lunch #bags/);
+  assert.match(result, /DESTINATION\\nhttps:\/\/example\\.com\/lunch-bags/);
+  assert.match(result, /BOARD\\nEveryday Buying Guides/);
+});
+
+test("manual package clearly labels a link-free informational Pin", () => {
+  const result = buildManualPinPackage({
+    title: "Title", description: "Useful details",
+    boardName: "Everyday Buying Guides", informational: true,
+  });
+  assert.match(result, /DESTINATION\\nNo link \\(informational Pin\\)/);
 });
 
 test("daily informational slot takes precedence over a legacy pin type", () => {
