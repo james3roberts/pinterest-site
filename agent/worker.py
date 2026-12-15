@@ -1594,6 +1594,74 @@ def run_once() -> bool:
 
 
 
+def missing_pin_render_candidate_ids(pins: list[dict]) -> list[str]:
+    """Return unique candidate IDs for agent-generated draft Pins missing images."""
+    return sorted({
+        str(pin.get("product_candidate_id") or "").strip()
+        for pin in pins
+        if str(pin.get("product_candidate_id") or "").strip()
+    })
+
+
+def ensure_missing_pin_render_tasks() -> dict:
+    """Recover candidate-linked draft Pins left image-less after bounded render retries.
+
+    A failed render task is not retried forever in a tight loop. Once its six-hour
+    cooldown expires, one new task is queued for that candidate. Existing pending
+    or in-progress tasks always prevent duplicate work.
+    """
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,product_candidate_id&agent_generated=eq.true"
+        "&status=eq.draft&image_url=is.null"
+        "&product_candidate_id=not.is.null&limit=1000",
+    ) or []
+    candidate_ids = missing_pin_render_candidate_ids(pins)
+    queued = 0
+    cooling_down = 0
+    already_pending = 0
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=6)).isoformat()
+    for candidate_id in candidate_ids:
+        encoded_id = urllib.parse.quote(candidate_id, safe="")
+        pending = db(
+            "agent_tasks", "GET", None,
+            "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)"
+            "&input->>candidate_id=eq." + encoded_id + "&limit=1",
+        ) or []
+        if pending:
+            already_pending += 1
+            continue
+        recent = db(
+            "agent_tasks", "GET", None,
+            "select=id&task_type=eq.pin_render&status=in.(completed,failed)"
+            "&input->>candidate_id=eq." + encoded_id
+            + "&completed_at=gte." + urllib.parse.quote(cutoff, safe=":") + "&limit=1",
+        ) or []
+        if recent:
+            cooling_down += 1
+            continue
+        db("agent_tasks", "POST", {
+            "task_type": "pin_render",
+            "status": "pending",
+            "input": {
+                "candidate_id": candidate_id,
+                "requested_from": "automatic_missing_image_recovery",
+                "retry_count": 0,
+            },
+        })
+        queued += 1
+    result = {
+        "missing_image_pins": len(pins),
+        "candidates_checked": len(candidate_ids),
+        "tasks_queued": queued,
+        "already_pending": already_pending,
+        "cooling_down": cooling_down,
+    }
+    if queued:
+        print(f"[{now()}] Queued recovery rendering for {queued} candidates with missing Pin images")
+    return result
+
+
 def ensure_daily_pin_plan() -> None:
     """Assign the generated topic batches to the rolling publishing calendar."""
     from datetime import date
@@ -1888,6 +1956,7 @@ def main() -> None:
                 ensure_scheduled_pinterest_trends_scan()
                 ensure_scheduled_pin_analytics_sync()
                 ensure_daily_topic_pin_generation()
+                ensure_missing_pin_render_tasks()
                 ensure_daily_pin_plan()
                 ensure_premium_pin_graphics()
                 last_schedule_check = time.time()
