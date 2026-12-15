@@ -174,11 +174,13 @@ def find_openverse_photo(query: str, variant: int = 0) -> dict:
         results = _search(candidate)
         if results:
             break
-    if variant < 0 or variant >= len(results):
+    if not results or variant < 0:
         raise OpenverseImageError(
             f"Only {len(results)} suitable non-Wikimedia Openverse photos matched '{query}'."
         )
-    item = results[variant]
+    # Cycle only when the provider returns fewer photos than the Pin batch;
+    # otherwise use a different ranked photograph for each Pin.
+    item = results[variant % len(results)]
     request = urllib.request.Request(
         item["image_url"],
         headers={"User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project)"},
