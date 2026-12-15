@@ -5,7 +5,7 @@ import worker
 
 
 class PinterestTopicPinDraftTests(unittest.TestCase):
-    def test_approved_opportunity_creates_only_informational_pins(self):
+    def test_approved_opportunity_creates_photo_backed_commercial_pins_with_non_affiliate_search_links(self):
         inserted = []
         image_updates = []
         task_updates = []
@@ -47,14 +47,15 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1"}})
 
         self.assertEqual(len(inserted), 2)
-        self.assertTrue(all(row["pin_type"] == "informational" for row in inserted))
-        self.assertTrue(all(row["destination_url"] is None for row in inserted))
+        self.assertTrue(all(row["pin_type"] == "commercial" for row in inserted))
+        self.assertTrue(all(row["destination_url"] == "https://www.amazon.com/s?k=Dog+Beds" for row in inserted))
         self.assertTrue(all(row.get("product_candidate_id") is None for row in inserted))
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
         self.assertEqual(upload.call_count, 2)
         self.assertEqual(len(image_updates), 2)
         self.assertEqual(task_updates[-1]["status"], "completed")
         self.assertEqual(task_updates[-1]["result"]["pin_drafts_present"], 2)
+        self.assertIn("Non-affiliate Amazon search destination", task_updates[-1]["result"]["destination_policy"])
 
 
     def test_upload_pin_asset_passes_requested_photo_variant_to_openverse(self):
