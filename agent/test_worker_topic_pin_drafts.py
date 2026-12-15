@@ -56,6 +56,41 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertEqual(task_updates[-1]["status"], "completed")
         self.assertEqual(task_updates[-1]["result"]["pin_drafts_present"], 2)
 
+
+    def test_upload_pin_asset_passes_requested_photo_variant_to_openverse(self):
+        from unittest.mock import MagicMock
+        import os
+
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = b""
+        with (
+            patch.dict("os.environ", {
+                "SUPABASE_URL": "https://example.supabase.co",
+                "SUPABASE_SECRET_KEY": "sb_secret_test",
+            }, clear=False),
+            patch.object(worker, "db", side_effect=[
+                [{"product_title": "dog beds"}],
+                [],
+                [{"id": "media-1"}],
+            ]),
+            patch.object(worker, "find_openverse_photo", return_value={
+                "content": b"photo", "title": "Dog on pet bed", "creator": "Creator",
+                "license": "CC0", "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                "source_url": "https://example.test/photo",
+            }) as photo_search,
+            patch.object(worker, "render_pin_png", return_value=b"png"),
+            patch.object(worker.urllib.request, "urlopen", return_value=response),
+        ):
+            result = worker.upload_pin_asset(
+                "candidate-1",
+                {"id": "pin-1", "title": "Dog beds checklist"},
+                variant=3,
+            )
+
+        self.assertTrue(result.endswith("/candidate-1/pin-1.png"))
+        photo_search.assert_called_once_with("dog beds", variant=3)
+
     def test_unapproved_opportunity_does_not_create_pins(self):
         writes = []
 
