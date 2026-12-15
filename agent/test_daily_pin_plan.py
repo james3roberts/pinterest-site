@@ -70,7 +70,9 @@ class DailyPinPlanTests(unittest.TestCase):
             "daily_slot_position": 4,
         }]
         rows = self.make("informational", 2)
-        plan = build_daily_assignments(rows, planned, date(2026, 12, 6))
+        plan = build_daily_assignments(
+            rows, planned, date(2026, 12, 6), informational_per_day=3
+        )
         self.assertEqual([p["daily_slot_position"] for p in plan], [2, 3])
         self.assertTrue(all(p["daily_slot_position"] <= 3 for p in plan))
 
