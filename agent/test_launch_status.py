@@ -20,11 +20,13 @@ class LaunchStatusTests(unittest.TestCase):
                 {"id": "4", "status": "draft", "pin_type": "informational",
                  "title": "Missing photo", "description": "Save this"},
                 {"id": "5", "status": "published", "pin_type": "commercial"},
+                {"id": "6", "status": "ready", "pin_type": "informational", "image_url": "https://cdn.test/6.png"},
             ]
 
         report = collect_status(db)
         self.assertEqual(report["draft_count"], 4)
         self.assertEqual(report["review_ready_count"], 2)
+        self.assertEqual(report["approved_ready_count"], 1)
         self.assertEqual(report["missing_image_count"], 1)
         self.assertEqual(report["missing_commercial_destination_count"], 1)
 
@@ -32,6 +34,7 @@ class LaunchStatusTests(unittest.TestCase):
         report = collect_status(lambda *args: [])
         self.assertEqual(report["draft_count"], 0)
         self.assertEqual(report["review_ready_count"], 0)
+        self.assertEqual(report["approved_ready_count"], 0)
 
 
 if __name__ == "__main__":
