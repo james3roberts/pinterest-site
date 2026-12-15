@@ -125,8 +125,12 @@ def _search(query: str) -> list[dict]:
             str(tag.get("name") or "") for tag in (item.get("tags") or [])
             if isinstance(tag, dict)
         )
-        overlap = len(wanted & _tokens(" ".join((title, tags))))
-        if wanted and overlap < 1:
+        matched = wanted & _tokens(" ".join((title, tags)))
+        # Multi-word product searches need two meaningful matches; a generic
+        # subject-only photo (dog) must not pass for a product (dog beds).
+        minimum_overlap = 2 if len(wanted) >= 2 else 1
+        overlap = len(matched)
+        if wanted and overlap < minimum_overlap:
             continue
         ranked.append((overlap, min(width * height, 20_000_000), {
             "image_url": image_url,
@@ -151,14 +155,20 @@ def _search(query: str) -> list[dict]:
 
 def find_openverse_photo(query: str, variant: int = 0) -> dict:
     """Return a validated CC0/PDM/CC-BY photo, never sourced from Wikimedia."""
-    cleaned = re.sub(r"\s+", " ", str(query or "").strip())
+    cleaned = re.sub(r"\\s+", " ", str(query or "").strip())
+    # Search the complete topic, then its meaningful words in original order.
+    # Do not truncate to two words: that can discard the actual product type.
+    ignored = {
+        "best", "top", "under", "over", "for", "with", "the", "and", "from",
+        "guide", "ideas", "reviews", "review", "buying", "cheap", "affordable",
+        "2026", "2025",
+    }
+    words = [word for word in re.findall(r"[a-z0-9]+", cleaned.lower())
+             if len(word) > 2 and word not in ignored]
+    core_query = " ".join(words)
     candidates = [cleaned]
-    words = [w for w in cleaned.split() if w.lower() not in {
-        "best", "top", "under", "for", "with", "the", "and", "guide", "ideas",
-        "reviews", "review", "buying", "cheap", "affordable"
-    }]
-    if len(words) > 2:
-        candidates.append(" ".join(words[:2]))
+    if core_query and core_query.casefold() != cleaned.casefold():
+        candidates.append(core_query)
     results = []
     for candidate in dict.fromkeys(x for x in candidates if x):
         results = _search(candidate)
