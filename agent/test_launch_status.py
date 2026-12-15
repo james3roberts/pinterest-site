@@ -23,16 +23,19 @@ class LaunchStatusTests(unittest.TestCase):
                  "title": "Missing photo", "description": "Save this"},
                 {"id": "5", "status": "published", "pin_type": "commercial"},
                 {"id": "6", "status": "ready", "pin_type": "informational", "image_url": "https://cdn.test/6.png"},
+                {"id": "7", "status": "draft", "pin_type": "commercial", "daily_slot": "informational",
+                 "title": "Legacy info slot", "description": "Useful", "image_url": "https://cdn.test/7.png"},
             ]
 
         report = collect_status(db)
-        self.assertEqual(report["draft_count"], 4)
-        self.assertEqual(report["review_ready_count"], 2)
+        self.assertEqual(report["draft_count"], 5)
+        self.assertEqual(report["review_ready_count"], 3)
         self.assertEqual(report["approved_ready_count"], 1)
         self.assertEqual(report["missing_image_count"], 1)
         self.assertEqual(report["missing_commercial_destination_count"], 1)
         pin_query = next(query for table, query in calls if table == "pinterest_pins")
         self.assertIn("limit=1000", pin_query)
+        self.assertIn("daily_slot", pin_query)
 
     def test_empty_database_is_a_valid_status(self):
         report = collect_status(lambda *args: [])
