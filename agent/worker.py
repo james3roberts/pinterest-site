@@ -1652,9 +1652,21 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "reason": "A commercial topic batch is already pending or in progress."}
     pins = db(
         "pinterest_pins", "GET", None,
-        "select=id,opportunity_id&opportunity_id=not.is.null"
-        "&status=in.(published,manual_published)&limit=3000",
+        "select=id,opportunity_id,status&opportunity_id=not.is.null"
+        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)&limit=3000",
     ) or []
+    # Count unpublished inventory so the agent does not create a fresh batch
+    # for a topic while equivalent Pins are still waiting for review or upload.
+    outstanding_by_topic = {}
+    outstanding_statuses = {
+        "draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown",
+    }
+    for pin in pins:
+        if str(pin.get("status") or "").casefold() not in outstanding_statuses:
+            continue
+        topic_id = str(pin.get("opportunity_id") or "")
+        if topic_id:
+            outstanding_by_topic[topic_id] = outstanding_by_topic.get(topic_id, 0) + 1
     analytics = db(
         "pinterest_pin_analytics", "GET", None,
         "select=pin_id,metrics,period_end&period_end=gte." + lookback + "&limit=5000",
@@ -1670,6 +1682,9 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "id=eq." + encoded_id + "&status=eq.discovered",
             )
         target = max(1, min(5, int(topic["daily_target"])))
+        remaining_target = max(0, target - outstanding_by_topic.get(opportunity_id, 0))
+        if remaining_target == 0:
+            continue
         existing_tasks = db(
             "agent_tasks", "GET", None,
             "select=id,status,input&task_type=eq.topic_pin_drafts"
@@ -1684,6 +1699,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                 retry_count = int(previous_input.get("retry_count") or 0)
                 if retry_count < 1:
                     previous_input["retry_count"] = retry_count + 1
+                    previous_input["daily_target"] = remaining_target
                     previous_input["requested_from"] = "automatic_daily_topic_retry"
                     db("agent_tasks", "PATCH", {
                         "status": "pending",
@@ -1700,7 +1716,7 @@ def ensure_daily_topic_pin_generation() -> dict:
             "input": {
                 "opportunity_id": opportunity_id,
                 "production_date": production_date,
-                "daily_target": target,
+                "daily_target": remaining_target,
                 "performance": topic["performance"],
                 "retry_count": 0,
                 "requested_from": "automatic_daily_topic_production",
