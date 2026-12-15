@@ -191,11 +191,30 @@ def find_openverse_photo(query: str, variant: int = 0) -> dict:
     candidates = [cleaned]
     if core_query and core_query.casefold() != cleaned.casefold():
         candidates.append(core_query)
+    # Expand only to close product-specific phrases. This improves variety
+    # without falling back to broad, unrelated category photography.
+    query_tokens = _tokens(core_query or cleaned)
+    expansions = []
+    if "gift" in query_tokens:
+        expansions.extend(("gift box", "wrapped gift", "gift packaging"))
+    if "shoe" in query_tokens or "sneaker" in query_tokens:
+        expansions.extend(("walking shoes", "running shoes", "sneakers shoes"))
+    if "glove" in query_tokens:
+        expansions.extend(("winter gloves", "work gloves", "leather gloves"))
+    if "bed" in query_tokens:
+        expansions.extend(("dog bed", "pet bed"))
+    if "bag" in query_tokens or "backpack" in query_tokens:
+        expansions.extend(("tote bag", "travel bag", "lunch bag"))
+    candidates.extend(expansions)
+
     results = []
+    seen_urls = set()
     for candidate in dict.fromkeys(x for x in candidates if x):
-        results = _search(candidate)
-        if results:
-            break
+        for item in _search(candidate):
+            image_url = str(item.get("image_url") or "")
+            if image_url and image_url not in seen_urls:
+                seen_urls.add(image_url)
+                results.append(item)
     if not results or variant < 0:
         raise OpenverseImageError(
             f"Only {len(results)} suitable non-Wikimedia Openverse photos matched '{query}'."
