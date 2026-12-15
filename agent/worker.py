@@ -769,10 +769,10 @@ def process_topic_pin_drafts(task: dict) -> None:
         # Recover earlier image-less drafts before creating another batch. If the
         # image provider is temporarily unavailable, the task fails here and no
         # additional drafts are inserted; the next scheduled run can retry them.
-        for pin in existing:
+        for image_index, pin in enumerate(existing):
             if pin.get("image_url") or not pin.get("id") or pin.get("status") not in (None, "draft"):
                 continue
-            image_url = upload_pin_asset(opportunity_id, pin, 0)
+            image_url = upload_pin_asset(opportunity_id, pin, image_index)
             db(
                 "pinterest_pins", "PATCH", {"image_url": image_url},
                 "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
@@ -803,10 +803,10 @@ def process_topic_pin_drafts(task: dict) -> None:
             raise RuntimeError("Pinterest Pin drafts were created, but their IDs were not returned; graphics were not rendered.")
         all_pins = existing + created
         graphics_rendered = 0
-        for pin in created:
+        for image_index, pin in enumerate(created, start=len(existing)):
             if not pin.get("id"):
                 continue
-            image_url = upload_pin_asset(opportunity_id, pin, 0)
+            image_url = upload_pin_asset(opportunity_id, pin, image_index)
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": image_url},
                 "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
