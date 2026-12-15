@@ -57,4 +57,8 @@ if ! systemctl --user is-active --quiet jrc-market-hunter.service; then
   exit 1
 fi
 echo
+echo "Latest agent and Pin queue status:"
+"$PYTHON" agent/launch_status.py || echo "WARNING: launch status could not be read; worker startup was not affected."
+
+echo
 echo "Update complete. The JRC worker is active."
