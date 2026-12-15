@@ -310,5 +310,57 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
         ))
 
 
+
+class PinterestAnalyticsSyncTests(unittest.TestCase):
+    def test_analytics_sync_selects_recent_manual_and_api_pins(self):
+        calls = []
+        pin_rows = [
+            {"id": "manual-pin", "pinterest_pin_id": "123456789", "manual_published_at": "2026-12-14T18:00:00Z"},
+            {"id": "api-pin", "pinterest_pin_id": "987654321", "published_at": "2026-12-14T17:00:00Z"},
+        ]
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return pin_rows
+            if table == "pinterest_pin_analytics" and method == "POST":
+                return [{"id": "snapshot"}]
+            return []
+
+        requested_urls = []
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b'{"IMPRESSION": 12, "OUTBOUND_CLICK": 2}'
+
+        def fake_urlopen(request, timeout=25):
+            requested_urls.append(request)
+            return FakeResponse()
+
+        with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": "test-token"}), \\
+             patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker.urllib.request, "urlopen", side_effect=fake_urlopen):
+            result = worker.sync_pinterest_pin_analytics()
+
+        pin_query = next(query for table, method, _, query in calls
+                         if table == "pinterest_pins" and method == "GET")
+        self.assertIn("created_at.desc", pin_query)
+        self.assertIn("created_at", pin_query.split("&")[0])
+        self.assertEqual(result["pins_checked"], 2)
+        self.assertEqual(result["snapshots_saved"], 2)
+        self.assertEqual(len(requested_urls), 2)
+        self.assertTrue(all(request.get_header("Authorization") == "Bearer test-token"
+                            for request in requested_urls))
+        saved_pin_ids = [payload["pin_id"] for table, method, payload, _ in calls
+                         if table == "pinterest_pin_analytics" and method == "POST"]
+        self.assertEqual(saved_pin_ids, ["manual-pin", "api-pin"])
+
+
 if __name__ == "__main__":
     unittest.main()
