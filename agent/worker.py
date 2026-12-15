@@ -1640,18 +1640,16 @@ def ensure_daily_topic_pin_generation() -> dict:
     ) or []
     if not opportunities:
         return {"topics_considered": 0, "tasks_queued": 0}
-    info_budget = remaining_informational_pin_budget()
-    if info_budget <= 0:
-        return {"topics_considered": len(opportunities), "tasks_queued": 0,
-                "informational_budget_remaining": 0}
+    # Daily topic production now creates commercial-intent Pins with non-affiliate
+    # Amazon search destinations. The 1:10 informational allowance applies only
+    # to linkless save-first Pins and must not block the commercial production loop.
     pending_topic_tasks = db(
         "agent_tasks", "GET", None,
         "select=id&task_type=eq.topic_pin_drafts&status=in.(pending,in_progress)&limit=1",
     ) or []
     if pending_topic_tasks:
         return {"topics_considered": len(opportunities), "tasks_queued": 0,
-                "informational_budget_remaining": info_budget,
-                "reason": "An informational batch is already pending or in progress."}
+                "reason": "A commercial topic batch is already pending or in progress."}
     pins = db(
         "pinterest_pins", "GET", None,
         "select=id,opportunity_id&opportunity_id=not.is.null"
@@ -1671,7 +1669,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "agent_opportunities", "PATCH", {"status": "approved"},
                 "id=eq." + encoded_id + "&status=eq.discovered",
             )
-        target = max(1, min(5, int(info_budget), int(topic["daily_target"])))
+        target = max(1, min(5, int(topic["daily_target"])))
         existing_tasks = db(
             "agent_tasks", "GET", None,
             "select=id,status&task_type=eq.topic_pin_drafts"
@@ -1693,14 +1691,14 @@ def ensure_daily_topic_pin_generation() -> dict:
             },
         })
         queued += 1
-        # Queue one informational batch at a time so the next scheduler pass
-        # rechecks the rolling 1:10 allowance after this batch is actually saved.
+        # Queue one commercial batch at a time to keep image-provider and
+        # worker load predictable; the next scheduler pass selects the next topic.
         break
     result = {
         "topics_considered": len(opportunities),
         "active_topics": len(active),
         "tasks_queued": queued,
-        "informational_budget_remaining": info_budget,
+        "production_type": "commercial_with_non_affiliate_amazon_search",
         "production_date": production_date,
     }
     if queued:
