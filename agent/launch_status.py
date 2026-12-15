@@ -14,7 +14,7 @@ def collect_status(db_call) -> dict:
     pins = db_call(
         "pinterest_pins", "GET", None,
         "select=id,title,description,pin_type,status,image_url,destination_url,created_at"
-        "&order=created_at.desc&limit=30",
+        "&order=created_at.desc&limit=1000",
     ) or []
 
     drafts = [pin for pin in pins if pin.get("status") == "draft"]
