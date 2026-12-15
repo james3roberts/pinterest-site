@@ -8,6 +8,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
     def test_approved_opportunity_creates_only_informational_pins(self):
         inserted = []
         image_updates = []
+        task_updates = []
 
         def fake_db(table, method="GET", payload=None, query=""):
             if table == "agent_opportunities" and method == "GET":
@@ -26,6 +27,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
                 return [{"id": f"pin-{index}"} for index, _ in enumerate(payload)]
             if table == "pinterest_pins" and method == "PATCH" and payload and "image_url" in payload:
                 image_updates.append(payload)
+            if table == "agent_tasks" and method == "PATCH":
+                task_updates.append(payload)
             return [{"id": "ok"}]
 
         drafts = [
@@ -50,6 +53,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
         self.assertEqual(upload.call_count, 2)
         self.assertEqual(len(image_updates), 2)
+        self.assertEqual(task_updates[-1]["status"], "completed")
+        self.assertEqual(task_updates[-1]["result"]["pin_drafts_present"], 2)
 
     def test_unapproved_opportunity_does_not_create_pins(self):
         writes = []
