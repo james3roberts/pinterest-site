@@ -1,0 +1,185 @@
+"""Find relevant, commercially usable photographs through Openverse (excluding Wikimedia)."""
+from __future__ import annotations
+
+import io
+import json
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from PIL import Image
+
+API = "https://api.openverse.org/v1/images/"
+_CACHE: dict[str, list[dict]] = {}
+_CACHE_EXPIRES: dict[str, float] = {}
+_NEXT_SEARCH_AT = 0.0
+
+
+class OpenverseImageError(RuntimeError):
+    pass
+
+
+def _tokens(value: str) -> set[str]:
+    ignored = {
+        "best", "top", "under", "with", "for", "the", "and", "from", "guide",
+        "checklist", "before", "buying", "choose", "things", "think", "about",
+        "what", "your", "this", "that", "2026", "simple", "questions", "compare",
+        "shopping", "everyday", "common", "mistakes", "avoid", "features", "quick",
+        "practical", "details", "narrow", "options", "save", "later", "right", "know",
+    }
+    words = {w for w in re.findall(r"[a-z0-9]+", str(value or "").lower())
+             if len(w) > 2 and w not in ignored}
+    normalized = {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in words}
+    irregular = {"men": "man", "women": "woman", "children": "child", "people": "person"}
+    return {irregular.get(w, w) for w in normalized}
+
+
+def _search(query: str) -> list[dict]:
+    key = re.sub(r"\s+", " ", query.strip().lower())
+    now = time.monotonic()
+    if key in _CACHE and (_CACHE[key] or now < _CACHE_EXPIRES.get(key, 0.0)):
+        return _CACHE[key]
+
+    global _NEXT_SEARCH_AT
+    wait = _NEXT_SEARCH_AT - now
+    if wait > 0:
+        time.sleep(min(wait, 5.0))
+
+    params = {
+        "q": query[:200],
+        "page_size": 40,
+        "license": "cc0,pdm,by",
+        "filter_dead": "true",
+        "mature": "false",
+        "extension": "jpg,jpeg,png,webp",
+        "category": "photograph",
+        "size": "large",
+        # Openverse's provider identifier for Wikimedia is normally "wikimedia".
+        # A client-side domain/provider check below is retained as a second guard.
+        "excluded_source": "wikimedia",
+    }
+    headers = {
+        "User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project)",
+        "Accept": "application/json",
+    }
+    payload = None
+    last_error = None
+    for attempt in range(3):
+        request = urllib.request.Request(
+            API + "?" + urllib.parse.urlencode(params), headers=headers
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                raw = response.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                raise OpenverseImageError("Openverse search response exceeded the size limit")
+            payload = json.loads(raw.decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            # If Openverse ever changes the provider slug, retry without the
+            # server-side exclusion; the strict client-side Wikimedia filter remains.
+            if exc.code == 400 and "excluded_source" in params:
+                params.pop("excluded_source")
+                continue
+            last_error = exc
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                break
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                delay = max(2.0, min(20.0, float(retry_after)))
+            except (TypeError, ValueError):
+                delay = 3.0 * (attempt + 1)
+            _NEXT_SEARCH_AT = time.monotonic() + delay
+            time.sleep(delay)
+        except Exception as exc:
+            last_error = exc
+            break
+    if payload is None:
+        raise OpenverseImageError(f"Openverse image search failed: {last_error}")
+
+    wanted = _tokens(query)
+    ranked = []
+    for item in (payload.get("results") or []):
+        source = str(item.get("source") or item.get("provider") or "").casefold()
+        provider = str(item.get("provider") or "").casefold()
+        landing = str(item.get("foreign_landing_url") or "").casefold()
+        image_url = str(item.get("url") or "")
+        if "wikimedia" in source or "wikimedia" in provider or "wikimedia.org" in landing:
+            continue
+        if not image_url.startswith("https://"):
+            continue
+        license_name = str(item.get("license") or "").casefold()
+        if license_name not in {"cc0", "pdm", "by"}:
+            continue
+        creator = str(item.get("creator") or "").strip()
+        attribution = str(item.get("attribution") or "").strip()
+        if license_name == "by" and not (creator or attribution):
+            continue
+        width, height = int(item.get("width") or 0), int(item.get("height") or 0)
+        if width < 500 or height < 350:
+            continue
+        title = str(item.get("title") or "").strip()
+        tags = " ".join(
+            str(tag.get("name") or "") for tag in (item.get("tags") or [])
+            if isinstance(tag, dict)
+        )
+        overlap = len(wanted & _tokens(" ".join((title, tags))))
+        if wanted and overlap < 1:
+            continue
+        ranked.append((overlap, min(width * height, 20_000_000), {
+            "image_url": image_url,
+            "title": title or query,
+            "description": tags,
+            "creator": creator or "Unknown creator",
+            "attribution": attribution,
+            "license": license_name.upper(),
+            "license_url": str(item.get("license_url") or ""),
+            "source_url": str(item.get("foreign_landing_url") or ""),
+            "provider": str(item.get("provider") or ""),
+            "source": str(item.get("source") or ""),
+            "width": width,
+            "height": height,
+        }))
+    ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    _CACHE[key] = [row[2] for row in ranked]
+    _CACHE_EXPIRES[key] = time.monotonic() + (6 * 60 * 60 if ranked else 20 * 60)
+    _NEXT_SEARCH_AT = time.monotonic() + 1.0
+    return _CACHE[key]
+
+
+def find_openverse_photo(query: str, variant: int = 0) -> dict:
+    """Return a validated CC0/PDM/CC-BY photo, never sourced from Wikimedia."""
+    cleaned = re.sub(r"\s+", " ", str(query or "").strip())
+    candidates = [cleaned]
+    words = [w for w in cleaned.split() if w.lower() not in {
+        "best", "top", "under", "for", "with", "the", "and", "guide", "ideas",
+        "reviews", "review", "buying", "cheap", "affordable"
+    }]
+    if len(words) > 2:
+        candidates.append(" ".join(words[:2]))
+    results = []
+    for candidate in dict.fromkeys(x for x in candidates if x):
+        results = _search(candidate)
+        if results:
+            break
+    if variant < 0 or variant >= len(results):
+        raise OpenverseImageError(
+            f"Only {len(results)} suitable non-Wikimedia Openverse photos matched '{query}'."
+        )
+    item = results[variant]
+    request = urllib.request.Request(
+        item["image_url"],
+        headers={"User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project)"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            raw = response.read(8 * 1024 * 1024 + 1)
+        if len(raw) > 8 * 1024 * 1024:
+            raise OpenverseImageError("Selected photograph exceeds the 8 MB safety limit")
+        image = Image.open(io.BytesIO(raw))
+        image.verify()
+    except Exception as exc:
+        raise OpenverseImageError(f"Selected Openverse photo could not be downloaded or validated: {exc}") from exc
+    return {**item, "content": raw}
