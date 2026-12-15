@@ -1,4 +1,4 @@
-"""Find relevant, commercially usable photographs through Openverse (excluding Wikimedia)."""
+"""Find relevant CC0/public-domain photographs through Openverse (excluding Wikimedia)."""
 from __future__ import annotations
 
 import io
@@ -50,7 +50,7 @@ def _search(query: str) -> list[dict]:
     params = {
         "q": query[:200],
         "page_size": 20,  # Openverse caps anonymous requests at 20 results per page.
-        "license": "cc0,pdm,by",
+        "license": "cc0,pdm",
         "filter_dead": "true",
         "mature": "false",
         "extension": "jpg,jpeg,png,webp",
@@ -111,12 +111,10 @@ def _search(query: str) -> list[dict]:
         if not image_url.startswith("https://"):
             continue
         license_name = str(item.get("license") or "").casefold()
-        if license_name not in {"cc0", "pdm", "by"}:
+        if license_name not in {"cc0", "pdm"}:
             continue
         creator = str(item.get("creator") or "").strip()
         attribution = str(item.get("attribution") or "").strip()
-        if license_name == "by" and not (creator or attribution):
-            continue
         width, height = int(item.get("width") or 0), int(item.get("height") or 0)
         if width < 500 or height < 350:
             continue
@@ -154,7 +152,7 @@ def _search(query: str) -> list[dict]:
 
 
 def find_openverse_photo(query: str, variant: int = 0) -> dict:
-    """Return a validated CC0/PDM/CC-BY photo, never sourced from Wikimedia."""
+    """Return a validated CC0/public-domain photo, never sourced from Wikimedia."""
     cleaned = re.sub(r"\s+", " ", str(query or "").strip())
     # Search the complete topic, then its meaningful words in original order.
     # Do not truncate to two words: that can discard the actual product type.
