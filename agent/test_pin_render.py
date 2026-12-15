@@ -45,7 +45,12 @@ class PinRenderSelectionTests(unittest.TestCase):
             if table == "agent_product_candidates":
                 return [{"id": candidate_id, "product_title": "Insulated lunch bags"}]
             if table == "pinterest_pins":
-                return [{"id": "pin-1", "title": "Lunch bag checklist", "creative_angle": "Buying checklist"}]
+                return [
+                    {"id": "pin-rendered", "title": "Existing lunch bag guide",
+                     "creative_angle": "Buying checklist", "image_url": "https://example.test/existing.png"},
+                    {"id": "pin-1", "title": "Lunch bag checklist",
+                     "creative_angle": "Buying checklist", "image_url": None},
+                ]
             return [{"id": "task-1"}] if method == "PATCH" else []
 
         with patch.object(worker, "db", side_effect=fake_db), \
@@ -56,9 +61,10 @@ class PinRenderSelectionTests(unittest.TestCase):
         pin_query = next(query for table, method, _, query in calls if table == "pinterest_pins")
         self.assertIn("agent_generated=eq.true", pin_query)
         self.assertIn("status=eq.draft", pin_query)
-        self.assertIn("image_url=is.null", pin_query)
+        self.assertIn("image_url", pin_query)
         upload.assert_called_once()
         self.assertEqual(upload.call_args.args[1]["id"], "pin-1")
+        self.assertEqual(upload.call_args.args[2], 1)
         self.assertTrue(any(table == "pinterest_pins" and method == "PATCH" for table, method, _, _ in calls))
         log.assert_called_once()
 
