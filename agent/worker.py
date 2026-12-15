@@ -1672,12 +1672,27 @@ def ensure_daily_topic_pin_generation() -> dict:
         target = max(1, min(5, int(topic["daily_target"])))
         existing_tasks = db(
             "agent_tasks", "GET", None,
-            "select=id,status&task_type=eq.topic_pin_drafts"
+            "select=id,status,input&task_type=eq.topic_pin_drafts"
             "&status=in.(pending,in_progress,completed,failed)"
             "&input->>opportunity_id=eq." + encoded_id
             + "&input->>production_date=eq." + production_date + "&limit=1",
         ) or []
         if existing_tasks:
+            previous = existing_tasks[0]
+            if previous.get("status") == "failed":
+                previous_input = dict(previous.get("input") or {})
+                retry_count = int(previous_input.get("retry_count") or 0)
+                if retry_count < 1:
+                    previous_input["retry_count"] = retry_count + 1
+                    previous_input["requested_from"] = "automatic_daily_topic_retry"
+                    db("agent_tasks", "PATCH", {
+                        "status": "pending",
+                        "input": previous_input,
+                        "error_message": None,
+                        "started_at": None,
+                        "completed_at": None,
+                    }, "id=eq." + urllib.parse.quote(str(previous["id"]), safe="") + "&status=eq.failed")
+                    queued += 1
             continue
         db("agent_tasks", "POST", {
             "task_type": "topic_pin_drafts",
@@ -1687,6 +1702,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "production_date": production_date,
                 "daily_target": target,
                 "performance": topic["performance"],
+                "retry_count": 0,
                 "requested_from": "automatic_daily_topic_production",
             },
         })
