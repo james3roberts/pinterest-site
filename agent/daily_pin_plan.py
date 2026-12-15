@@ -16,16 +16,37 @@ def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_da
                             horizon_days: int = 30) -> list[dict]:
     """Assign unplanned draft Pins to the next available daily content slots.
 
-    Existing assignments consume capacity. Only the requested content type is
-    counted against its own quota; no status is changed and no Pin is approved.
+    Existing assignments consume capacity by their actual slot positions. Missing
+    or duplicate legacy positions are reserved into the first free legal slot,
+    preventing the planner from reusing a position or exceeding DB constraints.
     """
-    counts: dict[tuple[str, str], int] = {}
+    maximums = {
+        "commercial": MAX_COMMERCIAL_SLOT_POSITION,
+        "informational": MAX_INFORMATIONAL_SLOT_POSITION,
+    }
+    counts: dict[tuple[str, str], set[int]] = {}
+
+    def reserve(day: str, kind: str, preferred: int | None = None) -> None:
+        maximum = maximums[kind]
+        occupied = counts.setdefault((day, kind), set())
+        if preferred is not None and 1 <= preferred <= maximum and preferred not in occupied:
+            occupied.add(preferred)
+            return
+        for position in range(1, maximum + 1):
+            if position not in occupied:
+                occupied.add(position)
+                return
+
     for pin in planned:
         day = str(pin.get("planned_publish_date") or "")[:10]
         kind = str(pin.get("pin_type") or "commercial").casefold()
-        if day and kind in {"commercial", "informational"}:
-            key = (day, kind)
-            counts[key] = counts.get(key, 0) + 1
+        if not day or kind not in maximums:
+            continue
+        try:
+            preferred = int(pin.get("daily_slot_position"))
+        except (TypeError, ValueError):
+            preferred = None
+        reserve(day, kind, preferred)
 
     def sort_key(pin: dict):
         return (str(pin.get("created_at") or ""), str(pin.get("id") or ""))
@@ -39,24 +60,27 @@ def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_da
         key=sort_key,
     )
     assignments = []
-    for kind, rows, limit in (
-        ("commercial", commercial, min(MAX_COMMERCIAL_SLOT_POSITION, max(0, int(commercial_per_day)))),
-        ("informational", informational, min(MAX_INFORMATIONAL_SLOT_POSITION, max(0, int(informational_per_day)))),
+    for kind, rows, requested_limit in (
+        ("commercial", commercial, commercial_per_day),
+        ("informational", informational, informational_per_day),
     ):
+        limit = min(maximums[kind], max(0, int(requested_limit)))
         cursor = 0
         for offset in range(max(1, int(horizon_days))):
             day = (start_date + timedelta(days=offset)).isoformat()
-            used = counts.get((day, kind), 0)
-            available = max(0, limit - used)
-            for position in range(used, used + min(available, len(rows) - cursor)):
+            occupied = counts.setdefault((day, kind), set())
+            available = [position for position in range(1, limit + 1) if position not in occupied]
+            take = min(len(available), len(rows) - cursor)
+            for position in available[:take]:
                 pin = rows[cursor]
                 cursor += 1
                 assignments.append({
                     "id": pin["id"],
                     "planned_publish_date": day,
                     "daily_slot": kind,
-                    "daily_slot_position": position + 1,
+                    "daily_slot_position": position,
                 })
+                occupied.add(position)
             if cursor >= len(rows):
                 break
     return assignments
