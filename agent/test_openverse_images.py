@@ -67,7 +67,7 @@ class OpenverseImageSearchTests(unittest.TestCase):
 
     def test_accepts_two_term_match_for_multiword_product(self):
         payload = {"results": [result("White Dog", source="stocksnap")]}
-        payload["results"][0]["tags"] = [{"name": "dog"}, {"name": "pet bed"}]
+        payload["results"][0]["tags"] = [{"name": "pet bed"}]
         with patch.object(openverse_images.urllib.request, "urlopen",
                           return_value=FakeResponse(json.dumps(payload).encode())):
             rows = openverse_images._search("dog beds")
