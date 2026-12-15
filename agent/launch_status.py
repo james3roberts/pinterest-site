@@ -13,21 +13,21 @@ def collect_status(db_call) -> dict:
     ) or []
     pins = db_call(
         "pinterest_pins", "GET", None,
-        "select=id,title,description,pin_type,status,image_url,destination_url,created_at"
+        "select=id,title,description,pin_type,daily_slot,status,image_url,destination_url,created_at"
         "&order=created_at.desc&limit=1000",
     ) or []
 
     drafts = [pin for pin in pins if pin.get("status") == "draft"]
     approved_ready = [pin for pin in pins if pin.get("status") == "ready"]
+    def is_informational(pin: dict) -> bool:
+        return str(pin.get("daily_slot") or pin.get("pin_type") or "commercial").casefold() == "informational"
+
     complete = [
         pin for pin in drafts
         if pin.get("image_url")
         and str(pin.get("title") or "").strip()
         and str(pin.get("description") or "").strip()
-        and (
-            str(pin.get("pin_type") or "commercial").casefold() == "informational"
-            or bool(pin.get("destination_url"))
-        )
+        and (is_informational(pin) or bool(pin.get("destination_url")))
     ]
     return {
         "tasks": tasks,
@@ -38,8 +38,7 @@ def collect_status(db_call) -> dict:
         "missing_image_count": sum(1 for pin in drafts if not pin.get("image_url")),
         "missing_commercial_destination_count": sum(
             1 for pin in drafts
-            if str(pin.get("pin_type") or "commercial").casefold() != "informational"
-            and not pin.get("destination_url")
+            if not is_informational(pin) and not pin.get("destination_url")
         ),
     }
 
