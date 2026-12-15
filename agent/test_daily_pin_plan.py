@@ -43,6 +43,37 @@ class DailyPinPlanTests(unittest.TestCase):
         self.assertTrue(all(p["daily_slot_position"] <= 5 for p in plan if p["daily_slot"] == "commercial"))
         self.assertTrue(all(p["daily_slot_position"] <= 3 for p in plan if p["daily_slot"] == "informational"))
 
+    def test_sparse_existing_positions_are_filled_without_collisions(self):
+        planned = [
+            {
+                "planned_publish_date": "2026-12-06",
+                "pin_type": "informational",
+                "daily_slot_position": 1,
+            },
+            {
+                "planned_publish_date": "2026-12-06",
+                "pin_type": "informational",
+                "daily_slot_position": 3,
+            },
+        ]
+        rows = self.make("informational", 2)
+        plan = build_daily_assignments(rows, planned, date(2026, 12, 6))
+        self.assertEqual(
+            [(p["planned_publish_date"], p["daily_slot_position"]) for p in plan],
+            [("2026-12-06", 2), ("2026-12-07", 1)],
+        )
+
+    def test_invalid_legacy_position_is_repaired_in_memory_before_new_assignments(self):
+        planned = [{
+            "planned_publish_date": "2026-12-06",
+            "pin_type": "informational",
+            "daily_slot_position": 4,
+        }]
+        rows = self.make("informational", 2)
+        plan = build_daily_assignments(rows, planned, date(2026, 12, 6))
+        self.assertEqual([p["daily_slot_position"] for p in plan], [2, 3])
+        self.assertTrue(all(p["daily_slot_position"] <= 3 for p in plan))
+
     def test_order_is_stable_and_only_known_types_are_planned(self):
         rows = self.make("commercial", 2) + self.make("informational", 1) + [{"id": "other", "pin_type": "unknown"}]
         plan = build_daily_assignments(rows, [], date(2026, 12, 6))
