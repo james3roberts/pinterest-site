@@ -1,5 +1,8 @@
+import io
 import json
 import unittest
+
+from PIL import Image
 from unittest.mock import patch
 
 import openverse_images
@@ -72,6 +75,19 @@ class OpenverseImageSearchTests(unittest.TestCase):
                           return_value=FakeResponse(json.dumps(payload).encode())):
             rows = openverse_images._search("dog beds")
         self.assertEqual(len(rows), 1)
+
+    def test_photo_variants_select_different_results_and_wrap_safely(self):
+        photo = io.BytesIO()
+        Image.new("RGB", (40, 30), (20, 40, 60)).save(photo, format="JPEG")
+        rows = [
+            {"image_url": "https://cdn.example.test/first.jpg", "title": "First"},
+            {"image_url": "https://cdn.example.test/second.jpg", "title": "Second"},
+        ]
+        with patch.object(openverse_images, "_search", return_value=rows):
+            with patch.object(openverse_images.urllib.request, "urlopen",
+                              return_value=FakeResponse(photo.getvalue())):
+                selected = openverse_images.find_openverse_photo("dog beds", variant=3)
+        self.assertEqual(selected["title"], "Second")
 
     def test_search_results_are_cached(self):
         payload = {"results": []}
