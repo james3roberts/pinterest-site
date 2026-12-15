@@ -96,11 +96,15 @@ class OpenverseImageSearchTests(unittest.TestCase):
                 selected = openverse_images.find_openverse_photo("dog beds", variant=1)
         self.assertEqual(selected["title"], "Second")
 
-    def test_photo_variant_does_not_repeat_when_results_are_exhausted(self):
+    def test_photo_variant_reuses_only_after_distinct_results_are_exhausted(self):
+        photo = io.BytesIO()
+        Image.new("RGB", (40, 30), (20, 40, 60)).save(photo, format="JPEG")
         rows = [{"image_url": "https://cdn.example.test/first.jpg", "title": "First"}]
         with patch.object(openverse_images, "_search", return_value=rows):
-            with self.assertRaises(openverse_images.OpenverseImageError):
-                openverse_images.find_openverse_photo("dog beds", variant=1)
+            with patch.object(openverse_images.urllib.request, "urlopen",
+                              return_value=FakeResponse(photo.getvalue())):
+                selected = openverse_images.find_openverse_photo("dog beds", variant=1)
+        self.assertEqual(selected["title"], "First")
 
     def test_product_anchor_must_appear_in_image_title(self):
         self.assertFalse(
