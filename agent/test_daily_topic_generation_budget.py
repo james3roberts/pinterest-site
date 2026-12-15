@@ -136,5 +136,64 @@ class InformationalPinBudgetTests(unittest.TestCase):
         self.assertLessEqual(created[0]["input"]["daily_target"], 5)
 
 
+
+    def test_existing_unpublished_pin_prevents_duplicate_topic_batch(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "topic-1", "opportunity_title": "Dog Beds",
+                    "niche": "pets", "status": "approved", "score": 82,
+                }]
+            if table == "pinterest_pins" and method == "GET":
+                return [{
+                    "id": "existing-draft", "opportunity_id": "topic-1",
+                    "status": "draft",
+                }]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        self.assertEqual(result["tasks_queued"], 0)
+        self.assertFalse(any(table == "agent_tasks" and method == "POST"
+                             for table, method, _, _ in calls))
+
+    def test_generation_only_fills_the_remaining_performance_based_inventory(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "topic-1", "opportunity_title": "Dog Beds",
+                    "niche": "pets", "status": "approved", "score": 82,
+                }]
+            if table == "pinterest_pins" and method == "GET":
+                return [
+                    {"id": "published-1", "opportunity_id": "topic-1", "status": "manual_published"},
+                    {"id": "draft-1", "opportunity_id": "topic-1", "status": "draft"},
+                    {"id": "draft-2", "opportunity_id": "topic-1", "status": "ready"},
+                ]
+            if table == "pinterest_pin_analytics" and method == "GET":
+                return [{
+                    "pin_id": "published-1", "period_end": "2026-12-14",
+                    "metrics": {"OUTBOUND_CLICK": 3},
+                }]
+            return [{"id": "created-task"}] if method == "POST" else []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_daily_topic_pin_generation()
+
+        created = [
+            payload for table, method, payload, _ in calls
+            if table == "agent_tasks" and method == "POST"
+        ]
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0]["input"]["daily_target"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()
