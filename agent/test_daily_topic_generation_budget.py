@@ -48,7 +48,7 @@ class InformationalPinBudgetTests(unittest.TestCase):
 
         self.assertEqual(budget, 1)
 
-    def test_topic_generation_does_not_queue_linkless_informational_pins(self):
+    def test_topic_generation_queues_commercial_batch_even_when_info_allowance_is_zero(self):
         calls = []
 
         def fake_db(table, method="GET", payload=None, query=""):
@@ -68,12 +68,16 @@ class InformationalPinBudgetTests(unittest.TestCase):
         with patch.object(worker, "db", side_effect=fake_db):
             result = worker.ensure_daily_topic_pin_generation()
 
-        self.assertEqual(result["tasks_queued"], 0)
-        self.assertEqual(result["informational_budget_remaining"], 0)
-        self.assertFalse(any(
-            table == "agent_tasks" and method == "POST"
-            for table, method, _, _ in calls
-        ))
+        self.assertEqual(result["tasks_queued"], 1)
+        self.assertEqual(result["production_type"], "commercial_with_non_affiliate_amazon_search")
+        created = [
+            payload for table, method, payload, _ in calls
+            if table == "agent_tasks" and method == "POST"
+        ]
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0]["input"]["opportunity_id"], "topic-1")
+        self.assertGreaterEqual(created[0]["input"]["daily_target"], 1)
+        self.assertLessEqual(created[0]["input"]["daily_target"], 5)
 
 
 if __name__ == "__main__":
