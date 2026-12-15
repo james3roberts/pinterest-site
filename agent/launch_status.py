@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Print a sanitized snapshot of recent JRC Market Hunter work after startup."""
+from __future__ import annotations
+
+import sys
+
+
+def collect_status(db_call) -> dict:
+    tasks = db_call(
+        "agent_tasks", "GET", None,
+        "select=id,task_type,status,created_at,completed_at,error_message,result"
+        "&order=created_at.desc&limit=12",
+    ) or []
+    pins = db_call(
+        "pinterest_pins", "GET", None,
+        "select=id,title,pin_type,status,image_url,destination_url,created_at"
+        "&order=created_at.desc&limit=30",
+    ) or []
+
+    drafts = [pin for pin in pins if pin.get("status") in {"draft", "ready"}]
+    complete = [
+        pin for pin in drafts
+        if pin.get("image_url")
+        and str(pin.get("title") or "").strip()
+        and str(pin.get("description") or "").strip()
+        and (
+            str(pin.get("pin_type") or "commercial").casefold() == "informational"
+            or bool(pin.get("destination_url"))
+        )
+    ]
+    return {
+        "tasks": tasks,
+        "pins": pins,
+        "draft_count": len(drafts),
+        "review_ready_count": len(complete),
+        "missing_image_count": sum(1 for pin in drafts if not pin.get("image_url")),
+        "missing_commercial_destination_count": sum(
+            1 for pin in drafts
+            if str(pin.get("pin_type") or "commercial").casefold() != "informational"
+            and not pin.get("destination_url")
+        ),
+    }
+
+
+def main() -> int:
+    from worker import db, load_env
+
+    load_env()
+    try:
+        report = collect_status(db)
+    except Exception as exc:
+        print(f"WARNING: Could not read the latest agent status: {type(exc).__name__}: {str(exc)[:400]}")
+        return 1
+
+    print("JRC Market Hunter — latest database status")
+    print(
+        "Pin drafts: {draft_count} | ready for review: {review_ready_count} | "
+        "missing photos: {missing_image_count} | commercial drafts missing destinations: "
+        "{missing_commercial_destination_count}".format(**report)
+    )
+    if report["tasks"]:
+        print("Recent tasks:")
+        for task in report["tasks"][:8]:
+            line = f"  - {task.get('task_type') or 'unknown'}: {task.get('status') or 'unknown'}"
+            if task.get("error_message"):
+                line += " — " + str(task["error_message"]).replace("\n", " ")[:220]
+            print(line)
+    else:
+        print("No agent tasks have been recorded yet.")
+
+    if report["pins"]:
+        print("Recent Pins:")
+        for pin in report["pins"][:8]:
+            kind = str(pin.get("pin_type") or "commercial")
+            image = "photo attached" if pin.get("image_url") else "photo missing"
+            destination = "destination set" if pin.get("destination_url") else "no destination"
+            title = str(pin.get("title") or "Untitled").replace("\n", " ")[:90]
+            print(f"  - [{pin.get('status')}] {kind}: {title} ({image}; {destination})")
+    else:
+        print("No Pins have been recorded yet.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
