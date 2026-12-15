@@ -57,6 +57,22 @@ class OpenverseImageSearchTests(unittest.TestCase):
         request_url = urlopen.call_args.args[0].full_url
         self.assertIn("excluded_source=wikimedia", request_url)
 
+    def test_rejects_subject_only_match_for_multiword_product(self):
+        payload = {"results": [result("White Dog", source="stocksnap")]}
+        payload["results"][0]["tags"] = [{"name": "dog"}]
+        with patch.object(openverse_images.urllib.request, "urlopen",
+                          return_value=FakeResponse(json.dumps(payload).encode())):
+            rows = openverse_images._search("dog beds")
+        self.assertEqual(rows, [])
+
+    def test_accepts_two_term_match_for_multiword_product(self):
+        payload = {"results": [result("White Dog", source="stocksnap")]}
+        payload["results"][0]["tags"] = [{"name": "dog"}, {"name": "pet bed"}]
+        with patch.object(openverse_images.urllib.request, "urlopen",
+                          return_value=FakeResponse(json.dumps(payload).encode())):
+            rows = openverse_images._search("dog beds")
+        self.assertEqual(len(rows), 1)
+
     def test_search_results_are_cached(self):
         payload = {"results": []}
         with patch.object(openverse_images.urllib.request, "urlopen",
