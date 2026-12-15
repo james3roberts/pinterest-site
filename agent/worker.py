@@ -1732,12 +1732,16 @@ def ensure_scheduled_pin_analytics_sync() -> None:
     if not (has_access_token or has_refresh_credentials):
         return
     since = (datetime.now(timezone.utc) - timedelta(hours=23)).isoformat()
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
     recent = db("agent_tasks", "GET", None,
         "select=id&task_type=eq.pin_analytics_sync&status=eq.completed&completed_at=gte."
         + urllib.parse.quote(since, safe=":") + "&limit=1")
+    recent_failure = db("agent_tasks", "GET", None,
+        "select=id&task_type=eq.pin_analytics_sync&status=eq.failed&completed_at=gte."
+        + urllib.parse.quote(retry_after, safe=":") + "&limit=1")
     pending = db("agent_tasks", "GET", None,
         "select=id&task_type=eq.pin_analytics_sync&status=in.(pending,in_progress)&limit=1")
-    if not recent and not pending:
+    if not recent and not recent_failure and not pending:
         db("agent_tasks", "POST", {
             "task_type": "pin_analytics_sync", "status": "pending",
             "input": {"requested_from": "automatic_daily_schedule"},
