@@ -1193,45 +1193,79 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
 
 
 def process_pin_render(task: dict) -> None:
-    """Render draft Pin graphics locally and upload them to the JRC Storage bucket."""
+    """Render missing draft Pin graphics for a candidate or opportunity owner."""
     try:
-        candidate_id = (task.get("input") or {}).get("candidate_id")
-        if not candidate_id:
-            raise ValueError("pin_render task requires input.candidate_id")
-        candidates = db(
-            "agent_product_candidates", "GET", None,
-            f"select=id,product_title&id=eq.{urllib.parse.quote(str(candidate_id), safe='')}&limit=1",
-        )
-        if not candidates:
-            raise ValueError(f"Product candidate not found: {candidate_id}")
+        options = task.get("input") or {}
+        candidate_id = str(options.get("candidate_id") or "").strip()
+        opportunity_id = str(options.get("opportunity_id") or "").strip()
+        if bool(candidate_id) == bool(opportunity_id):
+            raise ValueError("pin_render task requires exactly one of candidate_id or opportunity_id")
+
+        if candidate_id:
+            owner_id = candidate_id
+            owner_field = "product_candidate_id"
+            rows = db(
+                "agent_product_candidates", "GET", None,
+                "select=id,product_title&id=eq."
+                + urllib.parse.quote(candidate_id, safe="") + "&limit=1",
+            )
+            if not rows:
+                raise ValueError(f"Product candidate not found: {candidate_id}")
+            owner_title = rows[0].get("product_title") or "candidate"
+        else:
+            owner_id = opportunity_id
+            owner_field = "opportunity_id"
+            rows = db(
+                "agent_opportunities", "GET", None,
+                "select=id,opportunity_title&id=eq."
+                + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
+            )
+            if not rows:
+                raise ValueError(f"Opportunity not found: {opportunity_id}")
+            owner_title = rows[0].get("opportunity_title") or "topic"
+
         # Only agent-generated drafts are eligible. Premium refreshes are limited
         # to informational Pins; ordinary render tasks fill missing images only.
         pin_filter = (
-            f"select=id,title,creative_angle&product_candidate_id=eq.{urllib.parse.quote(str(candidate_id), safe='')}"
-            "&agent_generated=eq.true&status=eq.draft&order=created_at.asc"
+            f"select=id,title,creative_angle,image_url&{owner_field}=eq."
+            + urllib.parse.quote(owner_id, safe="")
+            + "&agent_generated=eq.true&status=eq.draft&order=created_at.asc"
         )
-        if (task.get("input") or {}).get("regenerate_existing"):
+        if options.get("regenerate_existing"):
             pin_filter += "&pin_type=eq.informational"
+        all_owner_pins = db("pinterest_pins", "GET", None, pin_filter) or []
+        if options.get("regenerate_existing"):
+            pins = all_owner_pins
+            variant_offset = 0
         else:
-            pin_filter += "&image_url=is.null"
-        pins = db("pinterest_pins", "GET", None, pin_filter)
+            # Continue after already-rendered images so a retry never reuses
+            # variant zero for the next still-empty draft.
+            variant_offset = sum(1 for row in all_owner_pins if row.get("image_url"))
+            pins = [row for row in all_owner_pins if not row.get("image_url")]
         rendered = 0
-        for index, pin in enumerate(pins or []):
-            public_url = upload_pin_asset(candidate_id, pin, index)
-            db("pinterest_pins", "PATCH", {"image_url": public_url}, f"id=eq.{pin['id']}")
-            rendered += 1
+        for index, pin in enumerate(pins):
+            public_url = upload_pin_asset(owner_id, pin, variant_offset + index)
+            updated = db(
+                "pinterest_pins", "PATCH", {"image_url": public_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&status=eq.draft&image_url=is.null",
+            )
+            if updated:
+                rendered += 1
         db("agent_tasks", "PATCH", {
             "status": "completed",
             "result": {
-                "candidate_id": candidate_id,
+                owner_field: owner_id,
                 "graphics_rendered": rendered,
-                "retry_count": (task.get("input") or {}).get("retry_count", 0),
+                "retry_count": options.get("retry_count", 0),
             },
             "error_message": None,
             "completed_at": now(),
         }, f"id=eq.{task['id']}")
-        log(task["id"], "pin_graphics_rendered", {"candidate_id": candidate_id, "graphics_rendered": rendered})
-        print(f"[{now()}] Rendered {rendered} Pin graphics for {candidates[0]['product_title']}")
+        log(task["id"], "pin_graphics_rendered", {
+            owner_field: owner_id, "graphics_rendered": rendered,
+        })
+        print(f"[{now()}] Rendered {rendered} Pin graphics for {owner_title}")
     except Exception as exc:
         error_message = str(exc)[:1500]
         retry_status, retry_input = next_render_attempt(task.get("input") or {})
@@ -1594,6 +1628,84 @@ def run_once() -> bool:
 
 
 
+def missing_pin_render_owners(pins: list[dict]) -> list[dict]:
+    """Group image-less draft Pins by the owner ID accepted by upload_pin_asset."""
+    owners = set()
+    for pin in pins:
+        candidate_id = str(pin.get("product_candidate_id") or "").strip()
+        opportunity_id = str(pin.get("opportunity_id") or "").strip()
+        if candidate_id:
+            owners.add(("candidate_id", candidate_id))
+        elif opportunity_id:
+            owners.add(("opportunity_id", opportunity_id))
+    return [
+        {"owner_field": field, "owner_id": owner_id}
+        for field, owner_id in sorted(owners)
+    ]
+
+
+def ensure_missing_pin_render_tasks() -> dict:
+    """Recover candidate- and opportunity-linked draft Pins missing images.
+
+    A failed render task is not retried in a tight loop. Once its six-hour
+    cooldown expires, one new task is queued for that owner. Existing pending
+    or in-progress tasks always prevent duplicate work.
+    """
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,product_candidate_id,opportunity_id&agent_generated=eq.true"
+        "&status=eq.draft&image_url=is.null"
+        "&or=(product_candidate_id.not.is.null,opportunity_id.not.is.null)&limit=1000",
+    ) or []
+    owners = missing_pin_render_owners(pins)
+    queued = 0
+    cooling_down = 0
+    already_pending = 0
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=6)).isoformat()
+    for owner in owners:
+        owner_field = owner["owner_field"]
+        owner_id = owner["owner_id"]
+        encoded_id = urllib.parse.quote(owner_id, safe="")
+        json_key = "candidate_id" if owner_field == "candidate_id" else "opportunity_id"
+        pending = db(
+            "agent_tasks", "GET", None,
+            "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)"
+            "&input->>" + json_key + "=eq." + encoded_id + "&limit=1",
+        ) or []
+        if pending:
+            already_pending += 1
+            continue
+        recent = db(
+            "agent_tasks", "GET", None,
+            "select=id&task_type=eq.pin_render&status=in.(completed,failed)"
+            "&input->>" + json_key + "=eq." + encoded_id
+            + "&completed_at=gte." + urllib.parse.quote(cutoff, safe=":") + "&limit=1",
+        ) or []
+        if recent:
+            cooling_down += 1
+            continue
+        db("agent_tasks", "POST", {
+            "task_type": "pin_render",
+            "status": "pending",
+            "input": {
+                json_key: owner_id,
+                "requested_from": "automatic_missing_image_recovery",
+                "retry_count": 0,
+            },
+        })
+        queued += 1
+    result = {
+        "missing_image_pins": len(pins),
+        "owners_checked": len(owners),
+        "tasks_queued": queued,
+        "already_pending": already_pending,
+        "cooling_down": cooling_down,
+    }
+    if queued:
+        print(f"[{now()}] Queued recovery rendering for {queued} owners with missing Pin images")
+    return result
+
+
 def ensure_daily_pin_plan() -> None:
     """Assign the generated topic batches to the rolling publishing calendar."""
     from datetime import date
@@ -1888,6 +2000,7 @@ def main() -> None:
                 ensure_scheduled_pinterest_trends_scan()
                 ensure_scheduled_pin_analytics_sync()
                 ensure_daily_topic_pin_generation()
+                ensure_missing_pin_render_tasks()
                 ensure_daily_pin_plan()
                 ensure_premium_pin_graphics()
                 last_schedule_check = time.time()

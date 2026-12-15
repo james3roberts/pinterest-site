@@ -36,6 +36,28 @@ def _tokens(value: str) -> set[str]:
     return {irregular.get(w, w) for w in normalized}
 
 
+
+# Product nouns that should appear in an image title when the query names one.
+# This intentionally favors fewer relevant photos over a larger batch of
+# loosely related people, places, or decorative images.
+_PRODUCT_ANCHORS = {
+    "gift", "shoe", "boot", "sneaker", "glove", "sock", "bed", "collar",
+    "leash", "toy", "bag", "backpack", "purse", "wallet", "organizer",
+    "jacket", "coat", "sweater", "shirt", "pant", "jean", "dress",
+    "blanket", "pillow", "mattress", "chair", "desk", "lamp", "watch",
+    "headphone", "earbud", "camera", "bottle", "tumbler", "mug",
+    "lunchbox", "cooler", "tent", "stroller", "carrier", "vacuum",
+    "tool", "drill", "saw", "ladder", "grill", "pan", "pot",
+}
+
+
+def _has_product_anchor_in_title(query: str, title: str) -> bool:
+    """Reject metadata-only keyword matches when the image title misses the product."""
+    query_tokens = _tokens(query)
+    title_tokens = _tokens(title)
+    anchors = query_tokens & _PRODUCT_ANCHORS
+    return not anchors or bool(anchors & title_tokens)
+
 def _search(query: str) -> list[dict]:
     key = re.sub(r"\s+", " ", query.strip().lower())
     now = time.monotonic()
@@ -123,6 +145,8 @@ def _search(query: str) -> list[dict]:
             str(tag.get("name") or "") for tag in (item.get("tags") or [])
             if isinstance(tag, dict)
         )
+        if not _has_product_anchor_in_title(query, title):
+            continue
         matched = wanted & _tokens(" ".join((title, tags)))
         # Multi-word product searches need two meaningful matches; a generic
         # subject-only photo (dog) must not pass for a product (dog beds).
@@ -167,17 +191,37 @@ def find_openverse_photo(query: str, variant: int = 0) -> dict:
     candidates = [cleaned]
     if core_query and core_query.casefold() != cleaned.casefold():
         candidates.append(core_query)
+    # Expand only to close product-specific phrases. This improves variety
+    # without falling back to broad, unrelated category photography.
+    query_tokens = _tokens(core_query or cleaned)
+    expansions = []
+    if "gift" in query_tokens:
+        expansions.extend(("gift box", "wrapped gift", "gift packaging"))
+    if "shoe" in query_tokens or "sneaker" in query_tokens:
+        expansions.extend(("walking shoes", "running shoes", "sneakers shoes"))
+    if "glove" in query_tokens:
+        expansions.extend(("winter gloves", "work gloves", "leather gloves"))
+    if "bed" in query_tokens:
+        expansions.extend(("dog bed", "pet bed"))
+    if "bag" in query_tokens or "backpack" in query_tokens:
+        expansions.extend(("tote bag", "travel bag", "lunch bag"))
+    candidates.extend(expansions)
+
     results = []
+    seen_urls = set()
     for candidate in dict.fromkeys(x for x in candidates if x):
-        results = _search(candidate)
-        if results:
-            break
+        for item in _search(candidate):
+            image_url = str(item.get("image_url") or "")
+            if image_url and image_url not in seen_urls:
+                seen_urls.add(image_url)
+                results.append(item)
     if not results or variant < 0:
         raise OpenverseImageError(
             f"Only {len(results)} suitable non-Wikimedia Openverse photos matched '{query}'."
         )
-    # Cycle only when the provider returns fewer photos than the Pin batch;
-    # otherwise use a different ranked photograph for each Pin.
+    # Prefer a distinct relevant photo for every Pin. If the provider has
+    # fewer suitable photos than the batch, reuse only after exhausting the
+    # distinct results; the renderer still varies layout/crop by Pin variant.
     item = results[variant % len(results)]
     request = urllib.request.Request(
         item["image_url"],
