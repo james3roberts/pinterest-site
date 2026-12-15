@@ -60,6 +60,13 @@ class OpenverseImageSearchTests(unittest.TestCase):
         request_url = urlopen.call_args.args[0].full_url
         self.assertIn("excluded_source=wikimedia", request_url)
 
+    def test_rejects_attribution_required_license(self):
+        payload = {"results": [result("Dog sleeping on a bed", license_name="by")]}
+        with patch.object(openverse_images.urllib.request, "urlopen",
+                          return_value=FakeResponse(json.dumps(payload).encode())):
+            rows = openverse_images._search("dog beds")
+        self.assertEqual(rows, [])
+
     def test_rejects_subject_only_match_for_multiword_product(self):
         payload = {"results": [result("White Dog", source="stocksnap")]}
         payload["results"][0]["tags"] = [{"name": "dog"}]
