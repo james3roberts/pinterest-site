@@ -12,10 +12,16 @@ export default function SiteLayout() {
             JRC <span className="text-orange-600">Gear Guide</span>
           </Link>
 
-          <nav className="flex gap-8 text-sm font-medium">
+          <nav className="flex items-center gap-6 text-sm font-medium">
             <NavLink to="/guides" className={navLinkClass}>
               Guides
             </NavLink>
+            <Link
+              to="/admin/login"
+              className="rounded-lg bg-orange-600 px-4 py-2 font-semibold text-white transition hover:bg-orange-700"
+            >
+              Admin Login
+            </Link>
           </nav>
         </div>
       </header>
