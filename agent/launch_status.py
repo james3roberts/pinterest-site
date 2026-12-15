@@ -13,7 +13,7 @@ def collect_status(db_call) -> dict:
     ) or []
     pins = db_call(
         "pinterest_pins", "GET", None,
-        "select=id,title,pin_type,status,image_url,destination_url,created_at"
+        "select=id,title,description,pin_type,status,image_url,destination_url,created_at"
         "&order=created_at.desc&limit=30",
     ) or []
 
