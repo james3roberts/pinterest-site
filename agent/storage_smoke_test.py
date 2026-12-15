@@ -35,12 +35,19 @@ def storage_round_trip(base_url: str, key: str, opener=urllib.request.urlopen) -
             response.read()
         uploaded = True
 
+        public_url = f"{base}/storage/v1/object/public/jrc-pins/{encoded_path}"
+        public_request = urllib.request.Request(public_url, method="GET")
+        with opener(public_request, timeout=20) as response:
+            public_actual = response.read()
+        if public_actual != payload:
+            raise RuntimeError("Storage probe public read-back did not match the uploaded bytes.")
+
         read_url = f"{base}/storage/v1/object/authenticated/jrc-pins/{encoded_path}"
         read_request = urllib.request.Request(read_url, headers=headers, method="GET")
         with opener(read_request, timeout=20) as response:
             actual = response.read()
         if actual != payload:
-            raise RuntimeError("Storage probe read-back did not match the uploaded bytes.")
+            raise RuntimeError("Storage probe authenticated read-back did not match the uploaded bytes.")
 
         delete = urllib.request.Request(object_url, headers=headers, method="DELETE")
         with opener(delete, timeout=20) as response:
@@ -72,7 +79,7 @@ def main() -> int:
     except Exception as exc:
         print(f"FAIL: Supabase Storage upload/read/delete check failed: {type(exc).__name__}: {str(exc)[:500]}")
         return 1
-    print("PASS: Supabase Storage upload, authenticated read-back, and delete succeeded.")
+    print("PASS: Supabase Storage upload, public read, authenticated read-back, and delete succeeded.")
     print("Temporary probe removed: " + path)
     return 0
 
