@@ -766,6 +766,29 @@ def process_topic_pin_drafts(task: dict) -> None:
                 value = str(term or "").strip()
                 if value and value.casefold() not in {item.casefold() for item in related_searches}:
                     related_searches.append(value)
+        # Recover older image-less drafts before creating another batch. If the
+        # image provider is temporarily unavailable, leave these drafts intact
+        # and fail this task without adding more unfinished Pins.
+        pending_existing = [
+            pin for pin in existing
+            if not pin.get("image_url")
+            and pin.get("id")
+            and pin.get("status") in (None, "draft")
+        ]
+        for pin in pending_existing:
+            image_url = upload_pin_asset(opportunity_id, pin, 0)
+            updated = db(
+                "pinterest_pins", "PATCH", {"image_url": image_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&status=eq.draft&image_url=is.null",
+            )
+            if not updated:
+                raise RuntimeError(
+                    "An older topic Pin changed before its image could be saved; "
+                    "stopping this batch to avoid creating more unfinished Pins."
+                )
+            pin["image_url"] = image_url
+
         known = {str(row.get("title") or "").strip().casefold() for row in existing}
         drafts = build_daily_topic_pin_drafts(
             opportunity["opportunity_title"], related_searches=related_searches,
