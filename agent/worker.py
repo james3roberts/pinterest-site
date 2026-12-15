@@ -1151,7 +1151,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
     # Search the topic itself; generated headlines make image matching too narrow.
     photo_query = topic_name or pin.get("title") or ""
-    photo = find_openverse_photo(photo_query, variant=0)
+    photo = find_openverse_photo(photo_query, variant=variant)
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
