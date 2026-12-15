@@ -1227,18 +1227,24 @@ def process_pin_render(task: dict) -> None:
         # Only agent-generated drafts are eligible. Premium refreshes are limited
         # to informational Pins; ordinary render tasks fill missing images only.
         pin_filter = (
-            f"select=id,title,creative_angle&{owner_field}=eq."
+            f"select=id,title,creative_angle,image_url&{owner_field}=eq."
             + urllib.parse.quote(owner_id, safe="")
             + "&agent_generated=eq.true&status=eq.draft&order=created_at.asc"
         )
         if options.get("regenerate_existing"):
             pin_filter += "&pin_type=eq.informational"
+        all_owner_pins = db("pinterest_pins", "GET", None, pin_filter) or []
+        if options.get("regenerate_existing"):
+            pins = all_owner_pins
+            variant_offset = 0
         else:
-            pin_filter += "&image_url=is.null"
-        pins = db("pinterest_pins", "GET", None, pin_filter)
+            # Continue after already-rendered images so a retry never reuses
+            # variant zero for the next still-empty draft.
+            variant_offset = sum(1 for row in all_owner_pins if row.get("image_url"))
+            pins = [row for row in all_owner_pins if not row.get("image_url")]
         rendered = 0
-        for index, pin in enumerate(pins or []):
-            public_url = upload_pin_asset(owner_id, pin, index)
+        for index, pin in enumerate(pins):
+            public_url = upload_pin_asset(owner_id, pin, variant_offset + index)
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": public_url},
                 "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
