@@ -22,6 +22,7 @@ export default function PinReview() {
   const [reconcilePinId, setReconcilePinId] = useState("");
   const [manualPinUrls, setManualPinUrls] = useState({});
   const [copyNotice, setCopyNotice] = useState("");
+  const [manualPackageEdits, setManualPackageEdits] = useState({});
   const [touchStartX, setTouchStartX] = useState(null);
   const [topicSuggestion, setTopicSuggestion] = useState("");
   const [suggestionBusy, setSuggestionBusy] = useState(false);
@@ -79,6 +80,16 @@ export default function PinReview() {
   }
   function value(pin, field) {
     return forms[pin.id]?.[field] ?? pin[field] ?? "";
+  }
+  function manualPackage(pin) {
+    return manualPackageEdits[pin.id] ?? buildManualPinPackage({
+      title: value(pin, "title"),
+      description: value(pin, "description"),
+      keywords: pin.keywords,
+      destinationUrl: value(pin, "destination_url"),
+      boardName: boardForPin(pin),
+      informational: isInformationalPin(pin),
+    });
   }
   function suggestedBoardForPin(pin) {
     const primary = boardForTopic(value(pin, "title"));
@@ -378,8 +389,11 @@ export default function PinReview() {
             {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">Destination: {pin.destination_url}</p>}
             <label className="mt-3 block text-xs text-stone-500">Pinterest link after posting (optional, helps track performance)</label>
             <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste the Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm" />
+            <label className="mt-3 block text-xs font-semibold text-stone-700">Editable Pinterest copy package
+              <textarea rows="9" value={manualPackage(pin)} onChange={(event) => setManualPackageEdits((current) => ({ ...current, [pin.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-3 text-sm font-normal text-stone-800" />
+            </label>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => copyPinText(buildManualPinPackage({ title: pin.title, description: pin.description, destinationUrl: pin.destination_url, boardName: boardForPin(pin), informational: isInformationalPin(pin) }), "Full Pin package")} className="min-h-11 rounded-lg bg-stone-900 px-3 text-sm font-bold text-white">Copy all details</button>
+              <button type="button" onClick={() => copyPinText(manualPackage(pin), "Full Pin package")} className="min-h-11 rounded-lg bg-stone-900 px-3 text-sm font-bold text-white">Copy all details</button>
               <a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-700">Open image to save</a>
             </div>
             <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-11 w-full rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">I posted this Pin</button>
@@ -397,12 +411,15 @@ export default function PinReview() {
               <section className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
                 <h2 className="font-bold text-stone-900">Manual upload package</h2>
                 <p className="mt-1 text-xs text-stone-600">Use these details to create the Pin in Pinterest while API public publishing is unavailable. {isInformationalPin(pin) ? "This informational Pin does not need a destination link." : "Check the retailer destination before posting."}</p>
+                <label className="mt-3 block text-xs font-semibold text-stone-700">Editable Pinterest copy package
+                  <textarea rows="9" value={manualPackage(pin)} onChange={(event) => setManualPackageEdits((current) => ({ ...current, [pin.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-blue-200 bg-white p-3 text-sm font-normal text-stone-800" />
+                </label>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" onClick={() => copyPinText(value(pin, "title"), "Title")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy title</button>
                   <button type="button" onClick={() => copyPinText(value(pin, "description"), "Description")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy description</button>
                   {value(pin, "destination_url") && <button type="button" onClick={() => copyPinText(value(pin, "destination_url"), "Destination link")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy destination link</button>}
                   <button type="button" onClick={() => copyPinText(boardForPin(pin), "Board name")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy board</button>
-                  <button type="button" onClick={() => copyPinText(buildManualPinPackage({ title: value(pin, "title"), description: value(pin, "description"), destinationUrl: value(pin, "destination_url"), boardName: boardForPin(pin), informational: isInformationalPin(pin) }), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
+                  <button type="button" onClick={() => copyPinText(manualPackage(pin), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
                   {value(pin, "image_url") && <a href={value(pin, "image_url")} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-blue-300 bg-white px-3 text-sm font-semibold">Open image to save</a>}
                 </div>
                 <label className="mt-3 block text-xs font-semibold text-stone-700">Pinterest Pin URL after upload (optional)
