@@ -6,7 +6,9 @@ from launch_status import collect_status
 
 class LaunchStatusTests(unittest.TestCase):
     def test_counts_review_ready_and_incomplete_drafts(self):
+        calls = []
         def db(table, method="GET", payload=None, query=""):
+            calls.append((table, query))
             if table == "agent_tasks":
                 return [{"task_type": "topic_pin_drafts", "status": "completed"}]
             return [
@@ -29,6 +31,8 @@ class LaunchStatusTests(unittest.TestCase):
         self.assertEqual(report["approved_ready_count"], 1)
         self.assertEqual(report["missing_image_count"], 1)
         self.assertEqual(report["missing_commercial_destination_count"], 1)
+        pin_query = next(query for table, query in calls if table == "pinterest_pins")
+        self.assertIn("limit=1000", pin_query)
 
     def test_empty_database_is_a_valid_status(self):
         report = collect_status(lambda *args: [])
