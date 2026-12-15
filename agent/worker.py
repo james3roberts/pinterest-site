@@ -213,7 +213,7 @@ from daily_topic_strategy import choose_active_topics
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import request_trends_token
-from commons_images import find_commons_photo
+from openverse_images import find_openverse_photo
 
 
 def collect_google_trends() -> list[dict]:
@@ -766,6 +766,18 @@ def process_topic_pin_drafts(task: dict) -> None:
                 value = str(term or "").strip()
                 if value and value.casefold() not in {item.casefold() for item in related_searches}:
                     related_searches.append(value)
+        # Recover earlier image-less drafts before creating another batch. If the
+        # image provider is temporarily unavailable, the task fails here and no
+        # additional drafts are inserted; the next scheduled run can retry them.
+        for pin in existing:
+            if pin.get("image_url") or not pin.get("id") or pin.get("status") not in (None, "draft"):
+                continue
+            image_url = upload_pin_asset(opportunity_id, pin, 0)
+            db(
+                "pinterest_pins", "PATCH", {"image_url": image_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
+            )
+
         known = {str(row.get("title") or "").strip().casefold() for row in existing}
         drafts = build_daily_topic_pin_drafts(
             opportunity["opportunity_title"], related_searches=related_searches,
@@ -789,10 +801,9 @@ def process_topic_pin_drafts(task: dict) -> None:
         ]
         if any(not pin.get("id") for pin in created):
             raise RuntimeError("Pinterest Pin drafts were created, but their IDs were not returned; graphics were not rendered.")
-        all_pins = existing + created
         graphics_rendered = 0
-        for pin in all_pins:
-            if pin.get("image_url") or not pin.get("id") or pin.get("status") not in (None, "draft"):
+        for pin in created:
+            if not pin.get("id"):
                 continue
             image_url = upload_pin_asset(opportunity_id, pin, 0)
             updated = db(
@@ -1139,7 +1150,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
     # Search the topic itself; generated headlines make image matching too narrow.
     photo_query = topic_name or pin.get("title") or ""
-    photo = find_commons_photo(photo_query, variant=0)
+    photo = find_openverse_photo(photo_query, variant=0)
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
