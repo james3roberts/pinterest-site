@@ -49,7 +49,7 @@ def _search(query: str) -> list[dict]:
 
     params = {
         "q": query[:200],
-        "page_size": 40,
+        "page_size": 20,  # Openverse caps anonymous requests at 20 results per page.
         "license": "cc0,pdm,by",
         "filter_dead": "true",
         "mature": "false",
