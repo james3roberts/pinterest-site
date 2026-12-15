@@ -1137,7 +1137,8 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         opportunity_rows = db("agent_opportunities", "GET", None,
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
-    photo_query = " ".join(part for part in (topic_name, pin.get("title") or "") if part).strip()
+    # Search the topic itself; generated headlines make image matching too narrow.
+    photo_query = topic_name or pin.get("title") or ""
     photo = find_commons_photo(photo_query, variant=0)
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))

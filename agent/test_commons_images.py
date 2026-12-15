@@ -45,21 +45,24 @@ class CommonsImageSearchTests(unittest.TestCase):
     def test_search_accepts_relevant_cc0_and_public_domain_photos_only(self):
         payload = {"query": {"pages": [
             file_page("File:Dog on a bed.jpg", "CC0", "A dog sleeping on a bed"),
-            file_page("File:Dog on a bed attribution.jpg", "CC BY 4.0", "A dog sleeping on a bed"),
+            file_page("File:Dog on a bed attribution.jpg", "CC BY 4.0", "A dog sleeping on a bed", attribution_required="true"),
             file_page("File:Dog bed restricted.jpg", "CC0", "A dog sleeping on a bed", restrictions="personality"),
             file_page("File:Mountain landscape.jpg", "CC0", "A mountain landscape"),
         ]}}
         commons_images._CACHE.clear()
+        commons_images._CACHE_EXPIRES.clear()
         with patch.object(commons_images.urllib.request, "urlopen",
                           return_value=FakeResponse(json.dumps(payload).encode("utf-8"))):
             results = commons_images._search("dog beds")
-        self.assertEqual(len(results), 1)
+        self.assertEqual(len(results), 2)
         self.assertEqual(results[0]["license"], "CC0")
         self.assertEqual(results[0]["creator"], "Jane Photographer")
+        self.assertEqual(results[1]["license"], "CC BY 4.0")
         self.assertIn("commons.wikimedia.org", results[0]["source_url"])
 
     def test_search_results_are_cached_per_topic(self):
         commons_images._CACHE.clear()
+        commons_images._CACHE_EXPIRES.clear()
         payload = {"query": {"pages": []}}
         with patch.object(commons_images.urllib.request, "urlopen",
                           return_value=FakeResponse(json.dumps(payload).encode("utf-8"))) as request:
