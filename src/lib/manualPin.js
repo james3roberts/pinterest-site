@@ -30,7 +30,7 @@ export function buildManualPinPackage({ title, description, keywords = [], desti
     String(title || ""),
     ...(Array.isArray(keywords) ? keywords : []),
   ].join(" ");
-  const stopWords = new Set(["about", "after", "before", "best", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "tips", "what", "when", "with", "your"]);
+  const stopWords = new Set(["about", "after", "before", "best", "buying", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
   const tags = [...new Set(sourceTerms.toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
