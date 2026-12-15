@@ -23,11 +23,11 @@ test("manual package includes editable title, description, hashtags, destination
     destinationUrl: "https://example.com/lunch-bags",
     boardName: "Everyday Buying Guides",
   });
-  assert.match(result, /TITLE\\nInsulated Lunch Bags/);
-  assert.match(result, /DESCRIPTION\\nCompare the details before choosing\\./);
-  assert.match(result, /HASHTAGS\\n#insulated #lunch #bags/);
-  assert.match(result, /DESTINATION\\nhttps:\/\/example\\.com\/lunch-bags/);
-  assert.match(result, /BOARD\\nEveryday Buying Guides/);
+  assert.ok(result.includes("TITLE\\nInsulated Lunch Bags"));
+  assert.ok(result.includes("DESCRIPTION\\nCompare the details before choosing."));
+  assert.ok(result.includes("HASHTAGS\\n#insulated #lunch #bags"));
+  assert.ok(result.includes("DESTINATION\\nhttps://example.com/lunch-bags"));
+  assert.ok(result.includes("BOARD\\nEveryday Buying Guides"));
 });
 
 test("manual package clearly labels a link-free informational Pin", () => {
@@ -35,7 +35,7 @@ test("manual package clearly labels a link-free informational Pin", () => {
     title: "Title", description: "Useful details",
     boardName: "Everyday Buying Guides", informational: true,
   });
-  assert.match(result, /DESTINATION\\nNo link \\(informational Pin\\)/);
+  assert.ok(result.includes("DESTINATION\\nNo link (informational Pin)"));
 });
 
 test("daily informational slot takes precedence over a legacy pin type", () => {
