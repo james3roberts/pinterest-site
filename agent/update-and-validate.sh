@@ -40,6 +40,10 @@ echo "Checking the live Supabase schema and Storage configuration..."
 "$PYTHON" agent/preflight.py
 
 echo
+echo "Verifying Supabase Storage can upload, read, and remove a temporary probe..."
+"$PYTHON" agent/storage_smoke_test.py
+
+echo
 echo "Installing or restarting the JRC worker service..."
 bash agent/install-user-service.sh
 
