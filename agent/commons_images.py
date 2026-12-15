@@ -7,11 +7,14 @@ import json
 import re
 import urllib.parse
 import urllib.request
+import time
 
 from PIL import Image
 
 API = "https://commons.wikimedia.org/w/api.php"
 _CACHE: dict[str, list[dict]] = {}
+_CACHE_EXPIRES: dict[str, float] = {}
+_NEXT_SEARCH_AT = 0.0
 
 
 class CommonsImageError(RuntimeError):
@@ -46,8 +49,13 @@ def _metadata(ext: dict, key: str) -> str:
 
 def _search(query: str) -> list[dict]:
     key = re.sub(r"\s+", " ", query.strip().lower())
-    if key in _CACHE:
+    now = time.monotonic()
+    if key in _CACHE and (_CACHE[key] or now < _CACHE_EXPIRES.get(key, 0.0)):
         return _CACHE[key]
+    global _NEXT_SEARCH_AT
+    wait = _NEXT_SEARCH_AT - now
+    if wait > 0:
+        time.sleep(min(wait, 8.0))
     params = urllib.parse.urlencode({
         "action": "query",
         "format": "json",
@@ -56,7 +64,7 @@ def _search(query: str) -> list[dict]:
         "generator": "search",
         "gsrsearch": query[:180],
         "gsrnamespace": 6,
-        "gsrlimit": 20,
+        "gsrlimit": 30,
         "prop": "imageinfo",
         "iiprop": "url|extmetadata|size|mime",
         "iiurlwidth": 1600,
@@ -70,15 +78,33 @@ def _search(query: str) -> list[dict]:
             "Accept": "application/json",
         },
     )
-    try:
-        with urllib.request.urlopen(request, timeout=25) as response:
-            raw = response.read(2 * 1024 * 1024 + 1)
-        if len(raw) > 2 * 1024 * 1024:
-            raise CommonsImageError("Wikimedia Commons search response exceeded the size limit")
-        payload = json.loads(raw.decode("utf-8"))
-        pages = (payload.get("query") or {}).get("pages") or []
-    except Exception as exc:
-        raise CommonsImageError(f"Wikimedia Commons image search failed: {exc}") from exc
+    last_error = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                raw = response.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                raise CommonsImageError("Wikimedia Commons search response exceeded the size limit")
+            payload = json.loads(raw.decode("utf-8"))
+            pages = (payload.get("query") or {}).get("pages") or []
+            _NEXT_SEARCH_AT = time.monotonic() + 2.0
+            break
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            if exc.code != 429 or attempt == 2:
+                break
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                delay = max(3.0, min(30.0, float(retry_after)))
+            except (TypeError, ValueError):
+                delay = 5.0 * (attempt + 1)
+            _NEXT_SEARCH_AT = time.monotonic() + delay
+            time.sleep(delay)
+        except Exception as exc:
+            last_error = exc
+            break
+    if last_error is not None:
+        raise CommonsImageError(f"Wikimedia Commons image search failed: {last_error}") from last_error
 
     wanted = _tokens(query)
     ranked = []
@@ -89,16 +115,19 @@ def _search(query: str) -> list[dict]:
         info = info_rows[0]
         ext = info.get("extmetadata") or {}
         license_name = _metadata(ext, "LicenseShortName")
-        license_key = license_name.casefold()
-        # Only accept CC0 or public-domain works; avoid attribution/share-alike
-        # and any work with a known non-copyright restriction.
-        if "cc0" not in license_key and "public domain" not in license_key:
+        license_key = license_name.casefold().replace("-", " ").replace("_", " ")
+        # Allow CC0/public domain and CC BY only. Exclude NonCommercial,
+        # NoDerivatives, and ShareAlike licenses from this composite artwork.
+        is_cc0_or_pd = "cc0" in license_key or "public domain" in license_key
+        is_cc_by = bool(re.search(r"\bcc\s*by\b", license_key)) and not any(
+            term in license_key for term in ("nc", "nd", "sa", "noncommercial", "noderivatives", "sharealike")
+        )
+        if not (is_cc0_or_pd or is_cc_by):
             continue
         attribution_required = _metadata(ext, "AttributionRequired").casefold()
-        if attribution_required in {"true", "yes", "1"}:
-            continue
-        copyrighted = _metadata(ext, "Copyrighted").casefold()
-        if copyrighted in {"true", "yes", "1"}:
+        creator = _metadata(ext, "Artist")
+        attribution = _metadata(ext, "Attribution")
+        if attribution_required in {"true", "yes", "1"} and not (creator or attribution):
             continue
         restrictions = _metadata(ext, "Restrictions").casefold()
         if restrictions and restrictions not in {"none", "no restrictions", "[]"}:
@@ -115,7 +144,7 @@ def _search(query: str) -> list[dict]:
         title = _plain(page.get("title") or "").removeprefix("File:")
         description = _metadata(ext, "ImageDescription") or _metadata(ext, "ObjectName")
         overlap = len(wanted & _tokens(" ".join((title, description))))
-        if wanted and overlap < min(2, len(wanted)):
+        if wanted and overlap < 1:
             continue
         ranked.append((overlap, min(width * height, 20_000_000), {
             "image_url": image_url,
@@ -131,12 +160,24 @@ def _search(query: str) -> list[dict]:
         }))
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
     _CACHE[key] = [row[2] for row in ranked]
+    _CACHE_EXPIRES[key] = time.monotonic() + (6 * 60 * 60 if ranked else 20 * 60)
     return _CACHE[key]
 
 
 def find_commons_photo(query: str, variant: int = 0) -> dict:
     """Return a validated CC0/public-domain photo and its source/license metadata."""
-    results = _search(query)
+    candidates = [re.sub(r"\s+", " ", str(query or "").strip())]
+    words = [w for w in candidates[0].split() if w.lower() not in {
+        "best", "top", "under", "for", "with", "the", "and", "guide", "ideas",
+        "reviews", "review", "buying", "cheap", "affordable"
+    }]
+    if len(words) > 2:
+        candidates.append(" ".join(words[:2]))
+    results = []
+    for candidate in dict.fromkeys(x for x in candidates if x):
+        results = _search(candidate)
+        if results:
+            break
     if variant < 0 or variant >= len(results):
         raise CommonsImageError(
             f"Only {len(results)} suitable CC0/public-domain photos matched '{query}'."
