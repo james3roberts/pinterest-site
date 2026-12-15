@@ -343,8 +343,8 @@ class PinterestAnalyticsSyncTests(unittest.TestCase):
             requested_urls.append(request)
             return FakeResponse()
 
-        with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": "test-token"}), \\
-             patch.object(worker, "db", side_effect=fake_db), \\
+        with patch.dict("os.environ", {"PINTEREST_ACCESS_TOKEN": "test-token"}), \
+             patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker.urllib.request, "urlopen", side_effect=fake_urlopen):
             result = worker.sync_pinterest_pin_analytics()
 
