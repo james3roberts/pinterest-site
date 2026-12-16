@@ -2087,12 +2087,21 @@ def main() -> None:
     while True:
         try:
             if time.time() - last_schedule_check >= 300:
-                ensure_scheduled_pinterest_trends_scan()
-                ensure_scheduled_pin_analytics_sync()
-                ensure_daily_topic_pin_generation()
-                ensure_missing_pin_render_tasks()
-                ensure_daily_pin_plan()
-                ensure_premium_pin_graphics()
+                # A failure in one optional scheduler must not suppress the
+                # remaining schedulers (especially commercial Pin production).
+                schedule_steps = (
+                    ensure_scheduled_pinterest_trends_scan,
+                    ensure_scheduled_pin_analytics_sync,
+                    ensure_daily_topic_pin_generation,
+                    ensure_missing_pin_render_tasks,
+                    ensure_daily_pin_plan,
+                    ensure_premium_pin_graphics,
+                )
+                for schedule_step in schedule_steps:
+                    try:
+                        schedule_step()
+                    except Exception as exc:
+                        print(f"[{now()}] Scheduler {schedule_step.__name__} failed; continuing: {exc}")
                 last_schedule_check = time.time()
             worked = run_once()
             if not worked:
