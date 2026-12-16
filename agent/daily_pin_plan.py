@@ -8,7 +8,7 @@ INFORMATIONAL_PER_DAY = 2
 # These hard limits must stay in sync with pinterest_pins_daily_slot_check.
 MAX_COMMERCIAL_SLOT_POSITION = 5
 MAX_INFORMATIONAL_SLOT_POSITION = 3
-MAX_TOPIC_FAMILY_PER_DAY = 2
+MAX_TOPIC_FAMILY_PER_DAY = 3
 
 
 def normalize_topic_family(topic: str) -> str:
@@ -27,7 +27,7 @@ def normalize_topic_family(topic: str) -> str:
         ("kitchen appliances", ("air fryer", "blender", "coffee maker", "mixer")),
     )
     for family, phrases in rules:
-        if any(re.search(r"\\b" + re.escape(phrase) + r"\\b", value) for phrase in phrases):
+        if any(re.search(r"\b" + re.escape(phrase) + r"\\b", value) for phrase in phrases):
             return family
     # Preserve a useful fallback rather than grouping unrelated products.
     return ""

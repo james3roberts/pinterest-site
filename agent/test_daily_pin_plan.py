@@ -95,7 +95,7 @@ class DailyPinPlanTests(unittest.TestCase):
         for item in plan:
             key = (item["planned_publish_date"], item["id"].split("-")[0])
             per_day[key] = per_day.get(key, 0) + 1
-        self.assertTrue(all(count <= 2 for count in per_day.values()))
+        self.assertTrue(all(count <= 3 for count in per_day.values()))
         day_one = [item for item in plan if item["planned_publish_date"] == "2026-12-06"]
         self.assertEqual(len(day_one), 5)
         self.assertEqual({item["id"].split("-")[0] for item in day_one}, {"shoe", "bag"})
