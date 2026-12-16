@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BOARD_NAMES, boardForTopic, normalizeBoardName } from "./boardStrategy.js";
+import { BOARD_NAMES, KNOWN_EXISTING_BOARDS, boardDescriptionForName, boardForTopic, normalizeBoardName } from "./boardStrategy.js";
 
 test("reuses the three owner-confirmed boards when the market fits", () => {
   assert.equal(boardForTopic("construction work gloves"), "Construction Gear That Works");
@@ -21,12 +21,12 @@ test("unknown markets receive a topic-specific board rather than a forced generi
   assert.equal(boardForTopic("something unusual"), "Something unusual Buying Guides");
 });
 
-test("the review UI can select every recommended board", () => {
+test("the review UI can select every recommended board and explain board creation", () => {
   assert.ok(BOARD_NAMES.includes("Construction Gear That Works"));
   assert.ok(BOARD_NAMES.includes("Small Space Home Organization"));
   assert.ok(BOARD_NAMES.includes("Affordable Home Upgrades & Decor"));
   assert.ok(BOARD_NAMES.includes("Insulated Lunch Bags & Coolers"));
-  assert.ok(BOARD_NAMES.includes("Walking Shoes & Comfort Footwear"));
+  assert.ok(BOARD_NAMES.includes("Walking Shoes & Comfort Footwear"));\n  assert.equal(KNOWN_EXISTING_BOARDS.length, 3);\n  assert.ok(boardDescriptionForName("Insulated Lunch Bags & Coolers").includes("Insulated lunch bags"));
 });
 
 test("gift audience matching uses whole words", () => {
