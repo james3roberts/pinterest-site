@@ -69,9 +69,8 @@ class DailyTopicSchedulerTests(unittest.TestCase):
                 return []
             if table == "pinterest_pins" and method == "GET" and "created_at=gte." in query:
                 return [
-                    {"id": f"commercial-{index}", "pin_type": "commercial",
-                     "destination_url": f"https://retailer.example/item/{index}"}
-                    for index in range(10)
+                    {"id": f"commercial-{index}", "pin_type": "commercial"}
+                    for index in range(4)
                 ]
             if table in {"pinterest_pins", "pinterest_pin_analytics"} and method == "GET":
                 return []

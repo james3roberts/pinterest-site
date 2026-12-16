@@ -166,6 +166,35 @@ class InformationalPinBudgetTests(unittest.TestCase):
         self.assertFalse(any(table == "agent_tasks" and method == "POST"
                              for table, method, _, _ in calls))
 
+    def test_informational_inventory_does_not_suppress_commercial_topic_generation(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{"id": "topic-1", "opportunity_title": "Dog Beds",
+                         "niche": "pets", "status": "approved", "score": 82}]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table == "pinterest_pins" and method == "GET" and "pin_type=eq.commercial" in query:
+                return []
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "info-1", "opportunity_id": "topic-1",
+                         "status": "draft", "pin_type": "informational"}]
+            if table == "pinterest_pin_analytics" and method == "GET":
+                return []
+            if table == "agent_tasks" and method == "POST":
+                return [{"id": "created-task"}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        self.assertEqual(result["tasks_queued"], 1)
+        task = next(payload for table, method, payload, _ in calls
+                    if table == "agent_tasks" and method == "POST")
+        self.assertGreaterEqual(task["input"]["daily_target"], 1)
+
     def test_generation_only_fills_the_remaining_performance_based_inventory(self):
         calls = []
 

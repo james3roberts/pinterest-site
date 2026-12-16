@@ -1795,7 +1795,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "reason": "The daily commercial Pin budget has been reached."}
     pins = db(
         "pinterest_pins", "GET", None,
-        "select=id,opportunity_id,status&opportunity_id=not.is.null"
+        "select=id,opportunity_id,status,pin_type&opportunity_id=not.is.null"
         "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)&limit=3000",
     ) or []
     # Count unpublished inventory so the agent does not create a fresh batch
@@ -1805,6 +1805,8 @@ def ensure_daily_topic_pin_generation() -> dict:
         "draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown",
     }
     for pin in pins:
+        if str(pin.get("pin_type") or "commercial").casefold() != "commercial":
+            continue
         if str(pin.get("status") or "").casefold() not in outstanding_statuses:
             continue
         topic_id = str(pin.get("opportunity_id") or "")
