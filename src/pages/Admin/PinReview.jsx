@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, boardForTopic } from "../../lib/boardStrategy";
-import { buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "../../lib/manualPin";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "../../lib/manualPin";
 import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 export default function PinReview() {
@@ -134,6 +134,16 @@ export default function PinReview() {
   }
   function value(pin, field) {
     return forms[pin.id]?.[field] ?? pin[field] ?? "";
+  }
+  function manualPinFields(pin) {
+    return buildManualPinFields({
+      title: value(pin, "title"),
+      description: value(pin, "description"),
+      keywords: pin.keywords,
+      destinationUrl: value(pin, "destination_url"),
+      boardName: boardForPin(pin),
+      informational: isInformationalPin(pin),
+    });
   }
   function manualPackage(pin) {
     return manualPackageEdits[pin.id] ?? buildManualPinPackage({
@@ -509,13 +519,13 @@ export default function PinReview() {
             {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">Destination: {pin.destination_url}</p>}
             <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (required for analytics)</label>
             <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm" />
-            <label className="mt-3 block text-xs font-semibold text-stone-700">Editable Pinterest copy package
-              <textarea rows="9" value={manualPackage(pin)} onChange={(event) => setManualPackageEdits((current) => ({ ...current, [pin.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-3 text-sm font-normal text-stone-800" />
-            </label>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => copyManualPackage(pin)} className="min-h-11 rounded-lg bg-stone-900 px-3 text-sm font-bold text-white">Copy details & mark copied</button>
+              <button type="button" onClick={() => copyPinText(manualPinFields(pin).title, "Title")} className="min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold">1 · Copy title</button>
+              <button type="button" onClick={() => { const fields = manualPinFields(pin); copyPinText([fields.description, fields.hashtags].filter(Boolean).join("\n\n"), "Description + hashtags"); }} className="min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold">2 · Copy description</button>
+              {value(pin, "destination_url") && <button type="button" onClick={() => copyPinText(value(pin, "destination_url"), "Destination link")} className="min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold">3 · Copy link</button>}
+              <button type="button" onClick={() => copyPinText(manualPinFields(pin).boardName, "Board name")} className="min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-semibold">Copy board name</button>
               <a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-700">Open image to save</a>
-              <button type="button" onClick={() => markManualPackageCopied(pin)} className="col-span-2 min-h-10 rounded-lg border border-sky-200 text-sm font-semibold text-sky-800">I copied it manually — move to awaiting upload</button>
+              <button type="button" onClick={() => markManualPackageCopied(pin)} className="min-h-11 rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">I copied all fields — awaiting upload</button>
             </div>
             <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-11 w-full rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">I posted this Pin</button>
           </article>
