@@ -4,6 +4,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, boardForTopic } from "../../lib/boardStrategy";
 import { buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "../../lib/manualPin";
+import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
@@ -26,11 +27,14 @@ export default function PinReview() {
   const [touchStartX, setTouchStartX] = useState(null);
   const [topicSuggestion, setTopicSuggestion] = useState("");
   const [suggestionBusy, setSuggestionBusy] = useState(false);
+  const [analyticsRows, setAnalyticsRows] = useState([]);
+  const [analyticsError, setAnalyticsError] = useState("");
+  const [analyticsSyncBusy, setAnalyticsSyncBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
-    const [historyResult, feedbackResult] = await Promise.all([
+    const [historyResult, feedbackResult, analyticsResult] = await Promise.all([
       supabase.from("pinterest_pins")
         .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
         .in("status", ["queued", "publishing", "publish_failed", "publish_unknown", "published", "manual_published"])
@@ -38,6 +42,9 @@ export default function PinReview() {
       supabase.from("agent_decision_feedback")
         .select("id,pin_id,opportunity_id,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at")
         .not("pin_id", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
+      supabase.from("pinterest_pin_analytics")
+        .select("pin_id,pinterest_pin_id,period_start,period_end,metrics,fetched_at")
+        .order("fetched_at", { ascending: false }).limit(1000),
     ]);
 
     if (historyResult.error || feedbackResult.error) {
@@ -68,6 +75,8 @@ export default function PinReview() {
     const nextPins = [...reviewPins, ...(historyResult.data || [])];
     setPins(nextPins);
     setFeedback(feedbackResult.data || []);
+    setAnalyticsRows(analyticsResult.error ? [] : (analyticsResult.data || []));
+    setAnalyticsError(analyticsResult.error?.message || "");
     const articleIds = [...new Set(nextPins.map((pin) => pin.article_id).filter(Boolean))];
     if (articleIds.length) {
       const { data: articleRows, error: articleError } = await supabase
@@ -78,6 +87,28 @@ export default function PinReview() {
     setLoading(false);
   }, [feedbackWindow]);
   useEffect(() => { load(); }, [load]);
+
+  const analyticsSummary = summarizePinterestPinAnalytics(analyticsRows);
+  const analyticsPins = latestPinterestPinAnalytics(analyticsRows)
+    .map((row) => ({
+      ...row,
+      pin: pins.find((pin) => pin.id === row.pin_id),
+      metrics: readPinterestPinMetrics(row.metrics),
+    }))
+    .sort((a, b) => b.metrics.outboundClicks - a.metrics.outboundClicks);
+
+  async function queueAnalyticsSync() {
+    setAnalyticsSyncBusy(true);
+    setError("");
+    const { error: taskError } = await supabase.from("agent_tasks").insert({
+      task_type: "pin_analytics_sync",
+      status: "pending",
+      input: { requested_from: "pin_review_dashboard" },
+    });
+    if (taskError) setError("Could not queue Pinterest analytics refresh: " + taskError.message);
+    else setNotice("Pinterest analytics refresh queued. New numbers will appear after the worker finishes.");
+    setAnalyticsSyncBusy(false);
+  }
 
   async function submitTopicSuggestion() {
     const suggestion = topicSuggestion.trim();
@@ -387,6 +418,31 @@ export default function PinReview() {
         <div className="flex justify-end">
           <button type="button" onClick={load} disabled={loading} className="min-h-10 rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-700 disabled:opacity-50">{loading ? "Refreshing…" : "Refresh queue"}</button>
         </div>
+        <section className="mx-auto w-full max-w-5xl rounded-xl border border-stone-200 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 className="font-bold text-stone-900">Pinterest performance</h2><p className="mt-1 text-xs text-stone-500">Latest 90-day organic snapshot per Pin. Repeated syncs are not double-counted.</p></div>
+            <button type="button" onClick={queueAnalyticsSync} disabled={analyticsSyncBusy} className="min-h-10 rounded-lg border border-stone-300 px-3 text-sm font-semibold disabled:opacity-50">{analyticsSyncBusy ? "Queueing…" : "Refresh analytics"}</button>
+          </div>
+          {analyticsError ? <p className="mt-3 text-sm text-amber-700">Analytics table could not be read: {analyticsError}</p> : <>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {[
+                ["Tracked Pins", analyticsSummary.pinCount],
+                ["Impressions", analyticsSummary.impressions],
+                ["Outbound clicks", analyticsSummary.outboundClicks],
+                ["Saves", analyticsSummary.saves],
+                ["Pin clicks", analyticsSummary.pinClicks],
+              ].map(([label, amount]) => <div key={label} className="rounded-lg bg-stone-50 p-3"><p className="text-xs text-stone-500">{label}</p><p className="mt-1 text-lg font-bold tabular-nums text-stone-900">{Number(amount).toLocaleString()}</p></div>)}
+            </div>
+            <p className="mt-2 text-xs text-stone-500">Outbound click rate: {analyticsSummary.impressions ? ((analyticsSummary.outboundClicks / analyticsSummary.impressions) * 100).toFixed(2) + "%" : "—"}</p>
+            {analyticsPins.length ? <div className="mt-3 space-y-2">
+              <h3 className="text-sm font-bold text-stone-800">Top Pins by outbound clicks</h3>
+              {analyticsPins.slice(0, 5).map((item) => <div key={item.pin_id} className="flex items-start justify-between gap-3 border-t border-stone-100 pt-2 text-sm">
+                <div className="min-w-0"><p className="font-semibold text-stone-800">{item.pin?.title || "Pinterest Pin"}</p><p className="text-xs text-stone-500">{item.pin?.board_name || "Board not recorded"} · {item.metrics.impressions.toLocaleString()} impressions · {item.metrics.saves.toLocaleString()} saves</p></div>
+                <p className="shrink-0 font-bold tabular-nums text-stone-900">{item.metrics.outboundClicks.toLocaleString()} clicks</p>
+              </div>)}
+            </div> : <p className="mt-3 text-sm text-stone-500">No Pin analytics snapshots yet. After posting, save the Pinterest Pin URL in the upload record, then use Refresh analytics.</p>}
+          </>}
+        </section>
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pins for review…</p> : (
           <section className="mx-auto w-full max-w-5xl rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             {(() => {
