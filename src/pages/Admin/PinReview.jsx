@@ -515,7 +515,7 @@ export default function PinReview() {
             <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-[55vh] w-full object-contain" />
             <h3 className="mt-3 font-bold text-stone-900">{pin.title}</h3>
             <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
-            <p className="mt-2 text-xs text-stone-500">Board: {boardForPin(pin)}</p>
+            <p className="mt-2 text-xs text-stone-500">Board: {boardForPin(pin)}</p><p className="mt-1 text-xs text-stone-500">Copy each field into its matching Pinterest box. Save the image, select this board, then mark the fields copied below.</p>
             {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">Destination: {pin.destination_url}</p>}
             <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (required for analytics)</label>
             <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm" />
@@ -566,7 +566,7 @@ export default function PinReview() {
                 </label>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" onClick={() => copyPinText(value(pin, "title"), "Title")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy title</button>
-                  <button type="button" onClick={() => copyPinText(value(pin, "description"), "Description")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy description</button>
+                  <button type="button" onClick={() => { const fields = manualPinFields(pin); copyPinText([fields.description, fields.hashtags].filter(Boolean).join("\n\n"), "Description + hashtags"); }} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy description + hashtags</button>
                   {value(pin, "destination_url") && <button type="button" onClick={() => copyPinText(value(pin, "destination_url"), "Destination link")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy destination link</button>}
                   <button type="button" onClick={() => copyPinText(boardForPin(pin), "Board name")} className="min-h-10 rounded-lg bg-white px-3 text-sm font-semibold">Copy board</button>
                   <button type="button" onClick={() => copyPinText(manualPackage(pin), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
