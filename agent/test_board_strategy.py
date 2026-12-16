@@ -55,7 +55,7 @@ class BoardStrategyTests(unittest.TestCase):
     def test_unknown_topics_propose_a_dedicated_board(self):
         plan = board_plan_for_topic("something unusual")
         self.assertEqual(plan["action"], "CREATE PUBLIC BOARD")
-        self.assertEqual(plan["board_name"], "something unusual Buying Guides")
+        self.assertEqual(plan["board_name"], "Something Unusual Buying Guides")
         self.assertIn("something unusual", plan["description"].lower())
 
 
