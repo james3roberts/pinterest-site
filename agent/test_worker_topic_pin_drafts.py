@@ -44,7 +44,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         with patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "build_pin_drafts", return_value=drafts) as build, \
              patch.object(worker, "upload_pin_asset", return_value="https://example.test/pin.png") as upload:
-            worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1"}})
+            worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1", "daily_target": 2}})
 
         self.assertEqual(len(inserted), 2)
         self.assertTrue(all(row["pin_type"] == "commercial" for row in inserted))
