@@ -51,7 +51,7 @@ def main() -> int:
         encoded = ",".join(opportunity_ids)
         rows = worker.db(
             "agent_opportunities", "GET", None,
-            "select=id,niche,opportunity_title,score,evidence,source_urls,last_seen_at"
+            "select=id,niche,opportunity_title,score,score_explanation,evidence,source_urls,last_seen_at"
             f"&id=in.({encoded})&limit=200",
         ) or []
         opportunities = {str(row["id"]): row for row in rows}
@@ -65,6 +65,11 @@ def main() -> int:
 
     for index, pin in enumerate(pins, 1):
         opp = opportunities.get(str(pin.get("opportunity_id")), {})
+        score_explanation = opp.get("score_explanation")
+        if isinstance(score_explanation, (dict, list)):
+            explanation_text = json.dumps(score_explanation, ensure_ascii=False)
+        else:
+            explanation_text = str(score_explanation or "")
         evidence = opp.get("evidence")
         if isinstance(evidence, (dict, list)):
             evidence_text = json.dumps(evidence, ensure_ascii=False)
@@ -84,7 +89,8 @@ def main() -> int:
         print(f"KEYWORDS: {', '.join(pin.get('keywords') or []) if isinstance(pin.get('keywords'), list) else pin.get('keywords') or '(none)'}")
         print(f"RESEARCH TOPIC: {opp.get('opportunity_title') or '(opportunity record not linked)'}")
         print(f"NICHE: {opp.get('niche') or '(not recorded)'}")
-        print(f"RELEVANCE / OPPORTUNITY SCORE: {opp.get('score') if opp.get('score') is not None else '(not recorded)'}")
+        print(f"RELEVANCE / OPPORTUNITY SCORE: {opp.get('score') if opp.get('score') is not None else '(not recorded)'} / 100")
+        print(f"WHY THIS SCORED: {explanation_text[:1800] if explanation_text else '(no score explanation stored)'}")
         print(f"RESEARCH EVIDENCE: {evidence_text[:1800] if evidence_text else '(no evidence stored)'}")
         if sources:
             print("SOURCES:")
