@@ -8,6 +8,27 @@ test("commercial Pins require a destination before manual upload", () => {
   assert.equal(canManuallyPublishPin({ ...pin, destination_url: "https://amazon.com/s?k=example" }), true);
 });
 
+test("manual upload rejects non-HTTPS images and destinations", () => {
+  const base = {
+    pin_type: "commercial", title: "Title", description: "Description",
+    image_url: "https://example.com/pin.png",
+    destination_url: "https://example.com/product",
+  };
+  assert.equal(canManuallyPublishPin({ ...base, image_url: "http://example.com/pin.png" }), false);
+  assert.equal(canManuallyPublishPin({ ...base, destination_url: "javascript:alert(1)" }), false);
+  assert.equal(canManuallyPublishPin({ ...base, destination_url: "https://user:pass@example.com/product" }), false);
+});
+
+test("informational manual upload allows no destination but validates one when supplied", () => {
+  const base = {
+    pin_type: "informational", title: "Title", description: "Description",
+    image_url: "https://example.com/pin.png",
+  };
+  assert.equal(canManuallyPublishPin(base), true);
+  assert.equal(canManuallyPublishPin({ ...base, destination_url: "https://example.com/reference" }), true);
+  assert.equal(canManuallyPublishPin({ ...base, destination_url: "javascript:alert(1)" }), false);
+});
+
 test("informational Pins can be manually uploaded without a destination", () => {
   const pin = { pin_type: "informational", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
   assert.equal(isInformationalPin(pin), true);

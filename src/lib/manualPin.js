@@ -14,14 +14,27 @@ export function isInformationalPin(pin = {}) {
   return String(pin.daily_slot || pin.pin_type || "").toLowerCase() === "informational";
 }
 
+function isHttpsUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && Boolean(url.hostname)
+      && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 export function canManuallyPublishPin(pin = {}) {
   const hasCoreContent = Boolean(
     String(pin.title || "").trim()
     && String(pin.description || "").trim()
-    && String(pin.image_url || "").trim()
+    && isHttpsUrl(pin.image_url)
   );
   if (!hasCoreContent) return false;
-  return isInformationalPin(pin) || Boolean(String(pin.destination_url || "").trim());
+  const destination = String(pin.destination_url || "").trim();
+  if (isInformationalPin(pin)) return !destination || isHttpsUrl(destination);
+  return isHttpsUrl(destination);
 }
 
 export function buildManualPinPackage({ title, description, keywords = [], destinationUrl, boardName, informational = false }) {
