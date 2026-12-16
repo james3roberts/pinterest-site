@@ -5,7 +5,7 @@ import worker
 
 
 class PinterestTopicPinDraftTests(unittest.TestCase):
-    def test_approved_opportunity_creates_photo_backed_commercial_pins_with_non_affiliate_search_links(self):
+    def test_approved_opportunity_creates_buyer_oriented_commercial_pins_with_non_affiliate_search_links(self):
         inserted = []
         image_updates = []
         task_updates = []
@@ -32,22 +32,25 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             return [{"id": "ok"}]
 
         drafts = [
-            {"title": "Dog Beds: Quick Checklist", "description": "Compare fit and materials.",
-             "creative_angle": "Quick reference", "pin_type": "informational", "status": "draft",
-             "destination_url": None, "keywords": ["dog beds"], "agent_generated": True,
+            {"title": "What to Check Before Buying Dog Beds", "description": "Compare pet size, support, cover cleaning, and materials before choosing.",
+             "creative_angle": "Buying checklist", "pin_type": "commercial", "status": "draft",
+             "destination_url": None, "keywords": ["dog beds", "buying guide"], "agent_generated": True,
              "board_name": "Pet Essentials"},
-            {"title": "Dog Beds: Questions to Ask", "description": "Think about comfort and cleaning.",
-             "creative_angle": "Planning checklist", "pin_type": "informational", "status": "draft",
-             "destination_url": None, "keywords": ["dog beds"], "agent_generated": True,
+            {"title": "Dog Beds: 5 Details Worth Comparing", "description": "Compare dimensions, support, removable covers, materials, and available sizes.",
+             "creative_angle": "Feature comparison", "pin_type": "commercial", "status": "draft",
+             "destination_url": None, "keywords": ["dog beds", "product comparison"], "agent_generated": True,
              "board_name": "Pet Essentials"},
         ]
         with patch.object(worker, "db", side_effect=fake_db), \
-             patch.object(worker, "build_daily_topic_pin_drafts", return_value=drafts), \
+             patch.object(worker, "build_pin_drafts", return_value=drafts) as build, \
              patch.object(worker, "upload_pin_asset", return_value="https://example.test/pin.png") as upload:
-            worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1"}})
+            worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1", "daily_target": 2}})
 
         self.assertEqual(len(inserted), 2)
         self.assertTrue(all(row["pin_type"] == "commercial" for row in inserted))
+        self.assertTrue(all("buy" in row["title"].casefold() or "compar" in row["title"].casefold() for row in inserted))
+        self.assertEqual(build.call_args.args[0], "Dog Beds")
+        self.assertEqual(build.call_args.kwargs["max_drafts"], 5)
         self.assertTrue(all(row["destination_url"] == "https://www.amazon.com/s?k=Dog+Beds" for row in inserted))
         self.assertTrue(all(row.get("product_candidate_id") is None for row in inserted))
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
@@ -56,6 +59,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertEqual(task_updates[-1]["status"], "completed")
         self.assertEqual(task_updates[-1]["result"]["pin_drafts_present"], 2)
         self.assertIn("Non-affiliate Amazon search destination", task_updates[-1]["result"]["destination_policy"])
+        self.assertIn("buyer-oriented comparison copy", task_updates[-1]["result"]["destination_policy"])
 
 
     def test_upload_pin_asset_passes_requested_photo_variant_to_openverse(self):
