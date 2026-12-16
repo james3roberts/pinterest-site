@@ -3,6 +3,7 @@ name: Agent scoring tests
 on:
   push:
     branches:
+      - main
       - agent-foundation
       - pinterest-related-search-discovery
     paths:
@@ -14,6 +15,7 @@ on:
       - ".github/workflows/agent-tests.yml"
   pull_request:
     branches:
+      - main
       - agent-foundation
       - pinterest-related-search-discovery
     paths:
