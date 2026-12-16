@@ -38,7 +38,7 @@ def main() -> int:
     parser.add_argument("--hours", type=int, default=36, help="freshness window (default: 36 hours)")
     args = parser.parse_args()
     worker.load_env()
-    since = (datetime.now(timezone.utc) - timedelta(hours=max(1, args.hours))).isoformat()
+    since = (datetime.now(timezone.utc) - timedelta(hours=max(1, args.hours))).isoformat().replace("+00:00", "Z")
     pins = worker.db(
         "pinterest_pins", "GET", None,
         "select=id,title,description,image_url,destination_url,status,created_at,"
