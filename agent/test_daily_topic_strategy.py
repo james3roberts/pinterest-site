@@ -80,5 +80,29 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         self.assertEqual(result[0]["performance"]["outbound_clicks"], 5)
 
 
+    def test_suppresses_near_duplicate_audience_and_condition_variants(self):
+        opportunities = [
+            {"id": "men", "opportunity_title": "Walking shoes for men", "niche": "Footwear", "status": "approved", "score": 100},
+            {"id": "seniors", "opportunity_title": "Walking shoes for seniors", "niche": "Footwear", "status": "approved", "score": 99},
+            {"id": "plantar", "opportunity_title": "Walking shoes for plantar fasciitis", "niche": "Footwear", "status": "approved", "score": 98},
+            {"id": "beds", "opportunity_title": "Orthopedic dog beds", "niche": "Pets", "status": "approved", "score": 90},
+        ]
+
+        result = choose_active_topics(opportunities, [], [])
+
+        self.assertEqual([row["id"] for row in result], ["men", "beds"])
+
+    def test_keeps_distinct_gift_audiences_and_product_types(self):
+        opportunities = [
+            {"id": "men", "opportunity_title": "Gift ideas for men", "niche": "Gifts", "status": "approved", "score": 100},
+            {"id": "women", "opportunity_title": "Gift ideas for women", "niche": "Gifts", "status": "approved", "score": 99},
+            {"id": "organizers", "opportunity_title": "Travel jewelry organizers", "niche": "Travel", "status": "approved", "score": 98},
+        ]
+
+        result = choose_active_topics(opportunities, [], [])
+
+        self.assertEqual([row["id"] for row in result], ["men", "women", "organizers"])
+
+
 if __name__ == "__main__":
     unittest.main()
