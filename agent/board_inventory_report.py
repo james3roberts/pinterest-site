@@ -74,7 +74,7 @@ def main() -> int:
         print(f"\n{status}: {name}")
         if actual_name and actual_name != name:
             print(f"  Pinterest's actual board name: {actual_name}")
-        if status != "EXACT PUBLIC BOARD EXISTS":
+        if status in {"CREATE PUBLIC BOARD", "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED"}:
             print(f"  Suggested description: {board_description(name)}")
         for pin in rows:
             print(f"  - {pin.get('title') or '(untitled Pin)'}")
