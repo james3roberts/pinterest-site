@@ -21,7 +21,8 @@ export function boardForTopic(topic = "") {
   if (/\b(?:skincare|skin care|makeup|serum|shampoo|beauty|hair care)\b/.test(value)) return "Beauty & Personal Care Finds";
   if (/\b(?:fitness|exercise|hiking|camping|outdoor|running|bike|bikes)\b/.test(value)) return "Outdoor & Fitness Gear";
   const cleaned = String(topic || "").replace(/^\s*(?:best|top|cheap|affordable)\s+/i, "").trim().replace(/[|: -]+$/g, "");
-  return cleaned ? `${cleaned.charAt(0).toUpperCase()}${cleaned.slice(1)} Buying Guides` : "Everyday Buying Guides";
+  const title = cleaned.split(/\s+/).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  return title ? `${title} Buying Guides` : "Everyday Buying Guides";
 }
 
 export { normalizeBoardName };
