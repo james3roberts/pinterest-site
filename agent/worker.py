@@ -1191,7 +1191,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         "alt_text": (
             f"Photo: {photo['title']} by {photo['creator']} ({photo['license']}; "
             f"{photo['license_url']}); source {photo['source_url']}"
-            if photo else f"Original JRC topic illustration for {pin.get('title') or topic_name}"
+            if photo else f"JRC Gear Guide Pin graphic v2: original topic illustration for {pin.get('title') or topic_name}"
         ),
         "mime_type": "image/png",
         "file_size": len(content),
@@ -1579,7 +1579,7 @@ def ensure_premium_pin_graphics() -> dict:
             )
             if updated:
                 refreshed += 1
-                alt_by_url[new_url] = "Photo: refreshed from Openverse"
+                alt_by_url[new_url] = "JRC Gear Guide Pin graphic v2: refreshed original artwork or licensed photo"
         except Exception as exc:
             errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
     if refreshed:
