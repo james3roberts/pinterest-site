@@ -25,7 +25,37 @@ SEED_QUERIES = (
     "best gifts for women",
     "best gifts for men",
     "best garden tools",
+    # Specific buyer problems and product subtypes help surface opportunities
+    # that broad trend/category seeds can miss. These are experiments, not
+    # evidence that the query has meaningful volume or purchase demand.
+    "best walking shoes for standing all day",
+    "best wide width walking shoes",
+    "best waterproof walking shoes",
+    "best orthopedic dog beds for large dogs",
+    "best washable dog beds",
+    "best cooling dog beds",
+    "best crossbody handbags for travel",
+    "best cordless drill for homeowners",
+    "best wireless earbuds for small ears",
+    "best compact air fryer for small kitchens",
+    "best backpack for commuting",
+    "best winter work gloves",
 )
+
+OUTLIER_SEED_QUERIES = frozenset({
+    "best walking shoes for standing all day",
+    "best wide width walking shoes",
+    "best waterproof walking shoes",
+    "best orthopedic dog beds for large dogs",
+    "best washable dog beds",
+    "best cooling dog beds",
+    "best crossbody handbags for travel",
+    "best cordless drill for homeowners",
+    "best wireless earbuds for small ears",
+    "best compact air fryer for small kitchens",
+    "best backpack for commuting",
+    "best winter work gloves",
+})
 
 
 def parse_google_suggest(payload: object, seed: str) -> list[str]:
@@ -74,8 +104,15 @@ def collect_google_suggestions(seeds: tuple[str, ...] = SEED_QUERIES) -> list[di
                     "source": "Google Autocomplete Suggestions",
                     "metadata": {
                         "discovery_type": "autocomplete_expansion",
+                        "seed_type": (
+                            "outlier_seed_expansion"
+                            if seed in OUTLIER_SEED_QUERIES
+                            else "baseline_category_seed"
+                        ),
                         "seed_query": seed,
-                        "evidence_limit": "suggestion_only_no_volume_or_purchase_confirmation",
+                        "evidence_limit": (
+                            "suggestion_only_no_volume_or_purchase_confirmation"
+                        ),
                     },
                 })
         except Exception:
