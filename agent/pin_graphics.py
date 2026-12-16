@@ -249,14 +249,23 @@ def render_pin_png(title: str, angle: str, variant: int = 0, photo_bytes: bytes 
     draw.text((78, max(420, y + 18)), "A practical guide to choosing with confidence",
               font=_font(22), fill=p["muted"])
 
-    # Use a real, license-cleared photograph. Never substitute abstract shapes.
+    # Prefer a matching, reusable photo when one is available. External image
+    # providers are best-effort: a temporary outage must not stop original Pin
+    # production. The fallback is a topic-specific illustration drawn locally.
+    hero_box = (68, 550, 932, 965)
+    if photo_bytes:
+        try:
+            hero = Image.open(io.BytesIO(photo_bytes)).convert("RGB")
+            hero = ImageOps.fit(hero, (864, 415), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+            mask = Image.new("L", (864, 415), 0)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, 863, 414), radius=42, fill=255)
+            image.paste(hero, (68, 550), mask)
+        except (OSError, ValueError):
+            photo_bytes = b""
     if not photo_bytes:
-        raise ValueError("A matching, reusable photograph is required before a Pin can be rendered.")
-    hero = Image.open(io.BytesIO(photo_bytes)).convert("RGB")
-    hero = ImageOps.fit(hero, (864, 415), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
-    mask = Image.new("L", (864, 415), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, 863, 414), radius=42, fill=255)
-    image.paste(hero, (68, 550), mask)
+        draw.rounded_rectangle(hero_box, radius=42, fill=p["soft"],
+                               outline=(224, 219, 209), width=2)
+        _illustration(draw, title, p, int(variant or 0))
 
     # Useful, topic-specific checklist in a clean card with ample spacing.
     draw.rounded_rectangle((68, 1000, 932, 1335), radius=34, fill=p["panel"],
