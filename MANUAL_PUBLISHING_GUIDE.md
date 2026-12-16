@@ -1,95 +1,118 @@
 # JRC Market Hunter — Manual Publishing Guide
 
-This guide covers the current Trial-access workflow. It does not require Pinterest Standard API access or affiliate approval.
+This guide matches the current `main` branch workflow. It is for manual public posting while Pinterest API access is Trial. It does not require Standard API access or affiliate approval.
 
-## 1. Start the worker (Ubuntu computer)
+## 1. Update the local computer safely
 
-After pulling the latest `agent-foundation` branch, run:
+The working app is now on `main`. Do not use the older `agent/update-and-validate.sh` script for this update; it is tied to `agent-foundation`.
+
+From Ubuntu:
 
 ```bash
-cd ~/JRC/pinterest-site && bash ./agent/update-and-validate.sh
+cd ~/JRC/pinterest-site
+git status --short --branch
+git fetch origin
+git switch main 2>/dev/null || git switch --track -c main origin/main
+git pull --ff-only origin main
 ```
 
-Let it finish. A successful run should show:
-- Python compilation and the full worker test suite passed.
-- Supabase schema preflight passed.
-- Supabase Storage upload, public read, authenticated read, and cleanup passed.
-- `jrc-market-hunter.service` is active.
+If Git reports local changes, a branch conflict, or a non-fast-forward condition, stop and keep the output. Do not use `reset --hard`, `git clean`, or overwrite local files.
 
-If a check fails, stop there and keep the complete terminal output. Do not repeatedly rerun the script without fixing the reported problem. Never paste credentials or the contents of `agent/.env` into chat.
+## 2. Apply the one new database migration
 
-## 2. Open the Pin review queue
+In Supabase Dashboard → SQL Editor, run this idempotent migration once:
 
-1. Open the current JRC Market Hunter website and sign in at `/admin/login`.
-2. From the admin dashboard, open **Pin Review & Approval**. The direct route is `/admin/pins`.
-3. The review screen shows one completed draft at a time. Check the actual image, title, description, destination, and suggested board.
+```sql
+ALTER TABLE public.pinterest_pins
+  ADD COLUMN IF NOT EXISTS manual_upload_copied_at TIMESTAMPTZ;
 
-A draft that is still missing a photo, title, description, or (for a commercial Pin) destination will appear under the incomplete-drafts message and cannot be approved yet.
+CREATE INDEX IF NOT EXISTS idx_pinterest_pins_manual_upload_copied
+  ON public.pinterest_pins(manual_upload_copied_at DESC)
+  WHERE status = 'ready' AND manual_upload_copied_at IS NOT NULL;
+```
 
-## 3. Approve or reject
+Do not rerun or manually edit other migrations unless preflight identifies a specific missing migration.
 
-- Tap **YES** (or swipe right) only when the Pin is genuinely good enough to publish.
-- Tap **NO** (or swipe left) to reject it. The quick-review decision is saved as feedback.
-- For a more detailed rejection reason, use **Reject & explain why** in the advanced controls. Choose the main reason and add a note when useful.
+## 3. Validate and identify the actual Pinterest boards
 
-Do not approve a Pin just to clear the queue. Rejections are useful training feedback.
+From the repository root:
 
-## 4. Publish an approved Pin manually
+```bash
+.venv/bin/python agent/preflight.py
+.venv/bin/python agent/board_inventory_report.py
+```
 
-After approval, find **Approved — ready to post**:
+The board report is read-only. It compares the actual boards in the connected Pinterest account with the assigned board for each approved Pin. It labels each assignment as an exact public-board match, alias needing confirmation, private-only board, or a public board that must be created. It also lists drafts separately as **NOT APPROVED — DO NOT POST**.
 
-1. Review the image and copy package again.
-2. Tap **Open image to save** and save the image to your phone or computer.
-3. Tap **Copy all details**. The package contains the title, description, hashtags, destination, and board.
-4. In Pinterest, create a new Pin and upload the saved image.
-5. Paste the title and description, add the destination URL for a commercial Pin, and choose the named board. Create that board in Pinterest first if it does not exist.
-6. Before posting, confirm the destination opens the intended retailer/search page. These are ordinary non-affiliate links unless JRC has separately been approved and an authorized affiliate link is deliberately supplied.
-7. Publish the Pin in Pinterest.
+If the board report says OAuth is missing or expired, use:
 
-Informational Pins may have no destination link. Commercial/shopping Pins must have a destination link.
+```bash
+python3 agent/connect_pinterest.py
+```
 
-## 5. Record the successful upload
+Complete the authorization locally. Never paste the app secret, access token, refresh token, or `agent/.env` into chat. The report requires Pinterest board-read permission. If it cannot verify the account boards, do not guess which board exists; use the report after the connection is fixed.
 
-Back in Market Hunter:
+## 4. Open Market Hunter
 
-1. If possible, paste the new Pin's canonical URL into **Pinterest link after posting**. A URL such as `https://www.pinterest.com/pin/123456789/` is supported. A short `pin.it` share link is not accepted by the current ID parser.
-2. Tap **I posted this Pin**.
-3. Wait for the success message and refresh. The Pin should move into publishing history as **manual_published**.
+Open:
 
-The Pinterest URL is optional for recording the upload, but saving the canonical URL is strongly recommended. It gives the system the Pin ID needed for per-Pin analytics, if the configured Pinterest token has the required analytics access. Do not mark a Pin as posted until it is actually live.
+`https://jrc-pin-site.netlify.app/admin/login`
 
-The current screen presents one approved Pin at a time. After recording it, the next approved Pin should appear.
+Sign in, then open **Pin Review** (route `/admin/pins`). The screen groups the next scheduled review batch by assigned Pinterest board. It may show several Pins at once; it is not a one-Pin-at-a-time queue.
 
-## 6. Two-week test: what to watch
+For each Pin, inspect the actual image, title, description, destination URL, and board. Approve only Pins that meet the quality bar. Reject weak, duplicate, misleading, or visually broken Pins. Incomplete drafts stay out of the approval batch.
 
-The purpose of this test is to learn which Pins attract meaningful outbound traffic, not to maximize the number published.
+If the production page has not deployed yet, use the known PR preview only as a temporary check:
+`https://deploy-preview-28--jrc-pin-site.netlify.app/admin/login`.
+A preview is not the production URL.
 
-Keep a simple daily record from Pinterest Analytics:
-- Date and number of new Pins published.
-- Impressions.
-- Saves.
+## 5. Publish approved Pins manually
+
+After approval, use the **Approved — ready to copy** section. It groups Pins by their assigned board.
+
+For each approved Pin:
+
+1. Confirm its board against the board inventory report. If the report says **CREATE PUBLIC BOARD**, create that exact public board in Pinterest first. If it says **ALIAS MATCH**, confirm the existing board is genuinely the right destination before using it. Never assume an assigned board already exists.
+2. Tap **Open image to save** and save the original Pin image.
+3. Use **1 · Copy title**, **2 · Copy description**, and **3 · Copy link** (commercial Pins only). Use **Copy board** for the exact board name. Paste each item into its matching Pinterest field.
+4. In Pinterest, create a Pin using the saved image. Choose the verified public board. Commercial Pins need their destination URL; informational Pins may omit it.
+5. Open the destination and confirm it is relevant and works before publishing. Ordinary retailer links are allowed; use affiliate links only after JRC is approved by the relevant program and the link is authorized.
+6. Publish the Pin in Pinterest.
+7. Back in Market Hunter, paste the new Pin's canonical URL, for example `https://www.pinterest.com/pin/123456789/`, into **Pinterest Pin URL after posting**.
+8. Tap **I posted this Pin** and wait for the success message. The URL must be a canonical Pinterest Pin URL containing the numeric Pin ID; a shortened `pin.it` link is not accepted by the current parser.
+
+Only tap **I copied all fields — awaiting upload** after all the fields have actually been copied. This moves the package from the new-copy queue to **Copied — awaiting upload**; it does not mean the Pin has been published. You can still enter its canonical URL and tap **I posted this Pin** from the copied section after the Pin is live.
+
+Do not mark a Pin posted before it is live. Manual uploads are recorded separately from API-published Pins.
+
+## 6. Analytics and the two-week test
+
+The analytics panel may show a 90-day organic snapshot after a valid Pinterest Pin ID has been recorded and the account token has the required analytics permissions. Use Pinterest Analytics directly as the source of truth if Market Hunter cannot sync the metrics.
+
+Track daily:
+- New Pins actually published.
+- Impressions and saves.
 - Pin clicks.
 - Outbound clicks.
-- Which topics or individual Pins produced the outbound clicks.
+- Topics and individual Pins producing outbound clicks.
 
-Use outbound clicks as the primary traffic signal. Impressions and saves are useful context, but they are not evidence that someone visited a retailer. Compare results over several days and across topics; do not change direction because of one unusually good or bad day.
+Outbound clicks are the primary traffic signal. Impressions and saves alone do not show that someone visited a retailer. Do not confuse Pinterest outbound clicks with affiliate clicks, purchases, or commissions.
 
-If per-Pin analytics do not appear in Market Hunter, continue using Pinterest Analytics as the source of truth for the test. The local worker can only sync metrics when the Pinterest account token, permissions, and Pin IDs support the requested analytics endpoint.
-
-## 7. Important boundaries during the test
+## 7. Safety rules
 
 - Do not add affiliate links until the relevant affiliate program has approved JRC and the link is authorized.
-- Do not edit or backfill affiliate links into the existing Pins as part of this test.
-- Do not publish a Pin with a broken, irrelevant, or unverified destination.
-- Do not approve weak or duplicate content just to meet a daily number.
-- Do not change worker settings, delete queue records, or rerun failed publishing tasks blindly.
-- Keep the Ubuntu worker running. It checks for work on its normal schedule; the dashboard is for reviewing and recording decisions.
+- Do not backfill affiliate links into older Pins as part of this test.
+- Do not publish broken, irrelevant, or unverified destinations.
+- Do not publish weak Pins just to hit a daily number.
+- Do not delete queue records or blindly retry failed publishing tasks.
+- Do not restart the Ubuntu worker just to use the web review and manual-upload screen. Keep the existing service running normally.
 
 ## Troubleshooting
 
-- **No Pins waiting for review:** use **Check again** or **Refresh drafts**. The worker may still be researching or rendering. Check the terminal's launch-status summary and recent service logs if the queue stays empty.
-- **Drafts still being finished:** read the missing-item labels. A photo or destination may still be missing; do not approve incomplete drafts.
-- **Copy button does not work:** use the displayed text and copy it manually. Browser clipboard permissions can block one-tap copying.
-- **Image will not open or save:** do not publish a screenshot or a different product photo as a substitute. Keep the Pin in the queue and report the failure.
-- **Storage or schema validation fails:** stop and share the error output with secrets removed. Do not paste `.env` values.
-- **Analytics are blank:** first verify the Pin was actually published and its canonical Pinterest URL was recorded. Missing API permission does not mean the Pin has no performance; check Pinterest Analytics directly.
+- **No Pins waiting for review:** refresh the queue. The worker may still be researching or rendering.
+- **Drafts still being finished:** read the missing-item labels. Do not approve incomplete drafts.
+- **Copy button does not work:** use the visible text and copy it manually; browser clipboard permissions can block one-tap copying.
+- **Board report cannot connect:** finish Pinterest OAuth locally and rerun the read-only report. Do not paste credentials into chat.
+- **Image will not open or save:** do not substitute a screenshot or unrelated retailer image. Leave the Pin unpublished.
+- **Preflight fails:** stop and share the error output with secrets removed. Do not paste `.env` values.
+- **Analytics are blank:** verify the Pin is live and its canonical URL was recorded, then check Pinterest Analytics directly. Missing API permission does not mean the Pin has no performance.
