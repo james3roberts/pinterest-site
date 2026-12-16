@@ -123,7 +123,7 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     else:
         cleaned = re.sub(r"^(?:best|top|cheap|affordable)\s+", "", str(topic or "").strip(), flags=re.I)
         cleaned = re.sub(r"\s+", " ", cleaned).strip(" -:|")
-        target = (cleaned[:48].rstrip() + " Buying Guides") if cleaned else "Everyday Buying Guides"
+        target = (cleaned[:48].rstrip().title() + " Buying Guides") if cleaned else "Everyday Buying Guides"
         target = re.sub(r"\s+", " ", target).strip()
         rationale = "No existing JRC board is a clear fit; propose a dedicated board rather than forcing an unrelated assignment."
 
