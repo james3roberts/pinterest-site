@@ -18,7 +18,7 @@ test("new commercial areas receive clear board recommendations", () => {
 });
 
 test("unknown markets receive a topic-specific board rather than a forced generic category", () => {
-  assert.equal(boardForTopic("something unusual"), "Something unusual Buying Guides");
+  assert.equal(boardForTopic("something unusual"), "Something Unusual Buying Guides");
 });
 
 test("the review UI can select every recommended board and explain board creation", () => {
