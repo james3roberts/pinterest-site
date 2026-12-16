@@ -129,6 +129,20 @@ export default function PinReview() {
   function boardForPin(pin) {
     return value(pin, "board_name") || suggestedBoardForPin(pin);
   }
+  function familyForPin(pin) {
+    const text = [value(pin, "title"), pin.creative_angle || "", ...(Array.isArray(pin.keywords) ? pin.keywords : [])].join(" ").toLowerCase();
+    const families = [
+      ["Shoes", /\\b(shoes?|sneakers?|boots?|footwear)\\b/],
+      ["Handbags", /\\b(handbags?|purses?|crossbody)\\b/],
+      ["Kitchen Gadgets", /\\b(air fryers?|blenders?|coffee makers?|mixers?|kitchen gadgets?)\\b/],
+      ["Dog Beds", /\\b(dog beds?|pet beds?)\\b/],
+      ["Luggage", /\\b(luggage|suitcases?|duffels?)\\b/],
+      ["Backpacks", /\\b(backpacks?|rucksacks?)\\b/],
+      ["Headphones & Earbuds", /\\b(headphones?|earbuds?)\\b/],
+      ["Lunch Bags", /\\b(lunch bags?)\\b/],
+    ];
+    return families.find(([, pattern]) => pattern.test(text))?.[0] || boardForPin(pin) || "Other";
+  }
   async function save(pin, ready = false, approvalFromYes = false) {
     const title = value(pin, "title").trim();
     const description = value(pin, "description").trim();
@@ -388,7 +402,7 @@ export default function PinReview() {
                 ? completePins.filter((pin) => pin.planned_publish_date === batchDate)
                 : completePins.slice(0, 5);
               const grouped = dailyBatch.reduce((groups, pin) => {
-                const key = boardForPin(pin) || "Other";
+                const key = familyForPin(pin);
                 (groups[key] ||= []).push(pin);
                 return groups;
               }, {});
@@ -425,7 +439,7 @@ export default function PinReview() {
         {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).reduce((groups, pin) => { const family = boardForPin(pin) || "Other"; (groups[family] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([family, familyPins]) => <section key={family} className="space-y-2">
+          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).reduce((groups, pin) => { const family = familyForPin(pin); (groups[family] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([family, familyPins]) => <section key={family} className="space-y-2">
             <h3 className="border-b border-stone-200 pb-1 text-sm font-bold text-stone-700">{family} <span className="font-normal text-stone-400">({familyPins.length})</span></h3>
             <div className="grid gap-3 md:grid-cols-2">
             {familyPins.map((pin) => (
