@@ -26,7 +26,7 @@ class PremiumPinGraphicsTests(unittest.TestCase):
                       "Winter gloves for construction workers"):
             with self.subTest(topic=topic):
                 raw = render_pin_png(topic, "Buying checklist", 1)
-                self.assertTrue(raw.startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+                self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
     def test_outputs_a_tall_original_pin_image(self):
         raw = render_pin_png(
             "Before You Choose gifts for men under $50: 3 Things to Think About",
