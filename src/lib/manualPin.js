@@ -45,8 +45,8 @@ export function buildManualPinFields({ title, description, keywords = [], destin
   ].join(" ");
   const stopWords = new Set(["about", "after", "before", "best", "buying", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
   const tags = [...new Set(sourceTerms.toLowerCase()
-    .replace(/[^a-z0-9\\s-]/g, " ")
-    .split(/\\s+/)
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
     .map((word) => word.replace(/^-+|-+$/g, ""))
     .filter((word) => word.length > 2 && !stopWords.has(word)))].slice(0, 5);
   return {
@@ -61,11 +61,11 @@ export function buildManualPinFields({ title, description, keywords = [], destin
 export function buildManualPinPackage(args) {
   const fields = buildManualPinFields(args);
   const lines = [
-    `TITLE\\n${fields.title}`,
-    `DESCRIPTION\\n${fields.description}`,
-    `HASHTAGS\\n${fields.hashtags}`,
-    `DESTINATION\\n${fields.destination || (args.informational ? "No link (informational Pin)" : "Not set")}`,
-    `BOARD\\n${fields.boardName}`,
+    `TITLE\n${fields.title}`,
+    `DESCRIPTION\n${fields.description}`,
+    `HASHTAGS\n${fields.hashtags}`,
+    `DESTINATION\n${fields.destination || (args.informational ? "No link (informational Pin)" : "Not set")}`,
+    `BOARD\n${fields.boardName}`,
   ];
-  return lines.join("\\n\\n");
+  return lines.join("\n\n");
 }
