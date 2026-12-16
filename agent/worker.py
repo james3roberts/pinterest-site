@@ -750,21 +750,13 @@ def process_topic_pin_drafts(task: dict) -> None:
         daily_target = min(daily_target, remaining_daily_commercial_pin_budget())
         existing = db(
             "pinterest_pins", "GET", None,
-            "select=id,title,creative_angle,image_url,status&opportunity_id=eq."
+            "select=id,title,creative_angle,image_url,status,pin_type&opportunity_id=eq."
             + urllib.parse.quote(opportunity_id, safe="")
-            + "&agent_generated=eq.true&order=created_at.asc",
+            + "&agent_generated=eq.true&pin_type=eq.commercial&order=created_at.asc",
         ) or []
-        # Recover earlier image-less drafts before creating another batch. If the
-        # image provider is temporarily unavailable, the task fails here and no
-        # additional drafts are inserted; the next scheduled run can retry them.
-        for image_index, pin in enumerate(existing):
-            if pin.get("image_url") or not pin.get("id") or pin.get("status") not in (None, "draft"):
-                continue
-            image_url = upload_pin_asset(opportunity_id, pin, image_index)
-            db(
-                "pinterest_pins", "PATCH", {"image_url": image_url},
-                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
-            )
+        # Only existing commercial Pins participate in duplicate detection.
+        # Image repair is handled by the dedicated render queue; a broken or
+        # legacy informational draft must never block fresh commercial output.
 
         known = {str(row.get("title") or "").strip().casefold() for row in existing}
         # This queue is the commercial topic stream. Use the buyer-oriented
@@ -1162,10 +1154,17 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         opportunity_rows = db("agent_opportunities", "GET", None,
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
-    # Search the topic itself; generated headlines make image matching too narrow.
+    # External photo search is optional. If Openverse is rate-limited,
+    # unavailable, or returns no suitable licensed image, render the original
+    # topic-specific vector artwork locally instead of failing the Pin batch.
     photo_query = topic_name or pin.get("title") or ""
-    photo = find_openverse_photo(photo_query, variant=variant)
-    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
+    photo = None
+    try:
+        photo = find_openverse_photo(photo_query, variant=variant)
+    except Exception as exc:
+        print(f"[{now()}] Optional photo lookup unavailable for {photo_query!r}; using original artwork: {exc}")
+    photo_bytes = (photo or {}).get("content") or b""
+    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo_bytes)
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
     path = f"{candidate_id}/{safe_id}.png"
     url = f"{base}/storage/v1/object/jrc-pins/{path}"
@@ -1189,7 +1188,11 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
         "bucket": "jrc-pins",
         "storage_path": path,
         "public_url": public_url,
-        "alt_text": f"Photo: {photo['title']} by {photo['creator']} ({photo['license']}; {photo['license_url']}); source {photo['source_url']}",
+        "alt_text": (
+            f"Photo: {photo['title']} by {photo['creator']} ({photo['license']}; "
+            f"{photo['license_url']}); source {photo['source_url']}"
+            if photo else f"JRC Gear Guide Pin graphic v2: original topic illustration for {pin.get('title') or topic_name}"
+        ),
         "mime_type": "image/png",
         "file_size": len(content),
     }
@@ -1576,7 +1579,7 @@ def ensure_premium_pin_graphics() -> dict:
             )
             if updated:
                 refreshed += 1
-                alt_by_url[new_url] = "Photo: refreshed from Openverse"
+                alt_by_url[new_url] = "JRC Gear Guide Pin graphic v2: refreshed original artwork or licensed photo"
         except Exception as exc:
             errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
     if refreshed:
@@ -1779,6 +1782,7 @@ def ensure_daily_topic_pin_generation() -> dict:
         "&status=in.(discovered,approved)&order=score.desc&limit=100",
     ) or []
     if not opportunities:
+        print(f"[{now()}] Commercial scheduler: no approved/discovered opportunities found")
         return {"topics_considered": 0, "tasks_queued": 0}
     # Commercial topic batches share a hard daily account-wide limit with product scouts.
     # The execution path rechecks the budget too, so queued tasks cannot overshoot it.
@@ -1787,10 +1791,12 @@ def ensure_daily_topic_pin_generation() -> dict:
         "select=id&task_type=eq.topic_pin_drafts&status=in.(pending,in_progress)&limit=1",
     ) or []
     if pending_topic_tasks:
+        print(f"[{now()}] Commercial scheduler: waiting for existing topic batch {pending_topic_tasks[0].get('id')}")
         return {"topics_considered": len(opportunities), "tasks_queued": 0,
                 "reason": "A commercial topic batch is already pending or in progress."}
     commercial_budget = remaining_daily_commercial_pin_budget()
     if commercial_budget <= 0:
+        print(f"[{now()}] Commercial scheduler: daily commercial Pin budget is exhausted")
         return {"topics_considered": len(opportunities), "tasks_queued": 0,
                 "reason": "The daily commercial Pin budget has been reached."}
     pins = db(
@@ -1883,6 +1889,8 @@ def ensure_daily_topic_pin_generation() -> dict:
     }
     if queued:
         print(f"[{now()}] Queued daily Pin production for {queued} active topics")
+    else:
+        print(f"[{now()}] Commercial scheduler evaluated {len(active)} active topics; none needed a new batch today")
     return result
 
 
@@ -2079,12 +2087,21 @@ def main() -> None:
     while True:
         try:
             if time.time() - last_schedule_check >= 300:
-                ensure_scheduled_pinterest_trends_scan()
-                ensure_scheduled_pin_analytics_sync()
-                ensure_daily_topic_pin_generation()
-                ensure_missing_pin_render_tasks()
-                ensure_daily_pin_plan()
-                ensure_premium_pin_graphics()
+                # A failure in one optional scheduler must not suppress the
+                # remaining schedulers (especially commercial Pin production).
+                schedule_steps = (
+                    ensure_scheduled_pinterest_trends_scan,
+                    ensure_scheduled_pin_analytics_sync,
+                    ensure_daily_topic_pin_generation,
+                    ensure_missing_pin_render_tasks,
+                    ensure_daily_pin_plan,
+                    ensure_premium_pin_graphics,
+                )
+                for schedule_step in schedule_steps:
+                    try:
+                        schedule_step()
+                    except Exception as exc:
+                        print(f"[{now()}] Scheduler {schedule_step.__name__} failed; continuing: {exc}")
                 last_schedule_check = time.time()
             worked = run_once()
             if not worked:

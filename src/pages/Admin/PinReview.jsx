@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
-import { BOARD_NAMES, boardForTopic } from "../../lib/boardStrategy";
+import { BOARD_NAMES, KNOWN_EXISTING_BOARDS, boardDescriptionForName, boardForTopic } from "../../lib/boardStrategy";
 import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "../../lib/manualPin";
 import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
@@ -592,7 +592,12 @@ export default function PinReview() {
                   {BOARD_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
               </label>
-              <p className="mt-1 text-xs text-stone-600">The selected board is saved with this Pin and included in its upload package. API publishing reuses or creates this public board automatically. For manual uploads, create the named board in Pinterest if it does not exist yet.</p>
+              <p className="mt-1 text-xs text-stone-600">{KNOWN_EXISTING_BOARDS.includes(boardForPin(pin)) ? "This matches one of your three existing boards." : "NEW BOARD: if you have not already created it, create this exact public board in Pinterest before uploading."} {boardDescriptionForName(boardForPin(pin))}</p>
+              {suggestedBoardForPin(pin) !== boardForPin(pin) && <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-3">
+                <p className="text-xs text-sky-900"><span className="font-bold">Market Hunter recommendation:</span> {suggestedBoardForPin(pin)}</p>
+                <p className="mt-1 text-xs text-sky-800">{boardDescriptionForName(suggestedBoardForPin(pin))}</p>
+                <button type="button" onClick={() => change(pin.id, "board_name", suggestedBoardForPin(pin))} className="mt-2 min-h-9 rounded-lg border border-sky-300 bg-white px-3 text-xs font-bold text-sky-900">Use recommended board</button>
+              </div>}
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} maxLength={100} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
