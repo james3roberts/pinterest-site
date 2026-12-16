@@ -515,6 +515,7 @@ export default function PinReview() {
             <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-[55vh] w-full object-contain" />
             <h3 className="mt-3 font-bold text-stone-900">{pin.title}</h3>
             <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
+            {manualPinFields(pin).hashtags && <p className="mt-1 text-xs text-stone-500">Hashtags: {manualPinFields(pin).hashtags}</p>}
             <p className="mt-2 text-xs text-stone-500">Board: {boardForPin(pin)}</p><p className="mt-1 text-xs text-stone-500">Copy each field into its matching Pinterest box. Save the image, select this board, then mark the fields copied below.</p>
             {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">Destination: {pin.destination_url}</p>}
             <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (required for analytics)</label>
