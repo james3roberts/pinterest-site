@@ -26,7 +26,8 @@ test("the review UI can select every recommended board and explain board creatio
   assert.ok(BOARD_NAMES.includes("Small Space Home Organization"));
   assert.ok(BOARD_NAMES.includes("Affordable Home Upgrades & Decor"));
   assert.ok(BOARD_NAMES.includes("Insulated Lunch Bags & Coolers"));
-  assert.ok(BOARD_NAMES.includes("Walking Shoes & Comfort Footwear"));\n  assert.equal(KNOWN_EXISTING_BOARDS.length, 3);\n  assert.ok(boardDescriptionForName("Insulated Lunch Bags & Coolers").includes("Insulated lunch bags"));
+  assert.ok(BOARD_NAMES.includes("Walking Shoes & Comfort Footwear"));
+  assert.equal(KNOWN_EXISTING_BOARDS.length, 3);\n  assert.ok(boardDescriptionForName("Insulated Lunch Bags & Coolers").includes("Insulated lunch bags"));
 });
 
 test("gift audience matching uses whole words", () => {
