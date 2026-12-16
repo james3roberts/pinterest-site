@@ -254,7 +254,12 @@ export default function PinReview() {
     setBusy(pin.id); setError(""); setNotice("");
     const manualUrl = manualPinUrls[pin.id]?.trim() || "";
     const verifiedPinterestId = extractPinterestPinId(manualUrl);
-    if (manualUrl && !verifiedPinterestId) {
+    if (!manualUrl) {
+      setError("Paste Pinterest Pin URL after posting so Market Hunter can track impressions, saves, and outbound clicks.");
+      setBusy("");
+      return;
+    }
+    if (!verifiedPinterestId) {
       setError("Enter a valid Pinterest Pin URL, such as https://www.pinterest.com/pin/123456789/.");
       setBusy("");
       return;
@@ -446,8 +451,8 @@ export default function PinReview() {
             <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
             <p className="mt-2 text-xs text-stone-500">Board: {boardForPin(pin)}</p>
             {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">Destination: {pin.destination_url}</p>}
-            <label className="mt-3 block text-xs text-stone-500">Pinterest link after posting (optional, helps track performance)</label>
-            <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste the Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm" />
+            <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (required for analytics)</label>
+            <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm" />
             <label className="mt-3 block text-xs font-semibold text-stone-700">Editable Pinterest copy package
               <textarea rows="9" value={manualPackage(pin)} onChange={(event) => setManualPackageEdits((current) => ({ ...current, [pin.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-3 text-sm font-normal text-stone-800" />
             </label>
@@ -471,8 +476,8 @@ export default function PinReview() {
             <h3 className="mt-2 font-bold">{pin.title}</h3><p className="text-xs text-stone-500">{boardForPin(pin)} · Copied {new Date(pin.manual_upload_copied_at).toLocaleString()}</p>
             <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
             {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">{pin.destination_url}</p>}
-            <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (optional)</label>
-            <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste the Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm"/>
+            <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (required for analytics)</label>
+            <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm"/>
             <div className="mt-2 grid grid-cols-2 gap-2"><button type="button" onClick={() => copyManualPackage(pin)} className="min-h-10 rounded-lg border px-3 text-sm">Copy details again</button><a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-center rounded-lg border px-3 text-sm">Open image</a></div>
             <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-10 w-full rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">I posted this Pin</button>
           </article>)}
