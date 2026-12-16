@@ -26,6 +26,36 @@ export function boardForTopic(topic = "") {
 
 export { normalizeBoardName };
 
+export const KNOWN_EXISTING_BOARDS = [
+  "Construction Gear That Works",
+  "Small Space Home Organization",
+  "Affordable Home Upgrades & Decor",
+];
+
+const BOARD_DESCRIPTIONS = {
+  "Construction Gear That Works": "Practical construction gear, work gloves, jobsite essentials, and tools selected for real work conditions.",
+  "Small Space Home Organization": "Space-saving storage, compact organizers, and practical ways to make small rooms, closets, and homes work better.",
+  "Affordable Home Upgrades & Decor": "Budget-friendly home improvements, renter-friendly upgrades, and affordable decor ideas that make a home feel more finished.",
+  "Gift Ideas for Women": "Useful, thoughtful gift ideas for women across occasions, interests, and practical budgets.",
+  "Gift Ideas for Men": "Useful, thoughtful gift ideas for men across occasions, interests, and practical budgets.",
+  "Gift Ideas for Kids": "Age-aware gift inspiration for kids, focused on useful, fun, and practical ideas.",
+  "Gift Ideas": "Practical gift inspiration, occasion ideas, and useful finds for different people and budgets.",
+  "Dog Beds & Pet Comfort": "Dog beds and pet comfort products, with practical comparisons of sizing, support, materials, and care.",
+  "Insulated Lunch Bags & Coolers": "Insulated lunch bags, food carriers, and compact coolers for work, school, travel, and everyday use.",
+  "Walking Shoes & Comfort Footwear": "Walking shoes and comfort footwear, with practical comparisons of fit, cushioning, traction, and everyday support.",
+  "Winter Gloves & Cold-Weather Gear": "Winter gloves and cold-weather accessories for work, commuting, outdoor activities, and everyday use.",
+  "Kitchen & Meal Prep Essentials": "Useful kitchen tools, meal-prep gear, and everyday appliances with practical buying comparisons.",
+  "Travel Organizers & Accessories": "Travel organizers and compact accessories that help keep luggage, toiletries, and everyday travel items organized.",
+  "Everyday Tech & Accessories": "Useful everyday technology and accessories, with compatibility, setup, comfort, and value in mind.",
+  "Beauty & Personal Care Finds": "Beauty and personal-care products, with practical comparisons of ingredients, materials, routine fit, and value.",
+  "Outdoor & Fitness Gear": "Outdoor and fitness gear for hiking, camping, exercise, and active everyday use.",
+  "Everyday Buying Guides": "Practical shopping guides for useful products that do not yet fit one of JRC's established market boards.",
+};
+
+export function boardDescriptionForName(name = "") {
+  return BOARD_DESCRIPTIONS[name] || `Focused shopping guides and practical comparisons for ${name}. Review fit, features, materials, and current seller details before choosing.`;
+}
+
 // Includes the three owner-confirmed account boards plus relevant boards that
 // Market Hunter may recommend creating for a new commercial market.
 export const BOARD_NAMES = [
