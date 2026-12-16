@@ -61,6 +61,38 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertIn("Non-affiliate Amazon search destination", task_updates[-1]["result"]["destination_policy"])
 
 
+    def test_queued_topic_task_rechecks_account_budget_before_creating_drafts(self):
+        inserted = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_opportunities" and method == "GET":
+                return [{"id": "opportunity-1", "opportunity_title": "Dog Beds",
+                         "niche": "pets", "status": "approved", "score": 82, "evidence": []}]
+            if table == "pinterest_pins" and method == "GET":
+                return []
+            if table == "pinterest_pins" and method == "POST":
+                inserted.extend(payload)
+                return [{"id": f"pin-{index}"} for index, _ in enumerate(payload)]
+            return [{"id": "ok"}]
+
+        drafts = [
+            {"title": f"Dog Beds comparison {index}", "description": "Compare useful features.",
+             "creative_angle": "Feature comparison", "pin_type": "commercial",
+             "status": "draft", "keywords": ["dog beds"], "agent_generated": True}
+            for index in range(3)
+        ]
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "remaining_daily_commercial_pin_budget", return_value=1), \
+             patch.object(worker, "build_pin_drafts", return_value=drafts), \
+             patch.object(worker, "upload_pin_asset", return_value="https://example.test/pin.png"):
+            worker.process_topic_pin_drafts({
+                "id": "task-1",
+                "input": {"opportunity_id": "opportunity-1", "daily_target": 5},
+            })
+
+        self.assertEqual(len(inserted), 1)
+        self.assertEqual(inserted[0]["pin_type"], "commercial")
+
     def test_legacy_topic_repair_only_matches_unpublished_save_first_search_drafts(self):
         legacy = {
             "status": "draft",

@@ -5,48 +5,53 @@ import worker
 
 
 class InformationalPinBudgetTests(unittest.TestCase):
-    def test_only_https_linked_commercial_pins_earn_informational_allowance(self):
+    def test_informational_allowance_is_two_per_local_day_by_default(self):
         calls = []
 
         def fake_db(table, method="GET", payload=None, query=""):
-            calls.append((table, method, payload, query))
+            calls.append((table, method, query))
             if table == "pinterest_pins" and method == "GET":
-                return [
-                    {"id": "linked-1", "pin_type": "commercial",
-                     "destination_url": "https://retailer.example/item/1"},
-                    {"id": "linked-2", "pin_type": "commercial",
-                     "destination_url": "https://retailer.example/item/2"},
-                    {"id": "unlinked-1", "pin_type": "commercial",
-                     "destination_url": None},
-                    {"id": "info-1", "pin_type": "informational",
-                     "destination_url": None},
-                ]
+                return [{"id": "info-1"}, {"id": "info-2"}]
             return []
 
-        with patch.dict("os.environ", {"INFO_PIN_RATIO": "10"}), \
-             patch.object(worker, "db", side_effect=fake_db):
+        with patch.object(worker, "db", side_effect=fake_db):
             budget = worker.remaining_informational_pin_budget()
 
         self.assertEqual(budget, 0)
-        query = next(query for table, method, _, query in calls
-                     if table == "pinterest_pins" and method == "GET")
-        self.assertIn("destination_url", query)
+        query = next(query for table, method, query in calls if table == "pinterest_pins" and method == "GET")
+        self.assertIn("pin_type=eq.informational", query)
+        self.assertIn("created_at=gte.", query)
+        self.assertNotIn("status=", query)
 
-    def test_ten_linked_commercial_pins_allow_one_informational_pin(self):
+    def test_informational_allowance_can_be_configured_up_to_three(self):
         def fake_db(table, method="GET", payload=None, query=""):
             if table == "pinterest_pins" and method == "GET":
-                return [
-                    {"id": f"commercial-{index}", "pin_type": "commercial",
-                     "destination_url": f"https://retailer.example/item/{index}"}
-                    for index in range(10)
-                ]
+                return [{"id": "info-1"}]
             return []
 
-        with patch.dict("os.environ", {"INFO_PIN_RATIO": "10"}), \
+        with patch.dict("os.environ", {"INFO_PIN_DAILY_LIMIT": "3"}), \
              patch.object(worker, "db", side_effect=fake_db):
             budget = worker.remaining_informational_pin_budget()
 
+        self.assertEqual(budget, 2)
+
+    def test_commercial_daily_cap_counts_rejected_and_published_pins(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": f"pin-{index}"} for index in range(4)]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            budget = worker.remaining_daily_commercial_pin_budget()
+
         self.assertEqual(budget, 1)
+        query = next(query for table, method, query in calls if table == "pinterest_pins" and method == "GET")
+        self.assertIn("pin_type=eq.commercial", query)
+        self.assertIn("created_at=gte.", query)
+        self.assertNotIn("status=", query)
 
     def test_failed_topic_batch_is_retried_once_and_reused(self):
         calls = []

@@ -30,28 +30,51 @@ export default function PinReview() {
   const load = useCallback(async () => {
     setLoading(true);
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
-    const [pinResult, feedbackResult] = await Promise.all([
+    const [historyResult, feedbackResult] = await Promise.all([
       supabase.from("pinterest_pins")
         .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
-        .in("status", ["draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown", "published", "manual_published"]).order("created_at", { ascending: false }).limit(100),
+        .in("status", ["queued", "publishing", "publish_failed", "publish_unknown", "published", "manual_published"])
+        .order("created_at", { ascending: false }).limit(100),
       supabase.from("agent_decision_feedback")
         .select("id,pin_id,opportunity_id,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at")
         .not("pin_id", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(50),
     ]);
-    if (pinResult.error || feedbackResult.error) {
-      setError(pinResult.error?.message || feedbackResult.error?.message);
-    } else {
-      const nextPins = pinResult.data || [];
-      setPins(nextPins);
-      setFeedback(feedbackResult.data || []);
-      const articleIds = [...new Set(nextPins.map((pin) => pin.article_id).filter(Boolean))];
-      if (articleIds.length) {
-        const { data: articleRows, error: articleError } = await supabase
-          .from("articles").select("id,status,slug").in("id", articleIds);
-        if (articleError) setError(articleError.message);
-        else setArticlesById(Object.fromEntries((articleRows || []).map((article) => [article.id, article])));
-      } else setArticlesById({});
+
+    if (historyResult.error || feedbackResult.error) {
+      setError(historyResult.error?.message || feedbackResult.error?.message);
+      setLoading(false);
+      return;
     }
+
+    // Fetch the review queue separately and page through it so publishing history
+    // can never crowd older drafts out of the admin review screen.
+    const reviewPins = [];
+    for (let offset = 0; ; offset += 500) {
+      const { data, error: reviewError } = await supabase.from("pinterest_pins")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
+        .in("status", ["draft", "ready"])
+        .order("created_at", { ascending: true })
+        .range(offset, offset + 499);
+      if (reviewError) {
+        setError(reviewError.message);
+        setLoading(false);
+        return;
+      }
+      const page = data || [];
+      reviewPins.push(...page);
+      if (page.length < 500) break;
+    }
+
+    const nextPins = [...reviewPins, ...(historyResult.data || [])];
+    setPins(nextPins);
+    setFeedback(feedbackResult.data || []);
+    const articleIds = [...new Set(nextPins.map((pin) => pin.article_id).filter(Boolean))];
+    if (articleIds.length) {
+      const { data: articleRows, error: articleError } = await supabase
+        .from("articles").select("id,status,slug").in("id", articleIds);
+      if (articleError) setError(articleError.message);
+      else setArticlesById(Object.fromEntries((articleRows || []).map((article) => [article.id, article])));
+    } else setArticlesById({});
     setLoading(false);
   }, [feedbackWindow]);
   useEffect(() => { load(); }, [load]);

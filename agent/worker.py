@@ -746,6 +746,8 @@ def process_topic_pin_drafts(task: dict) -> None:
 
         production_date = str(options.get("production_date") or datetime.now(timezone.utc).date().isoformat())
         daily_target = max(1, min(5, int(options.get("daily_target") or 1)))
+        # Recheck the shared cap when the queued task actually runs.
+        daily_target = min(daily_target, remaining_daily_commercial_pin_budget())
         existing = db(
             "pinterest_pins", "GET", None,
             "select=id,title,creative_angle,image_url,status&opportunity_id=eq."
@@ -849,30 +851,41 @@ def create_article_draft_for_candidate(candidate_id: str, title: str, opportunit
     return created[0]
 
 
-def remaining_informational_pin_budget(additional_commercial: int = 0) -> int:
-    """Calculate the account-wide rolling informational allowance before adding drafts."""
-    rolling_week_start = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-    recent = db(
+def _daily_pin_created_count(pin_type: str) -> int:
+    """Count all agent-generated Pins of a type created since local midnight."""
+    from zoneinfo import ZoneInfo
+
+    local_now = datetime.now(ZoneInfo(os.getenv("JRC_TIMEZONE", "America/Denver")))
+    day_start_utc = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+    rows = db(
         "pinterest_pins", "GET", None,
-        "select=id,pin_type,destination_url&agent_generated=eq.true&status=not.eq.rejected&created_at=gte."
-        + urllib.parse.quote(rolling_week_start, safe=":") + "&limit=5000",
+        "select=id&agent_generated=eq.true&pin_type=eq."
+        + urllib.parse.quote(pin_type, safe="")
+        + "&created_at=gte." + urllib.parse.quote(day_start_utc, safe="") + "&limit=5000",
     ) or []
-    commercial = sum(
-        1 for pin in recent
-        if (str(pin.get("pin_type") or "commercial").casefold() == "commercial"
-        and ("destination_url" not in pin
-             or str(pin.get("destination_url") or "").startswith("https://")))
-    ) + max(0, int(additional_commercial))
-    informational = sum(
-        1 for pin in recent
-        if str(pin.get("pin_type") or "").casefold() == "informational"
-    )
+    return len(rows)
+
+
+def remaining_daily_commercial_pin_budget() -> int:
+    """Return the remaining account-wide commercial Pin budget for the local day.
+
+    Rejected Pins still count so rejection cannot trigger endless replacement drafts.
+    """
     try:
-        configured_ratio = int(os.getenv("INFO_PIN_RATIO", "10"))
+        configured_limit = int(os.getenv("JRC_DAILY_COMMERCIAL_PIN_LIMIT", "5"))
     except (TypeError, ValueError):
-        configured_ratio = 10
-    ratio = max(5, min(10, configured_ratio))
-    return max(0, commercial // ratio - informational)
+        configured_limit = 5
+    return max(0, min(5, configured_limit) - _daily_pin_created_count("commercial"))
+
+
+def remaining_informational_pin_budget() -> int:
+    """Return the remaining daily allowance for useful, linkless save-first Pins."""
+    try:
+        configured_limit = int(os.getenv("INFO_PIN_DAILY_LIMIT", "2"))
+    except (TypeError, ValueError):
+        configured_limit = 2
+    return max(0, min(3, configured_limit) - _daily_pin_created_count("informational"))
+
 
 
 def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
@@ -926,13 +939,14 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
     except (TypeError, ValueError):
         configured_info_limit = 2
     configured_info_limit = max(0, min(5, configured_info_limit))
-    info_budget = remaining_informational_pin_budget(
-        additional_commercial=len(missing_commercial)
-    )
+    # Candidate and topic generation share the same account-wide daily limits.
+    commercial_budget = remaining_daily_commercial_pin_budget()
+    missing_commercial = missing_commercial[:commercial_budget]
+    info_budget = remaining_informational_pin_budget()
     expected_informational = build_informational_pin_drafts(
         title, max_drafts=min(configured_info_limit, info_budget)
     )
-    expected = commercial_expected + expected_informational
+    expected = missing_commercial + expected_informational
     missing = [row for row in expected if row["title"].strip().casefold() not in known_titles]
 
     # A search lead is not a product. Never create or repair a commercial Pin
@@ -942,6 +956,7 @@ def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_i
         for row in missing:
             row["product_candidate_id"] = candidate_id
             row["opportunity_id"] = opportunity_id
+            row["agent_generated"] = True
             row["board_name"] = row.get("board_name") or board_for_topic(
                 " ".join((title, row.get("title", ""), row.get("description", ""),
                           " ".join(row.get("keywords") or [])))
@@ -1765,9 +1780,8 @@ def ensure_daily_topic_pin_generation() -> dict:
     ) or []
     if not opportunities:
         return {"topics_considered": 0, "tasks_queued": 0}
-    # Daily topic production now creates commercial-intent Pins with non-affiliate
-    # Amazon search destinations. The 1:10 informational allowance applies only
-    # to linkless save-first Pins and must not block the commercial production loop.
+    # Commercial topic batches share a hard daily account-wide limit with product scouts.
+    # The execution path rechecks the budget too, so queued tasks cannot overshoot it.
     pending_topic_tasks = db(
         "agent_tasks", "GET", None,
         "select=id&task_type=eq.topic_pin_drafts&status=in.(pending,in_progress)&limit=1",
@@ -1775,6 +1789,10 @@ def ensure_daily_topic_pin_generation() -> dict:
     if pending_topic_tasks:
         return {"topics_considered": len(opportunities), "tasks_queued": 0,
                 "reason": "A commercial topic batch is already pending or in progress."}
+    commercial_budget = remaining_daily_commercial_pin_budget()
+    if commercial_budget <= 0:
+        return {"topics_considered": len(opportunities), "tasks_queued": 0,
+                "reason": "The daily commercial Pin budget has been reached."}
     pins = db(
         "pinterest_pins", "GET", None,
         "select=id,opportunity_id,status&opportunity_id=not.is.null"
@@ -1807,7 +1825,10 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "id=eq." + encoded_id + "&status=eq.discovered",
             )
         target = max(1, min(5, int(topic["daily_target"])))
-        remaining_target = max(0, target - outstanding_by_topic.get(opportunity_id, 0))
+        remaining_target = min(
+            commercial_budget,
+            max(0, target - outstanding_by_topic.get(opportunity_id, 0)),
+        )
         if remaining_target == 0:
             continue
         existing_tasks = db(
