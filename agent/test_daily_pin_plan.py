@@ -82,6 +82,43 @@ class DailyPinPlanTests(unittest.TestCase):
         self.assertNotIn("other", [p["id"] for p in plan])
         self.assertEqual([p["id"] for p in plan[:2]], ["commercial-0", "commercial-1"])
 
+    def test_same_product_family_is_spread_across_days_and_other_families_fill_slots(self):
+        rows = [
+            {"id": f"shoe-{i}", "pin_type": "commercial", "created_at": f"2026-12-{i+1:02d}", "topic_family": "shoes"}
+            for i in range(5)
+        ] + [
+            {"id": f"bag-{i}", "pin_type": "commercial", "created_at": f"2026-12-{i+1:02d}", "topic_family": "handbags"}
+            for i in range(5)
+        ]
+        plan = build_daily_assignments(rows, [], date(2026, 12, 6), commercial_per_day=5)
+        per_day = {}
+        for item in plan:
+            key = (item["planned_publish_date"], item["id"].split("-")[0])
+            per_day[key] = per_day.get(key, 0) + 1
+        self.assertTrue(all(count <= 2 for count in per_day.values()))
+        day_one = [item for item in plan if item["planned_publish_date"] == "2026-12-06"]
+        self.assertEqual(len(day_one), 5)
+        self.assertEqual({item["id"].split("-")[0] for item in day_one}, {"shoe", "bag"})
+
+    def test_family_normalization_keeps_lunch_bags_separate_from_handbags(self):
+        from daily_pin_plan import normalize_topic_family
+        self.assertEqual(normalize_topic_family("Best crossbody handbags"), "handbags")
+        self.assertEqual(normalize_topic_family("Insulated lunch bags"), "lunch bags")
+        self.assertEqual(normalize_topic_family("Wide width walking shoes"), "shoes")
+
+    def test_existing_family_assignments_count_toward_daily_soft_limit(self):
+        planned = [
+            {"planned_publish_date": "2026-12-06", "pin_type": "commercial", "daily_slot_position": 1, "topic_family": "shoes"},
+            {"planned_publish_date": "2026-12-06", "pin_type": "commercial", "daily_slot_position": 2, "topic_family": "shoes"},
+        ]
+        rows = [
+            {"id": "shoe-new", "pin_type": "commercial", "created_at": "2026-12-01", "topic_family": "shoes"},
+            {"id": "bag-new", "pin_type": "commercial", "created_at": "2026-12-02", "topic_family": "handbags"},
+        ]
+        plan = build_daily_assignments(rows, planned, date(2026, 12, 6))
+        self.assertEqual([(item["id"], item["planned_publish_date"]) for item in plan],
+                         [("bag-new", "2026-12-06"), ("shoe-new", "2026-12-07")])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -103,6 +103,15 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
 
         self.assertEqual([row["id"] for row in result], ["men", "women", "organizers"])
 
+    def test_keeps_distinct_audience_and_use_case_variants_for_calendar_spacing(self):
+        opportunities = [
+            {"id": "shoes", "opportunity_title": "Walking shoes for men", "niche": "Footwear", "status": "approved", "score": 80},
+            {"id": "seniors", "opportunity_title": "Walking shoes for seniors", "niche": "Footwear", "status": "approved", "score": 79},
+            {"id": "wide", "opportunity_title": "Wide width walking shoes", "niche": "Footwear", "status": "approved", "score": 78},
+        ]
+        result = choose_active_topics(opportunities, [], [], max_topics=20)
+        self.assertEqual({item["id"] for item in result}, {"shoes", "seniors", "wide"})
+
 
 if __name__ == "__main__":
     unittest.main()

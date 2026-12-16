@@ -2,39 +2,6 @@
 from __future__ import annotations
 
 
-_TOPIC_STOP_WORDS = {
-    "a", "an", "and", "for", "in", "of", "the", "to", "with",
-    "best", "top", "ideas", "idea", "gift", "gifts", "guide",
-    "buying", "shopping", "products", "product",
-}
-
-def _topic_tokens(value: str) -> set[str]:
-    """Return meaningful words for conservative near-duplicate topic detection."""
-    import re
-    return {
-        token for token in re.findall(r"[a-z0-9]+", str(value or "").casefold())
-        if len(token) > 1 and token not in _TOPIC_STOP_WORDS
-    }
-
-
-def _is_near_duplicate_topic(candidate: str, selected: list[str]) -> bool:
-    """Reject audience/condition variants that share almost the same product topic."""
-    candidate_tokens = _topic_tokens(candidate)
-    if len(candidate_tokens) < 2:
-        return False
-    for existing in selected:
-        existing_tokens = _topic_tokens(existing)
-        if len(existing_tokens) < 2:
-            continue
-        shared = len(candidate_tokens & existing_tokens)
-        smaller = min(len(candidate_tokens), len(existing_tokens))
-        # Require at least two meaningful shared words and strong containment.
-        # This catches closely related audience/condition variants without
-        # merging distinct product types or gift audiences.
-        if shared >= 2 and shared / smaller >= 0.65:
-            return True
-    return False
-
 def _metric_value(node, key: str) -> float:
     if not isinstance(node, dict):
         return 0.0
@@ -118,15 +85,6 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         })
     ranked.sort(key=lambda item: (item["combined_score"], item["base_score"], item["topic"]), reverse=True)
 
-    # Preserve score order while avoiding a daily queue dominated by tiny
-    # audience/condition variations of the same product phrase.
-    diverse = []
-    selected_topics = []
-    for item in ranked:
-        if _is_near_duplicate_topic(item["topic"], selected_topics):
-            continue
-        diverse.append(item)
-        selected_topics.append(item["topic"])
-        if len(diverse) >= max(1, min(20, int(max_topics))):
-            break
-    return diverse
+    # Keep legitimate audience and use-case variants. The publishing calendar,
+    # not discovery, is responsible for spacing related product families.
+    return ranked[:max(1, min(20, int(max_topics)))]

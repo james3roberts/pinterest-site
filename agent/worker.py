@@ -208,7 +208,7 @@ from content_pipeline import build_daily_topic_pin_drafts, build_informational_p
 from article_pipeline import build_article_draft
 from research_sources import collect_google_suggestions
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, is_amazon_host
-from daily_pin_plan import build_daily_assignments
+from daily_pin_plan import build_daily_assignments, normalize_topic_family
 from daily_topic_strategy import choose_active_topics
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
@@ -1713,19 +1713,39 @@ def ensure_daily_pin_plan() -> None:
     today = datetime.now(ZoneInfo(os.getenv('JRC_TIMEZONE', 'America/Denver'))).date()
     eligible = db(
         "pinterest_pins", "GET", None,
-        "select=id,pin_type,created_at&status=in.(draft,ready)&planned_publish_date=is.null"
+        "select=id,pin_type,created_at,opportunity_id&status=in.(draft,ready)&planned_publish_date=is.null"
         "&order=created_at.asc&limit=500",
     ) or []
     if not eligible:
         return
     planned = db(
         "pinterest_pins", "GET", None,
-        "select=id,pin_type,planned_publish_date,daily_slot,daily_slot_position"
+        "select=id,pin_type,opportunity_id,planned_publish_date,daily_slot,daily_slot_position"
         "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)"
         "&planned_publish_date=not.is.null"
         "&planned_publish_date=gte." + today.isoformat()
         + "&order=planned_publish_date.asc&limit=1000",
     ) or []
+    # Resolve the parent opportunity once, then attach a broad family to both
+    # new and already-planned Pins so the calendar can space related batches.
+    opportunity_ids = sorted({
+        str(pin.get("opportunity_id") or "")
+        for pin in eligible + planned if pin.get("opportunity_id")
+    })
+    opportunity_titles = {}
+    if opportunity_ids:
+        id_filter = ",".join(urllib.parse.quote(value, safe="") for value in opportunity_ids)
+        opportunities = db(
+            "agent_opportunities", "GET", None,
+            "select=id,opportunity_title&id=in.(" + id_filter + ")&limit=1000",
+        ) or []
+        opportunity_titles = {
+            str(row.get("id")): str(row.get("opportunity_title") or "")
+            for row in opportunities
+        }
+    for pin in eligible + planned:
+        title = opportunity_titles.get(str(pin.get("opportunity_id") or ""), "")
+        pin["topic_family"] = normalize_topic_family(title)
     assignments = build_daily_assignments(eligible, planned, today, commercial_per_day=100, informational_per_day=100, horizon_days=30)
     for assignment in assignments:
         pin_id = urllib.parse.quote(str(assignment.pop("id")), safe="")
