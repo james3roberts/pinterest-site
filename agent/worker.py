@@ -1936,8 +1936,29 @@ def startup_recovery_with_retry(max_attempts: int | None = None) -> bool:
 
 
 
+LEGACY_INFORMATIONAL_TOPIC_ANGLES = (
+    "Quick reference", "Planning checklist", "Questions to ask",
+    "Feature comparison", "Everyday use", "Common mistakes",
+    "Important features", "Comparison guide", "Before buying",
+    "Details to check", "Narrow options", "Practical guide",
+)
+
+
+def is_legacy_mislabeled_topic_draft(pin: dict) -> bool:
+    """Identify old save-first topic drafts incorrectly marked commercial."""
+    angle = str(pin.get("creative_angle") or "")
+    destination = str(pin.get("destination_url") or "")
+    return (
+        str(pin.get("status") or "") == "draft"
+        and str(pin.get("pin_type") or "") == "commercial"
+        and pin.get("agent_generated") is True
+        and destination.startswith("https://www.amazon.com/s?")
+        and any(angle.startswith(prefix + " — ") for prefix in LEGACY_INFORMATIONAL_TOPIC_ANGLES)
+    )
+
+
 def repair_legacy_unverified_commercial_drafts() -> dict:
-    """Safely downgrade legacy commercial drafts whose candidate lacks a verified listing.
+    """Safely downgrade old drafts that were mislabeled or lack verified listings.
 
     Runs once at worker startup. Only agent-generated Pins still in draft status
     are eligible; queued, approved, publishing, published, and manual Pins are
@@ -1982,14 +2003,39 @@ def repair_legacy_unverified_commercial_drafts() -> dict:
             )
             if changed:
                 candidates_reset += 1
+    # Older topic batches used save-first checklist copy but were forcibly
+    # labelled commercial and given an Amazon search URL. Downgrade only those
+    # exact creative-angle markers, only while still draft, and clear the link.
+    topic_rows = db(
+        "pinterest_pins", "GET", None,
+        "select=id,status,pin_type,agent_generated,creative_angle,destination_url"
+        "&agent_generated=eq.true&pin_type=eq.commercial&status=eq.draft"
+        "&destination_url=not.is.null&limit=1000",
+    ) or []
+    topic_repaired = 0
+    for pin in topic_rows:
+        if not is_legacy_mislabeled_topic_draft(pin):
+            continue
+        pin_id = urllib.parse.quote(str(pin["id"]), safe="")
+        destination = urllib.parse.quote(str(pin["destination_url"]), safe="")
+        changed = db(
+            "pinterest_pins", "PATCH",
+            {"pin_type": "informational", "destination_url": None},
+            "id=eq." + pin_id + "&status=eq.draft&pin_type=eq.commercial"
+            + "&agent_generated=eq.true&destination_url=eq." + destination,
+        )
+        if changed:
+            topic_repaired += 1
+
     result = {
         "candidates_checked": len(candidates),
         "legacy_pins_repaired": repaired,
+        "legacy_topic_drafts_repaired": topic_repaired,
         "candidate_statuses_reset": candidates_reset,
         "verified_candidates_skipped": skipped_verified,
     }
-    if repaired or candidates_reset:
-        print(f"[{now()}] Repaired legacy unverified commercial drafts: {result}")
+    if repaired or topic_repaired or candidates_reset:
+        print(f"[{now()}] Repaired legacy commercial drafts: {result}")
     return result
 
 
