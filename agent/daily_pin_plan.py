@@ -27,7 +27,7 @@ def normalize_topic_family(topic: str) -> str:
         ("kitchen appliances", ("air fryer", "blender", "coffee maker", "mixer")),
     )
     for family, phrases in rules:
-        if any(re.search(r"\b" + re.escape(phrase) + r"\\b", value) for phrase in phrases):
+        if any(re.search(r"\b" + re.escape(phrase) + r"\b", value) for phrase in phrases):
             return family
     # Preserve a useful fallback rather than grouping unrelated products.
     return ""

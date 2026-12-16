@@ -752,6 +752,20 @@ def process_topic_pin_drafts(task: dict) -> None:
             + urllib.parse.quote(opportunity_id, safe="")
             + "&agent_generated=eq.true&order=created_at.asc",
         ) or []
+        research_rows = db(
+            "agent_research_items", "GET", None,
+            "select=metadata,observed_at&opportunity_id=eq."
+            + urllib.parse.quote(opportunity_id, safe="")
+            + "&source_name=eq." + urllib.parse.quote("Pinterest Shopping Categories API", safe="")
+            + "&order=observed_at.desc&limit=20",
+        ) or []
+        related_searches = []
+        for research in research_rows:
+            metadata = research.get("metadata") or {}
+            for term in metadata.get("related_searches") or []:
+                value = str(term or "").strip()
+                if value and value.casefold() not in {item.casefold() for item in related_searches}:
+                    related_searches.append(value)
         # Recover earlier image-less drafts before creating another batch. If the
         # image provider is temporarily unavailable, the task fails here and no
         # additional drafts are inserted; the next scheduled run can retry them.
@@ -765,25 +779,19 @@ def process_topic_pin_drafts(task: dict) -> None:
             )
 
         known = {str(row.get("title") or "").strip().casefold() for row in existing}
-        # Commercial slots must contain buyer-oriented comparison copy. The
-        # informational checklist builder is intentionally not used here.
-        # Generate the full set, remove titles already present, then take only
-        # today's requested number so reruns do not repeat the same first draft.
-        commercial_drafts = build_pin_drafts(
-            opportunity["opportunity_title"], max_drafts=5,
+        drafts = build_daily_topic_pin_drafts(
+            opportunity["opportunity_title"], related_searches=related_searches,
+            max_drafts=daily_target, production_date=production_date, exclude_titles=known,
         )
-        drafts = [
-            draft for draft in commercial_drafts
-            if str(draft.get("title") or "").strip().casefold() not in known
-        ][:daily_target]
         missing = []
         for draft in drafts:
             draft["opportunity_id"] = opportunity_id
             draft["board_name"] = draft.get("board_name") or board_for_topic(
                 " ".join((opportunity["opportunity_title"], opportunity.get("niche") or ""))
             )
-            # Non-affiliate Amazon search destination: useful for early click
-            # measurement, but not a verified product listing or affiliate link.
+            # New topic Pins link to a relevant Amazon search page so manual
+            # publishing can generate outbound shopping traffic before affiliate
+            # approval. This is not an affiliate link or a verified product claim.
             draft["destination_url"] = "https://www.amazon.com/s?" + urllib.parse.urlencode(
                 {"k": opportunity["opportunity_title"]}
             )
@@ -813,10 +821,10 @@ def process_topic_pin_drafts(task: dict) -> None:
         result = {
             "opportunity_id": opportunity_id, "topic": opportunity["opportunity_title"],
             "production_date": production_date, "daily_target": daily_target,
-            "copy_source": "buyer-oriented comparison templates; no individual product claims",
+            "related_searches_used": related_searches[:20],
             "pin_drafts_created": len(created), "pin_drafts_present": len(all_pins),
             "graphics_rendered": graphics_rendered,
-            "destination_policy": "Non-affiliate Amazon search destination; buyer-oriented comparison copy; no individual product claims or affiliate tracking.",
+            "destination_policy": "Non-affiliate Amazon search destination; no individual product claims or affiliate tracking.",
         }
         db("agent_tasks", "PATCH", {
             "status": "completed", "result": result, "completed_at": now(), "error_message": None,

@@ -110,6 +110,7 @@ class DailyPinPlanTests(unittest.TestCase):
         planned = [
             {"planned_publish_date": "2026-12-06", "pin_type": "commercial", "daily_slot_position": 1, "topic_family": "shoes"},
             {"planned_publish_date": "2026-12-06", "pin_type": "commercial", "daily_slot_position": 2, "topic_family": "shoes"},
+            {"planned_publish_date": "2026-12-06", "pin_type": "commercial", "daily_slot_position": 3, "topic_family": "shoes"},
         ]
         rows = [
             {"id": "shoe-new", "pin_type": "commercial", "created_at": "2026-12-01", "topic_family": "shoes"},

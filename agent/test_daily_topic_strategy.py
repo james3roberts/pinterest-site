@@ -80,7 +80,7 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         self.assertEqual(result[0]["performance"]["outbound_clicks"], 5)
 
 
-    def test_suppresses_near_duplicate_audience_and_condition_variants(self):
+    def test_keeps_near_duplicate_audience_and_condition_variants_for_calendar_spacing(self):
         opportunities = [
             {"id": "men", "opportunity_title": "Walking shoes for men", "niche": "Footwear", "status": "approved", "score": 100},
             {"id": "seniors", "opportunity_title": "Walking shoes for seniors", "niche": "Footwear", "status": "approved", "score": 99},
@@ -90,7 +90,7 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
 
         result = choose_active_topics(opportunities, [], [])
 
-        self.assertEqual([row["id"] for row in result], ["men", "beds"])
+        self.assertEqual([row["id"] for row in result], ["men", "seniors", "plantar", "beds"])
 
     def test_keeps_distinct_gift_audiences_and_product_types(self):
         opportunities = [
