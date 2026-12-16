@@ -100,6 +100,24 @@ class DailyPinPlanTests(unittest.TestCase):
         self.assertEqual(len(day_one), 5)
         self.assertEqual({item["id"].split("-")[0] for item in day_one}, {"shoe", "bag"})
 
+    def test_family_limit_is_shared_across_commercial_and_informational_slots(self):
+        planned = [
+            {"planned_publish_date": "2026-12-06", "pin_type": "commercial",
+             "daily_slot_position": i, "topic_family": "shoes"}
+            for i in range(1, 4)
+        ]
+        rows = [
+            {"id": "shoe-info", "pin_type": "informational", "created_at": "2026-12-01",
+             "topic_family": "shoes"},
+            {"id": "bag-info", "pin_type": "informational", "created_at": "2026-12-02",
+             "topic_family": "handbags"},
+        ]
+        plan = build_daily_assignments(rows, planned, date(2026, 12, 6))
+        by_id = {item["id"]: item["planned_publish_date"] for item in plan}
+        self.assertEqual(by_id["bag-info"], "2026-12-06")
+        self.assertEqual(by_id["shoe-info"], "2026-12-07")
+
+
     def test_family_normalization_keeps_lunch_bags_separate_from_handbags(self):
         from daily_pin_plan import normalize_topic_family
         self.assertEqual(normalize_topic_family("Best crossbody handbags"), "handbags")

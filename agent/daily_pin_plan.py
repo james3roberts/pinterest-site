@@ -60,7 +60,7 @@ def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_da
                 occupied.add(position)
                 return
 
-    family_counts: dict[tuple[str, str, str], int] = {}
+    family_counts: dict[tuple[str, str], int] = {}
 
     for pin in planned:
         day = str(pin.get("planned_publish_date") or "")[:10]
@@ -74,7 +74,7 @@ def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_da
         reserve(day, kind, preferred)
         family = str(pin.get("topic_family") or "")
         if family:
-            key = (day, kind, family)
+            key = (day, family)
             family_counts[key] = family_counts.get(key, 0) + 1
 
     def sort_key(pin: dict):
@@ -103,9 +103,9 @@ def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_da
                 selected_index = None
                 for index, candidate in enumerate(remaining):
                     family = str(candidate.get("topic_family") or "")
-                    # Unknown families remain ungrouped; only explicitly mapped
-                    # product families receive the soft two-per-day limit.
-                    if not family or family_counts.get((day, kind, family), 0) < MAX_TOPIC_FAMILY_PER_DAY:
+                    # Unknown families remain ungrouped. Known product families
+                    # share one soft limit across commercial and informational slots.
+                    if not family or family_counts.get((day, family), 0) < MAX_TOPIC_FAMILY_PER_DAY:
                         selected_index = index
                         break
                 if selected_index is None:
@@ -113,7 +113,7 @@ def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_da
                 pin = remaining.pop(selected_index)
                 family = str(pin.get("topic_family") or "")
                 if family:
-                    key = (day, kind, family)
+                    key = (day, family)
                     family_counts[key] = family_counts.get(key, 0) + 1
                 assignments.append({
                     "id": pin["id"],

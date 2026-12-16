@@ -1706,14 +1706,14 @@ def ensure_daily_pin_plan() -> None:
     today = datetime.now(ZoneInfo(os.getenv('JRC_TIMEZONE', 'America/Denver'))).date()
     eligible = db(
         "pinterest_pins", "GET", None,
-        "select=id,pin_type,created_at,opportunity_id&status=in.(draft,ready)&planned_publish_date=is.null"
+        "select=id,title,pin_type,created_at,opportunity_id&status=in.(draft,ready)&planned_publish_date=is.null"
         "&order=created_at.asc&limit=500",
     ) or []
     if not eligible:
         return
     planned = db(
         "pinterest_pins", "GET", None,
-        "select=id,pin_type,opportunity_id,planned_publish_date,daily_slot,daily_slot_position"
+        "select=id,title,pin_type,opportunity_id,planned_publish_date,daily_slot,daily_slot_position"
         "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)"
         "&planned_publish_date=not.is.null"
         "&planned_publish_date=gte." + today.isoformat()
@@ -1738,7 +1738,7 @@ def ensure_daily_pin_plan() -> None:
         }
     for pin in eligible + planned:
         title = opportunity_titles.get(str(pin.get("opportunity_id") or ""), "")
-        pin["topic_family"] = normalize_topic_family(title)
+        pin["topic_family"] = normalize_topic_family(title or pin.get("title") or "")
     assignments = build_daily_assignments(eligible, planned, today, commercial_per_day=100, informational_per_day=100, horizon_days=30)
     for assignment in assignments:
         pin_id = urllib.parse.quote(str(assignment.pop("id")), safe="")
