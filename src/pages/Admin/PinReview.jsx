@@ -32,7 +32,7 @@ export default function PinReview() {
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
     const [historyResult, feedbackResult] = await Promise.all([
       supabase.from("pinterest_pins")
-        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
         .in("status", ["queued", "publishing", "publish_failed", "publish_unknown", "published", "manual_published"])
         .order("created_at", { ascending: false }).limit(100),
       supabase.from("agent_decision_feedback")
@@ -51,7 +51,7 @@ export default function PinReview() {
     const reviewPins = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error: reviewError } = await supabase.from("pinterest_pins")
-        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
         .in("status", ["draft", "ready"])
         .order("created_at", { ascending: true })
         .range(offset, offset + 499);
@@ -216,8 +216,23 @@ export default function PinReview() {
     try {
       await navigator.clipboard.writeText(text || "");
       setCopyNotice(label + " copied.");
+      return true;
     } catch {
       setCopyNotice("Clipboard access was blocked by this browser. Select and copy the text manually.");
+      return false;
+    }
+  }
+
+  async function copyManualPackage(pin) {
+    const copied = await copyPinText(manualPackage(pin), "Full Pin package");
+    if (!copied) return;
+    const { error: copyError } = await supabase.from("pinterest_pins")
+      .update({ manual_upload_copied_at: new Date().toISOString() })
+      .eq("id", pin.id).eq("status", "ready");
+    if (copyError) setError("The package was copied, but Market Hunter could not record that state: " + copyError.message);
+    else {
+      setNotice("Copied and moved to Copied — awaiting upload. It will not return to the new-copy queue.");
+      await load();
     }
   }
 
@@ -362,31 +377,39 @@ export default function PinReview() {
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pins for review…</p> : (
-          <section className="mx-auto w-full max-w-xl rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <section className="mx-auto w-full max-w-5xl rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             {(() => {
               const pendingPins = pins.filter((pin) => pin.status === "draft");
-              const reviewPins = pendingPins.filter((pin) => pin.image_url && pin.title?.trim() && pin.description?.trim() && (isInformationalPin(pin) || pin.destination_url));
-              const needsWorkPins = pendingPins.filter((pin) => !reviewPins.some((readyPin) => readyPin.id === pin.id));
-              const pin = reviewPins[0];
-              if (!pin) return <div className="py-8 text-center"><div className="text-4xl">{needsWorkPins.length ? "🛠️" : "🎉"}</div><h2 className="mt-3 text-xl font-bold text-stone-900">{needsWorkPins.length ? "Drafts are still being finished" : "No Pins waiting for review"}</h2><p className="mt-2 text-sm text-stone-500">{needsWorkPins.length ? "These drafts are not hidden. They need the missing items below before approval." : "New completed Pins will appear here when the agent finishes them."}</p>{needsWorkPins.length > 0 && <div className="mt-5 space-y-2 text-left">{needsWorkPins.slice(0, 8).map((draft) => { const missing = []; if (!draft.image_url) missing.push("photo"); if (!draft.title?.trim()) missing.push("title"); if (!draft.description?.trim()) missing.push("description"); if (!isInformationalPin(draft) && !draft.destination_url) missing.push("destination link"); return <div key={draft.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-semibold text-stone-800">{draft.title || "Untitled draft"}</p><p className="mt-1 text-xs text-amber-800">Still needed: {missing.join(", ") || "valid content"}</p></div>; })}</div>}<button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check again</button></div>;
+              const completePins = pendingPins.filter((pin) => pin.image_url && pin.title?.trim() && pin.description?.trim() && (isInformationalPin(pin) || pin.destination_url));
+              const needsWorkPins = pendingPins.filter((pin) => !completePins.some((readyPin) => readyPin.id === pin.id));
+              const scheduledDates = completePins.map((pin) => pin.planned_publish_date).filter(Boolean).sort();
+              const batchDate = scheduledDates[0] || null;
+              const dailyBatch = batchDate
+                ? completePins.filter((pin) => pin.planned_publish_date === batchDate)
+                : completePins.slice(0, 5);
+              const grouped = dailyBatch.reduce((groups, pin) => {
+                const key = boardForPin(pin) || "Other";
+                (groups[key] ||= []).push(pin);
+                return groups;
+              }, {});
+              const groupEntries = Object.entries(grouped).sort(([a],[b]) => a.localeCompare(b));
+              if (!dailyBatch.length) return <div className="py-8 text-center"><div className="text-4xl">{needsWorkPins.length ? "🛠️" : "🎉"}</div><h2 className="mt-3 text-xl font-bold text-stone-900">{needsWorkPins.length ? "Drafts are still being finished" : "No Pins waiting for review"}</h2><p className="mt-2 text-sm text-stone-500">{needsWorkPins.length ? "Incomplete drafts stay out of your approval batch until the image, copy, and required destination are ready." : "New completed Pins will appear here when the agent finishes them."}</p>{needsWorkPins.length > 0 && <div className="mt-5 space-y-2 text-left">{needsWorkPins.slice(0, 8).map((draft) => { const missing = []; if (!draft.image_url) missing.push("photo"); if (!draft.title?.trim()) missing.push("title"); if (!draft.description?.trim()) missing.push("description"); if (!isInformationalPin(draft) && !draft.destination_url) missing.push("destination link"); return <div key={draft.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-semibold text-stone-800">{draft.title || "Untitled draft"}</p><p className="mt-1 text-xs text-amber-800">Still needed: {missing.join(", ") || "valid content"}</p></div>; })}</div>}<button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check again</button></div>;
               return <>
-                <div className="mb-3 flex items-center justify-between"><div><h2 className="text-lg font-bold text-stone-900">Approve this Pin</h2><p className="text-xs text-stone-500">One Pin at a time. Check the photo, wording, and destination.</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{reviewPins.length} waiting</span></div>
-                <article key={pin.id} onTouchStart={(event) => setTouchStartX(event.touches[0].clientX)} onTouchEnd={(event) => {
-                  if (touchStartX === null || busy) return;
-                  const delta = event.changedTouches[0].clientX - touchStartX;
-                  setTouchStartX(null);
-                  if (Math.abs(delta) > 90) delta > 0 ? approveFromSwipe(pin) : rejectFromSwipe(pin);
-                }} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-                  <div className="flex items-center justify-between gap-2 p-3"><span className="text-xs font-semibold uppercase tracking-wide text-stone-500">{pin.pin_type === "informational" ? "Helpful / informational Pin" : "Shopping Pin"}</span><span className="text-xs text-stone-500">Board: {boardForPin(pin)}</span></div>
-                  {value(pin, "image_url") ? <img src={value(pin, "image_url")} alt={value(pin, "title")} className="mx-auto max-h-[62vh] w-full bg-stone-50 object-contain" /> : <div className="flex min-h-64 items-center justify-center bg-stone-100 p-8 text-center text-sm text-stone-500">This Pin has no image yet. It cannot be approved until the agent supplies one.</div>}
-                  <div className="space-y-2 p-4"><h3 className="text-lg font-bold leading-snug text-stone-900">{value(pin, "title") || "Untitled Pin"}</h3><p className="whitespace-pre-wrap text-sm text-stone-600">{value(pin, "description")}</p>{value(pin, "destination_url") && <p className="break-all text-xs text-stone-500">Destination: {value(pin, "destination_url")}</p>}</div>
-                </article>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <button onClick={() => rejectFromSwipe(pin)} disabled={!!busy} className="flex min-h-16 items-center justify-center gap-2 rounded-2xl border-2 border-red-200 bg-white text-lg font-extrabold text-red-600 disabled:opacity-40"><span className="text-2xl">✕</span> NO</button>
-                  <button onClick={() => approveFromSwipe(pin)} disabled={!!busy || !value(pin, "image_url") || !value(pin, "title") || !value(pin, "description") || (!isInformationalPin(pin) && !value(pin, "destination_url"))} className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-lg font-extrabold text-white disabled:opacity-40"><span className="text-2xl">✓</span> YES</button>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold text-stone-900">Today's balanced review batch</h2><p className="text-xs text-stone-500">{batchDate ? "Scheduled " + new Date(batchDate + "T12:00:00").toLocaleDateString() : "Next five completed Pins"} · grouped by board/product family</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{dailyBatch.length} to review</span></div>
+                <div className="space-y-5">
+                  {groupEntries.map(([family, familyPins]) => <section key={family} className="rounded-xl border border-stone-200 p-3">
+                    <div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-stone-900">{family}</h3><span className="text-xs text-stone-500">{familyPins.length} Pin{familyPins.length===1?"":"s"}</span></div>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {familyPins.map((pin) => <article key={pin.id} className="overflow-hidden rounded-xl border border-stone-200">
+                        {pin.image_url && <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-80 w-full bg-stone-50 object-contain"/>}
+                        <div className="space-y-2 p-3"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-stone-500">{isInformationalPin(pin)?"Informational":"Commercial"}</span><span className="text-xs text-stone-500">#{pin.daily_slot_position || "—"}</span></div><h4 className="font-bold text-stone-900">{pin.title}</h4><p className="whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>{pin.destination_url && <p className="break-all text-xs text-stone-500">{pin.destination_url}</p>}
+                          <div className="grid grid-cols-2 gap-2 pt-1"><button onClick={() => rejectFromSwipe(pin)} disabled={!!busy} className="min-h-11 rounded-lg border border-red-200 font-bold text-red-700">Reject</button><button onClick={() => approveFromSwipe(pin)} disabled={!!busy} className="min-h-11 rounded-lg bg-emerald-600 font-bold text-white disabled:opacity-40">Approve</button></div>
+                        </div>
+                      </article>)}
+                    </div>
+                  </section>)}
                 </div>
-                <p className="mt-3 text-center text-xs text-stone-400">On your phone: swipe right for YES · swipe left for NO</p>
-                {busy === pin.id && <p className="mt-2 text-center text-sm text-stone-500">Saving your decision…</p>}
+                {needsWorkPins.length>0 && <p className="mt-4 text-xs text-stone-500">{needsWorkPins.length} additional drafts are incomplete and are being kept out of this batch.</p>}
               </>;
             })()}
           </section>
@@ -399,11 +422,14 @@ export default function PinReview() {
             <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
           </div>
         </section>
-        {pins.filter((pin) => pin.status === "ready").slice(0, 1).map((pin) => (
-          <section key={pin.id} className="mx-auto w-full max-w-xl rounded-2xl border border-emerald-200 bg-white p-4">
+        {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
+          <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).map((pin) => (
+          <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
             <div className="mb-3">
-              <h2 className="font-bold text-stone-900">Approved — ready to post</h2>
-              <p className="mt-1 text-xs text-stone-500">Open the image, copy the details, and upload this Pin in Pinterest.</p>
+              <h3 className="font-bold text-stone-900">{pin.title}</h3>
+              <p className="mt-1 text-xs text-stone-500">{boardForPin(pin)} · {isInformationalPin(pin) ? "Informational" : "Commercial"}</p>
             </div>
             <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-[55vh] w-full object-contain" />
             <h3 className="mt-3 font-bold text-stone-900">{pin.title}</h3>
@@ -416,12 +442,28 @@ export default function PinReview() {
               <textarea rows="9" value={manualPackage(pin)} onChange={(event) => setManualPackageEdits((current) => ({ ...current, [pin.id]: event.target.value }))} className="mt-1 w-full rounded-lg border border-stone-300 bg-white p-3 text-sm font-normal text-stone-800" />
             </label>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => copyPinText(manualPackage(pin), "Full Pin package")} className="min-h-11 rounded-lg bg-stone-900 px-3 text-sm font-bold text-white">Copy all details</button>
+              <button type="button" onClick={() => copyManualPackage(pin)} className="min-h-11 rounded-lg bg-stone-900 px-3 text-sm font-bold text-white">Copy details & mark copied</button>
               <a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-700">Open image to save</a>
             </div>
             <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-11 w-full rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">I posted this Pin</button>
-          </section>
+          </article>
         ))}
+          </div>
+        </section>}
+        {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-xl border border-sky-200 bg-white p-4">
+          <h2 className="font-bold text-stone-900">Copied — awaiting upload</h2><p className="mt-1 text-xs text-stone-500">These packages have been copied and won't return to the new-copy queue. Upload them when ready, then record the Pinterest Pin URL.</p>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at).map((pin) => <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
+            <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-72 w-full object-contain"/>
+            <h3 className="mt-2 font-bold">{pin.title}</h3><p className="text-xs text-stone-500">{boardForPin(pin)} · Copied {new Date(pin.manual_upload_copied_at).toLocaleString()}</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
+            {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">{pin.destination_url}</p>}
+            <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (optional)</label>
+            <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste the Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm"/>
+            <div className="mt-2 flex gap-2"><button type="button" onClick={() => copyManualPackage(pin)} className="min-h-10 rounded-lg border px-3 text-sm">Copy again</button><button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="min-h-10 flex-1 rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">I posted this Pin</button></div>
+          </article>)}
+          </div>
+        </section>}
         <details className="rounded-xl border border-stone-200 bg-white p-4">
           <summary className="cursor-pointer font-semibold text-stone-700">Publishing history and advanced Pin controls</summary>
           <div className="mt-4 space-y-4">
