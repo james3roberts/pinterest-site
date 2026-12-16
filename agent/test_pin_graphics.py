@@ -27,6 +27,10 @@ class PremiumPinGraphicsTests(unittest.TestCase):
             with self.subTest(topic=topic):
                 raw = render_pin_png(topic, "Buying checklist", 1)
                 self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_invalid_photo_bytes_fall_back_to_original_art(self):
+        raw = render_pin_png("Dog beds", "Buying checklist", 0, b"not an image")
+        self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
     def test_outputs_a_tall_original_pin_image(self):
         raw = render_pin_png(
             "Before You Choose gifts for men under $50: 3 Things to Think About",
