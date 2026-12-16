@@ -73,58 +73,58 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     confirmed. Supplying an inventory lets the report verify actual account
     boards without changing the deterministic market-to-board recommendation.
     """
-    value = re.sub(r"\\s+", " ", str(topic or "")).casefold()
-    if re.search(r"\\b(?:gift|gifts|present|stocking stuffer)\\b", value):
-        if re.search(r"\\b(?:women|woman|mom|mother|wife|her)\\b", value):
+    value = re.sub(r"\s+", " ", str(topic or "")).casefold()
+    if re.search(r"\b(?:gift|gifts|present|stocking stuffer)\b", value):
+        if re.search(r"\b(?:women|woman|mom|mother|wife|her)\b", value):
             target = "Gift Ideas for Women"
-        elif re.search(r"\\b(?:men|man|dad|father|husband|him)\\b", value):
+        elif re.search(r"\b(?:men|man|dad|father|husband|him)\b", value):
             target = "Gift Ideas for Men"
-        elif re.search(r"\\b(?:kids|children|child|teen)\\b", value):
+        elif re.search(r"\b(?:kids|children|child|teen)\b", value):
             target = "Gift Ideas for Kids"
         else:
             target = "Gift Ideas"
         rationale = "The opportunity is explicitly gift-led; keep gift audiences together on a relevant board."
-    elif re.search(r"\\b(?:work glove|work gloves|workwear|construction|jobsite|tool|tools|drill|saw|safety vest)\\b", value):
+    elif re.search(r"\b(?:work glove|work gloves|workwear|construction|jobsite|tool|tools|drill|saw|safety vest)\b", value):
         target = "Construction Gear That Works"
         rationale = "This directly matches the existing construction and work-gear board."
-    elif re.search(r"\\b(?:small space|closet|pantry|storage|organizer|organization|organizing|shelf|space saving)\\b", value):
+    elif re.search(r"\b(?:small space|closet|pantry|storage|organizer|organization|organizing|shelf|space saving)\b", value):
         target = "Small Space Home Organization"
         rationale = "This directly matches the existing small-space organization board."
-    elif re.search(r"\\b(?:home upgrade|home decor|decor|room makeover|renter friendly|lighting|bedding|furniture)\\b", value):
+    elif re.search(r"\b(?:home upgrade|home decor|decor|room makeover|renter friendly|lighting|bedding|furniture)\b", value):
         target = "Affordable Home Upgrades & Decor"
         rationale = "This directly matches the existing affordable home-upgrades and decor board."
-    elif re.search(r"\\b(?:dog|puppy|pet|cat|kitten)\\b", value):
+    elif re.search(r"\b(?:dog|puppy|pet|cat|kitten)\b", value):
         target = "Dog Beds & Pet Comfort"
         rationale = "Pet products form a distinct shopping audience and deserve their own relevant board."
-    elif re.search(r"\\b(?:lunch bag|lunch bags|cooler bag|cooler bags|food carrier)\\b", value):
+    elif re.search(r"\b(?:lunch bag|lunch bags|cooler bag|cooler bags|food carrier)\b", value):
         target = "Insulated Lunch Bags & Coolers"
         rationale = "Lunch carriers and compact coolers are a focused product market, not general kitchen content."
-    elif re.search(r"\\b(?:walking shoe|walking shoes|shoe|shoes|boot|boots|sneaker|sneakers|footwear)\\b", value):
+    elif re.search(r"\b(?:walking shoe|walking shoes|shoe|shoes|boot|boots|sneaker|sneakers|footwear)\b", value):
         target = "Walking Shoes & Comfort Footwear"
         rationale = "Footwear is a distinct buying category; do not bury it in a generic style board."
-    elif re.search(r"\\b(?:winter glove|winter gloves|cold weather|thermal glove|heated glove)\\b", value):
+    elif re.search(r"\b(?:winter glove|winter gloves|cold weather|thermal glove|heated glove)\b", value):
         target = "Winter Gloves & Cold-Weather Gear"
         rationale = "Cold-weather gloves are a specific seasonal product market separate from construction gear."
-    elif re.search(r"\\b(?:kitchen|cookware|blender|air fryer|coffee maker|food storage|meal prep|mixer)\\b", value):
+    elif re.search(r"\b(?:kitchen|cookware|blender|air fryer|coffee maker|food storage|meal prep|mixer)\b", value):
         target = "Kitchen & Meal Prep Essentials"
         rationale = "The topic is a kitchen or meal-preparation product market."
-    elif re.search(r"\\b(?:travel|luggage|jewelry organizer|toiletry|packing cube)\\b", value):
+    elif re.search(r"\b(?:travel|luggage|jewelry organizer|toiletry|packing cube)\b", value):
         target = "Travel Organizers & Accessories"
         rationale = "The opportunity serves a travel-organization audience."
-    elif re.search(r"\\b(?:headphone|headphones|earbud|earbuds|phone|laptop|keyboard|monitor|gaming|tech)\\b", value):
+    elif re.search(r"\b(?:headphone|headphones|earbud|earbuds|phone|laptop|keyboard|monitor|gaming|tech)\b", value):
         target = "Everyday Tech & Accessories"
         rationale = "The topic is an everyday technology or accessory market."
-    elif re.search(r"\\b(?:skincare|skin care|makeup|serum|shampoo|beauty|hair care)\\b", value):
+    elif re.search(r"\b(?:skincare|skin care|makeup|serum|shampoo|beauty|hair care)\b", value):
         target = "Beauty & Personal Care Finds"
         rationale = "The topic is a beauty or personal-care market."
-    elif re.search(r"\\b(?:fitness|exercise|hiking|camping|outdoor|running|bike|bikes)\\b", value):
+    elif re.search(r"\b(?:fitness|exercise|hiking|camping|outdoor|running|bike|bikes)\b", value):
         target = "Outdoor & Fitness Gear"
         rationale = "The topic serves an outdoor or fitness shopping audience."
     else:
-        cleaned = re.sub(r"^(?:best|top|cheap|affordable)\\s+", "", str(topic or "").strip(), flags=re.I)
-        cleaned = re.sub(r"\\s+", " ", cleaned).strip(" -:|")
+        cleaned = re.sub(r"^(?:best|top|cheap|affordable)\s+", "", str(topic or "").strip(), flags=re.I)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip(" -:|")
         target = (cleaned[:48].rstrip() + " Buying Guides") if cleaned else "Everyday Buying Guides"
-        target = re.sub(r"\\s+", " ", target).strip()
+        target = re.sub(r"\s+", " ", target).strip()
         rationale = "No existing JRC board is a clear fit; propose a dedicated board rather than forcing an unrelated assignment."
 
     known = list(KNOWN_EXISTING_BOARDS if existing_boards is None else existing_boards)
