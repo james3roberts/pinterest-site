@@ -1,0 +1,71 @@
+export function extractPinterestPinId(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || !["pinterest.com", "www.pinterest.com"].includes(url.hostname.toLowerCase())) return null;
+    return url.pathname.match(/^\/pin\/([0-9]+)\/?$/i)?.[1] || null;
+  } catch {
+    return null;
+  }
+}
+
+export function isInformationalPin(pin = {}) {
+  return String(pin.daily_slot || pin.pin_type || "").toLowerCase() === "informational";
+}
+
+function isHttpsUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && Boolean(url.hostname)
+      && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+export function canManuallyPublishPin(pin = {}) {
+  const hasCoreContent = Boolean(
+    String(pin.title || "").trim()
+    && String(pin.description || "").trim()
+    && isHttpsUrl(pin.image_url)
+  );
+  if (!hasCoreContent) return false;
+  const destination = String(pin.destination_url || "").trim();
+  if (isInformationalPin(pin)) return !destination || isHttpsUrl(destination);
+  return isHttpsUrl(destination);
+}
+
+export function buildManualPinFields({ title, description, keywords = [], destinationUrl, boardName, informational = false }) {
+  const destination = String(destinationUrl || "").trim();
+  const sourceTerms = [
+    String(title || ""),
+    ...(Array.isArray(keywords) ? keywords : []),
+  ].join(" ");
+  const stopWords = new Set(["about", "after", "before", "best", "buying", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
+  const tags = [...new Set(sourceTerms.toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .map((word) => word.replace(/^-+|-+$/g, ""))
+    .filter((word) => word.length > 2 && !stopWords.has(word)))].slice(0, 5);
+  return {
+    title: String(title || "").trim(),
+    description: String(description || "").trim(),
+    hashtags: tags.map((word) => `#${word.replace(/-/g, "")}`).join(" "),
+    destination: destination || (informational ? "" : "Not set"),
+    boardName: String(boardName || "").trim(),
+  };
+}
+
+export function buildManualPinPackage(args) {
+  const fields = buildManualPinFields(args);
+  const lines = [
+    `TITLE\n${fields.title}`,
+    `DESCRIPTION\n${fields.description}`,
+    `HASHTAGS\n${fields.hashtags}`,
+    `DESTINATION\n${fields.destination || (args.informational ? "No link (informational Pin)" : "Not set")}`,
+    `BOARD\n${fields.boardName}`,
+  ];
+  return lines.join("\n\n");
+}

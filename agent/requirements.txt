@@ -1,0 +1,2 @@
+# JRC local Pin graphic renderer. Pillow is open-source and free.
+Pillow>=10.0

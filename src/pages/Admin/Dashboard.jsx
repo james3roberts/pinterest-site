@@ -48,12 +48,15 @@ export default function Dashboard() {
             </h1>
           </div>
 
-          <button
+          <div className="flex items-center gap-2">
+            <Link to="/admin/mobile" className="rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white">Phone view</Link>
+            <button
             onClick={handleSignOut}
             className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
           >
             Sign out
-          </button>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -87,6 +90,34 @@ export default function Dashboard() {
               </p>
               <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">
                 Open article manager →
+              </p>
+            </Link>
+
+            <Link
+              to="/admin/pins"
+              className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md"
+            >
+              <h3 className="text-lg font-bold text-stone-900">Pin Review & Approval</h3>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Swipe through finished Pins and tap YES or NO. Approved Pins enter the publishing queue.
+              </p>
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">
+                Open Pin review →
+              </p>
+            </Link>
+
+
+
+            <Link
+              to="/admin/agent"
+              className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md"
+            >
+              <h3 className="text-lg font-bold text-stone-900">JRC Market Hunter</h3>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Discover market opportunities, review research signals, and queue agent work.
+              </p>
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">
+                Open Market Hunter →
               </p>
             </Link>
 

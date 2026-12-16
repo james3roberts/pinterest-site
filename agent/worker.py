@@ -1,0 +1,2101 @@
+#!/usr/bin/env python3
+"""JRC Market Hunter worker: research, original content, rendering, and approved Pin publishing.
+
+Research scores are heuristics, not sales forecasts. Product facts and affiliate
+eligibility remain unverified until supported by an authorized source. Pinterest
+publishing is only queued by an authenticated admin approval and uses official API access.
+"""
+from __future__ import annotations
+
+import json
+import io
+import os
+import re
+import time
+import uuid
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+ENV_FILE = ROOT / ".env"
+
+
+def load_env() -> None:
+    if ENV_FILE.exists():
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+
+def persist_local_env(values: dict[str, str]) -> None:
+    """Atomically persist rotated OAuth credentials to the private local .env file."""
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
+    pending = dict(values)
+    output = []
+    for line in lines:
+        key, separator, _value = line.partition("=")
+        if separator and key.strip() in pending:
+            name = key.strip()
+            output.append(f"{name}={pending.pop(name)}")
+        else:
+            output.append(line)
+    output.extend(f"{key}={value}" for key, value in pending.items())
+    temp_path = ENV_FILE.with_name(ENV_FILE.name + ".tmp")
+    temp_path.write_text("\n".join(output) + "\n", encoding="utf-8")
+    os.chmod(temp_path, 0o600)
+    os.replace(temp_path, ENV_FILE)
+    os.chmod(ENV_FILE, 0o600)
+    for key, value in values.items():
+        os.environ[key] = str(value)
+
+
+def get_pinterest_access_token() -> str:
+    """Use a configured token, refreshing it before expiry when OAuth credentials exist."""
+    access_token = os.getenv("PINTEREST_ACCESS_TOKEN", "").strip()
+    client_id = os.getenv("PINTEREST_CLIENT_ID", "").strip()
+    client_secret = os.getenv("PINTEREST_CLIENT_SECRET", "").strip()
+    refresh_token = os.getenv("PINTEREST_REFRESH_TOKEN", "").strip()
+    expires_raw = os.getenv("PINTEREST_ACCESS_TOKEN_EXPIRES_AT", "").strip()
+    try:
+        expires_at = float(expires_raw) if expires_raw else 0
+    except ValueError:
+        expires_at = 0
+
+    if client_id and client_secret and refresh_token and (
+        not access_token or not expires_at or expires_at <= time.time() + 300
+    ):
+        refreshed = refresh_access_token(
+            client_id=client_id,
+            client_secret=client_secret,
+            refresh_token=refresh_token,
+        )
+        new_values = {
+            "PINTEREST_ACCESS_TOKEN": str(refreshed["access_token"]),
+            "PINTEREST_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
+        }
+        if refreshed.get("refresh_token"):
+            new_values["PINTEREST_REFRESH_TOKEN"] = str(refreshed["refresh_token"])
+        if refreshed.get("refresh_token_expires_at"):
+            new_values["PINTEREST_REFRESH_TOKEN_EXPIRES_AT"] = str(refreshed["refresh_token_expires_at"])
+        persist_local_env(new_values)
+        access_token = str(refreshed["access_token"])
+
+    if not access_token:
+        raise PinterestPublishError(
+            "Pinterest OAuth is not configured. Add an authorized access token or app ID, app secret, and refresh token."
+        )
+    return access_token
+
+
+
+def get_pinterest_trends_access_token() -> str:
+    """Use a least-privilege Client Credentials token for Trends, refreshing it as needed."""
+    trends_token = os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip()
+    client_id = os.getenv("PINTEREST_CLIENT_ID", "").strip()
+    client_secret = os.getenv("PINTEREST_CLIENT_SECRET", "").strip()
+    expires_raw = os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT", "").strip()
+    try:
+        expires_at = float(expires_raw) if expires_raw else 0
+    except ValueError:
+        expires_at = 0
+
+    if client_id and client_secret and (
+        not trends_token or not expires_at or expires_at <= time.time() + 300
+    ):
+        refreshed = request_trends_token(
+            client_id=client_id,
+            client_secret=client_secret,
+        )
+        values = {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": str(refreshed["access_token"]),
+            "PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
+            "PINTEREST_TRENDS_GRANTED_SCOPES": str(refreshed.get("scope") or "user_accounts:read"),
+        }
+        persist_local_env(values)
+        trends_token = str(refreshed["access_token"])
+
+    # Backward compatibility: an existing user-authorized OAuth token can still
+    # serve Trends if no app-level Client Credentials are configured.
+    if not trends_token:
+        trends_token = get_pinterest_access_token()
+    os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"] = trends_token
+    return trends_token
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def request(url: str, method: str = "GET", payload: dict | None = None) -> bytes:
+    headers = {"User-Agent": "JRC-Market-Hunter/0.1 (personal research agent)"}
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=25) as response:
+        return response.read()
+
+
+def db(table: str, method: str = "GET", payload: dict | list | None = None, query: str = ""):
+    base = os.environ["SUPABASE_URL"].rstrip("/")
+    # New Supabase secret keys are opaque API keys, not JWTs. Send them
+    # only in the apikey header. Legacy service_role JWTs still use both.
+    key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not key:
+        raise RuntimeError("Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)")
+    url = f"{base}/rest/v1/{table}" + (f"?{query}" if query else "")
+    prefer = "return=representation"
+    if "on_conflict=" in query:
+        prefer += ",resolution=merge-duplicates"
+    headers = {
+        "apikey": key,
+        "Prefer": prefer,
+    }
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, headers={
+        **headers, "Content-Type": "application/json"
+    }, method=method)
+
+    # Retry only reads. Replaying POST/PATCH after a timeout can duplicate a
+    # successful insert or make a conditional task claim appear to be lost.
+    attempts = max(1, min(4, int(os.getenv("SUPABASE_GET_RETRIES", "2")) + 1)) if method == "GET" else 1
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=25) as response:
+                raw = response.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as exc:
+            retryable = exc.code in (408, 429, 500, 502, 503, 504)
+            if not retryable or attempt + 1 >= attempts:
+                # PostgREST returns a useful JSON error body (for example,
+                # PGRST100 with the exact filter/column issue). urllib's
+                # default HTTPError string hides that detail, making worker
+                # failures impossible to diagnose from service logs.
+                try:
+                    detail = exc.read().decode("utf-8", errors="replace").strip()
+                except Exception:
+                    detail = ""
+                detail = detail[:600] if detail else "No response body"
+                raise RuntimeError(
+                    f"Supabase {method} on {table} failed (HTTP {exc.code}): {detail}"
+                ) from exc
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt + 1 >= attempts:
+                raise
+        delay = min(8, 2 ** attempt)
+        time.sleep(delay)
+    raise RuntimeError("Supabase read retry loop exited unexpectedly")
+
+
+from research_scoring import score_term, score_with_evidence
+from opportunity_dedup import find_duplicate_opportunity
+from pinterest_trends import (fetch_trending_keywords, to_research_items,
+                              fetch_trending_product_categories, fetch_product_category_details,
+                              to_product_category_items, fetch_featured_topics,
+                              to_featured_topic_items)
+from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
+from article_pipeline import build_article_draft
+from research_sources import collect_google_suggestions
+from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, is_amazon_host
+from daily_pin_plan import build_daily_assignments, normalize_topic_family
+from daily_topic_strategy import choose_active_topics
+from board_strategy import board_for_topic, board_description
+from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
+from pinterest_trends_auth import request_trends_token
+from openverse_images import find_openverse_photo
+
+
+def collect_google_trends() -> list[dict]:
+    url = "https://trends.google.com/trending/rss?geo=US"
+    xml_data = request(url)
+    root = ET.fromstring(xml_data)
+    items = []
+    for item in root.findall(".//item"):
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or url).strip()
+        description = re.sub(r"<[^>]+>", " ", item.findtext("description") or "")
+        description = re.sub(r"\s+", " ", description).strip()
+        if title:
+            items.append({"title": title, "url": link, "summary": description[:900], "source": "Google Trends RSS"})
+    return items
+
+
+def queue_automatic_product_scout(opportunity_id: str, run_id: str, score: float, source_name: str) -> None:
+    """Queue up to five high-intent opportunities from assessed trend sources."""
+    if not should_auto_scout(score, source_name):
+        return
+    candidate_query = "select=id&opportunity_id=eq." + urllib.parse.quote(str(opportunity_id), safe="") + "&limit=1"
+    if db("agent_product_candidates", "GET", None, candidate_query):
+        return
+    pending_query = (
+        "select=id&task_type=eq.product_scout&status=in.(pending,in_progress)"
+        "&input->>opportunity_id=eq." + urllib.parse.quote(str(opportunity_id), safe="") + "&limit=1"
+    )
+    if db("agent_tasks", "GET", None, pending_query):
+        return
+    run_query = "select=id&task_type=eq.product_scout&input->>run_id=eq." + urllib.parse.quote(str(run_id), safe="")
+    if len(db("agent_tasks", "GET", None, run_query) or []) >= 5:
+        return
+    db("agent_tasks", "POST", {
+        "task_type": "product_scout",
+        "status": "pending",
+        "input": {"opportunity_id": opportunity_id, "run_id": run_id, "requested_from": "automatic_market_hunter"},
+    })
+
+def get_or_create_research_run(task: dict, run_type: str, sources_attempted: int) -> dict:
+    """Reuse the run created by this task when recovering an interrupted scan."""
+    task_id = urllib.parse.quote(str(task["id"]), safe="")
+    existing = db(
+        "agent_research_runs", "GET", None,
+        "select=id&run_type=eq." + urllib.parse.quote(run_type, safe="")
+        + "&metrics->>task_id=eq." + task_id + "&limit=1",
+    )
+    if existing:
+        run_id = existing[0]["id"]
+        db("agent_research_runs", "PATCH", {
+            "status": "running",
+            "started_at": now(),
+            "completed_at": None,
+            "error_message": None,
+            "metrics": {"task_id": task["id"], "sources_attempted": sources_attempted},
+        }, f"id=eq.{run_id}")
+        return {"id": run_id}
+    created = db("agent_research_runs", "POST", {
+        "run_type": run_type,
+        "status": "running",
+        "started_at": now(),
+        "metrics": {"task_id": task["id"], "sources_attempted": sources_attempted},
+    })
+    if not created:
+        raise RuntimeError("Research run insert returned no row")
+    return created[0]
+
+
+def upsert_opportunity(item: dict, run_id: str) -> bool:
+    """Save every raw signal; create/update an opportunity only when qualified."""
+    title = item["title"][:240]
+    score, kind, why, niche = score_term(title)
+    opportunity_id = None
+
+    if niche:
+        # Prefer exact identity, then cautiously match near-duplicate wording
+        # within the same category. Distinct product types are never merged.
+        encoded_title = urllib.parse.quote(title, safe="")
+        encoded_niche = urllib.parse.quote(niche, safe="")
+        existing = db(
+            "agent_opportunities",
+            query=f"select=id,opportunity_title,evidence,source_urls&niche=eq.{encoded_niche}&opportunity_title=eq.{encoded_title}&limit=1",
+        )
+        if not existing:
+            nearby = db(
+                "agent_opportunities", "GET", None,
+                f"select=id,opportunity_title,evidence,source_urls&niche=eq.{encoded_niche}&order=last_seen_at.desc&limit=250",
+            )
+            duplicate = find_duplicate_opportunity(title, nearby or [])
+            if duplicate:
+                existing = [duplicate]
+        observed_at = now()
+        incoming_evidence = {
+            "source": item["source"],
+            "headline": title,
+            "summary": item["summary"],
+            "source_url": item["url"],
+            "observed_at": observed_at,
+            "first_seen_at": observed_at,
+            "last_seen_at": observed_at,
+        }
+        if existing:
+            opportunity_id = existing[0]["id"]
+            # Preserve independent discovery signals across scans. Deduplicate
+            # by source + URL + headline, and cap history to keep rows bounded.
+            evidence = list(existing[0].get("evidence") or [])
+            evidence_key = (incoming_evidence["source"], incoming_evidence["source_url"], title.casefold())
+            known_evidence = {
+                (str(entry.get("source") or ""), str(entry.get("source_url") or entry.get("url") or ""),
+                 str(entry.get("headline") or "").casefold())
+                for entry in evidence if isinstance(entry, dict)
+            }
+            if evidence_key not in known_evidence:
+                evidence.append(incoming_evidence)
+            else:
+                # Refresh last-seen time while preserving original discovery time.
+                for entry in evidence:
+                    if not isinstance(entry, dict):
+                        continue
+                    existing_key = (
+                        str(entry.get("source") or ""),
+                        str(entry.get("source_url") or entry.get("url") or ""),
+                        str(entry.get("headline") or "").casefold(),
+                    )
+                    if existing_key == evidence_key:
+                        entry.setdefault("first_seen_at", entry.get("observed_at") or observed_at)
+                        entry["last_seen_at"] = observed_at
+                        entry["observed_at"] = observed_at
+                        break
+            evidence = evidence[-30:]
+            source_urls = list(existing[0].get("source_urls") or [])
+            if item["url"] and item["url"] not in source_urls:
+                source_urls.append(item["url"])
+            source_urls = source_urls[-50:]
+        else:
+            opportunity_id = None
+            evidence = [incoming_evidence]
+            source_urls = [item["url"]] if item["url"] else []
+
+        # Score against the complete evidence set on both first discovery and
+        # later scans. Previously first-discovery evidence stayed at the base
+        # score until a subsequent scan happened.
+        score, why = score_with_evidence(score, why, evidence)
+        canonical_title = (existing[0].get("opportunity_title") if existing else None) or title
+        opportunity_payload = {
+            "niche": niche,
+            "opportunity_title": canonical_title,
+            "opportunity_type": kind,
+            "score": score,
+            "score_explanation": why,
+            "evidence": evidence,
+            "source_urls": source_urls,
+            "last_seen_at": observed_at,
+        }
+        if existing:
+            db("agent_opportunities", "PATCH", opportunity_payload, f"id=eq.{opportunity_id}")
+        else:
+            created = db("agent_opportunities", "POST", opportunity_payload)
+            opportunity_id = created[0]["id"]
+
+    # Nullable opportunity_id is intentional: it preserves trends that have
+    # not yet matched a known product category for future niche discovery.
+    metadata = dict(item.get("metadata") or {})
+    metadata.update({
+        "score_explanation": why,
+        "qualified": bool(niche),
+        "signal_score": score,
+        "category": niche or "Unclassified",
+        "record_type": metadata.get("record_type") or "raw_trend_signal",
+    })
+    research_filter = (
+        "select=id&run_id=eq." + urllib.parse.quote(str(run_id), safe="")
+        + "&source_name=eq." + urllib.parse.quote(str(item["source"]), safe="")
+        + "&headline=eq." + urllib.parse.quote(title, safe="") + "&limit=1"
+    )
+    research_existing = db("agent_research_items", "GET", None, research_filter)
+    research_payload = {
+        "run_id": run_id,
+        "opportunity_id": opportunity_id,
+        "source_name": item["source"],
+        "source_url": item["url"],
+        "headline": title,
+        "summary": item["summary"],
+        "metadata": metadata,
+    }
+    if research_existing:
+        db("agent_research_items", "PATCH", research_payload,
+           f"id=eq.{research_existing[0]['id']}")
+    else:
+        db("agent_research_items", "POST", research_payload)
+    source_name = str(item.get("source") or "").strip()
+    # Pinterest category aggregates are useful context, but only qualified
+    # keyword/related-search signals should advance to product scouting.
+    pinterest_product_lead = (
+        source_name == "Pinterest Trends API"
+        and metadata.get("record_type") in {
+            "pinterest_category_related_search",
+            "pinterest_featured_related_search",
+            "pinterest_trending_keyword",
+        }
+    )
+    if opportunity_id and (not source_name.startswith("Pinterest") or pinterest_product_lead):
+        queue_automatic_product_scout(opportunity_id, run_id, score, source_name)
+    return bool(niche)
+
+
+def process_user_topic_suggestion(task: dict) -> None:
+    """Evaluate a user-supplied topic using the same qualification rules as market discovery."""
+    options = task.get("input") or {}
+    suggestion = str(options.get("suggestion") or "").strip()
+    if not suggestion:
+        raise ValueError("user_topic_suggestion task requires input.suggestion")
+    if len(suggestion) > 240:
+        raise ValueError("Topic suggestions must be 240 characters or fewer")
+    run_rows = db("agent_research_runs", "POST", {
+        "run_type": "user_suggestion",
+        "status": "running",
+        "started_at": now(),
+        "metrics": {"requested_from": options.get("requested_from") or "admin"},
+    })
+    if not run_rows:
+        raise RuntimeError("Could not create a research run for the topic suggestion")
+    run_id = run_rows[0]["id"]
+    try:
+        qualified = upsert_opportunity({
+            "title": suggestion,
+            "url": "",
+            "summary": "User-submitted idea evaluated by JRC Market Hunter.",
+            "source": "User suggestion",
+            "metadata": {"record_type": "user_suggestion"},
+        }, run_id)
+        result = {
+            "suggestion": suggestion,
+            "qualified_as_product_opportunity": bool(qualified),
+            "run_id": run_id,
+            "message": (
+                "Qualified for further product research."
+                if qualified else
+                "Saved as a research signal but did not meet the current product-opportunity criteria."
+            ),
+        }
+        db("agent_research_runs", "PATCH", {
+            "status": "completed",
+            "completed_at": now(),
+            "summary": result["message"],
+            "metrics": {"user_suggestion": suggestion, "qualified": bool(qualified)},
+        }, f"id=eq.{run_id}")
+        db("agent_tasks", "PATCH", {
+            "status": "completed", "result": result, "completed_at": now(), "error_message": None,
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "user_topic_suggestion_evaluated", result)
+        print(f"[{now()}] User topic suggestion evaluated: {suggestion} (qualified={qualified})")
+    except Exception as exc:
+        message = str(exc)[:1500]
+        db("agent_research_runs", "PATCH", {
+            "status": "failed", "completed_at": now(), "error_message": message,
+        }, f"id=eq.{run_id}")
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "completed_at": now(), "error_message": message,
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "user_topic_suggestion_failed", {"error": message})
+        print(f"[{now()}] User topic suggestion failed: {message}")
+
+
+def process_scan(task: dict) -> None:
+    run = get_or_create_research_run(task, "market_scan", 2)
+    try:
+        source_errors = []
+        signals = []
+        try:
+            signals.extend(collect_google_trends())
+        except Exception as exc:
+            source_errors.append({"source": "Google Trends RSS", "error": str(exc)[:500]})
+        try:
+            signals.extend(collect_google_suggestions())
+        except Exception as exc:
+            source_errors.append({"source": "Google Autocomplete", "error": str(exc)[:500]})
+        deduplicated = {}
+        for signal in signals:
+            key = (str(signal.get("source") or ""), str(signal.get("title") or "").casefold())
+            deduplicated.setdefault(key, signal)
+        signals = list(deduplicated.values())
+        if not signals:
+            raise RuntimeError("All free discovery sources failed or returned no signals: " + json.dumps(source_errors))
+        qualified_count = 0
+        for signal in signals:
+            if upsert_opportunity(signal, run["id"]):
+                qualified_count += 1
+        db("agent_research_runs", "PATCH", {
+            "status": "completed",
+            "completed_at": now(),
+            "summary": f"Saved {len(signals)} unique free-source research signals; {qualified_count} qualified as consumer-product opportunities.",
+            "metrics": {
+                "signals_collected": len(signals),
+                "raw_signals_saved": len(signals),
+                "qualified_opportunities": qualified_count,
+                "unclassified_or_context_flagged": len(signals) - qualified_count,
+                "sources_attempted": 2,
+                "sources_succeeded": 2 - len(source_errors),
+                "source_errors": source_errors,
+            },
+        }, f"id=eq.{run['id']}")
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "result": {"run_id": run["id"], "signals_collected": len(signals), "source_errors": source_errors},
+            "completed_at": now(),
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "market_scan_completed", {"run_id": run["id"], "signals": len(signals), "source_errors": source_errors})
+        print(f"[{now()}] Scan complete: {len(signals)} signals")
+    except Exception as exc:
+        db("agent_research_runs", "PATCH", {
+            "status": "failed", "completed_at": now(), "error_message": str(exc)[:1500]
+        }, f"id=eq.{run['id']}")
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": str(exc)[:1500], "completed_at": now()
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "market_scan_failed", {"error": str(exc)[:1500]})
+        print(f"[{now()}] Scan failed: {exc}")
+
+
+def log(task_id: str, action: str, details: dict) -> None:
+    db("agent_activity_logs", "POST", {
+        "task_id": task_id, "actor_type": "agent", "action": action, "details": details
+    })
+
+
+def recover_stale_tasks() -> None:
+    # A task left in progress by a power loss is made pending again.
+    stale_minutes = max(5, int(os.getenv("STALE_TASK_MINUTES", "60")))
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=stale_minutes)).isoformat()
+    stale = db(
+        "agent_tasks", "GET", None,
+        "select=id,task_type,input&status=eq.in_progress&started_at=lt." +
+        urllib.parse.quote(cutoff, safe=":"),
+    )
+    for task in stale or []:
+        # Never blindly replay a publishing task after a crash: the remote
+        # Pin may already exist even if the worker never saved its response.
+        if task.get("task_type") == "pin_publish":
+            pin_id = (task.get("input") or {}).get("pin_id")
+            pins = db(
+                "pinterest_pins", "GET", None,
+                "select=id,status,pinterest_pin_id&id=eq." + urllib.parse.quote(str(pin_id), safe="") + "&limit=1",
+            ) if pin_id else []
+            pin = pins[0] if pins else None
+            if pin and pin.get("status") == "published" and pin.get("pinterest_pin_id"):
+                db("agent_tasks", "PATCH", {
+                    "status": "completed", "completed_at": now(),
+                    "result": {"pin_id": pin_id, "recovered": True},
+                }, f"id=eq.{task['id']}&status=eq.in_progress")
+            elif pin and pin.get("status") == "queued":
+                # Status is still queued, so the worker never started the API flow.
+                db("agent_tasks", "PATCH", {"status": "pending", "started_at": None},
+                   f"id=eq.{task['id']}&status=eq.in_progress")
+            else:
+                if pin and pin.get("status") == "publishing":
+                    db("pinterest_pins", "PATCH", {
+                        "status": "publish_unknown",
+                        "publish_error": "Worker stopped during a publishing attempt. Check Pinterest manually before retrying.",
+                    }, f"id=eq.{pin_id}&status=eq.publishing")
+                db("agent_tasks", "PATCH", {
+                    "status": "failed", "completed_at": now(),
+                    "error_message": "Publishing task stopped mid-flight. The remote outcome may be unknown; do not retry until checked in Pinterest.",
+                }, f"id=eq.{task['id']}&status=eq.in_progress")
+            continue
+        # Re-check status during the update: the task may have completed after
+        # the stale-task query. Never resurrect a task that is already finished.
+        db(
+            "agent_tasks", "PATCH", {"status": "pending", "started_at": None},
+            f"id=eq.{task['id']}&status=eq.in_progress",
+        )
+
+
+
+def process_pinterest_trends_scan(task: dict) -> None:
+    """Collect Pinterest shopping categories, category details, and keyword trends."""
+    run = get_or_create_research_run(task, "pinterest_trends_scan", 6)
+    try:
+        get_pinterest_trends_access_token()
+        options = task.get("input") or {}
+        region = str(options.get("region") or "US").upper()
+        source_errors = []
+        category_responses = []
+        category_names = []
+
+        # Three independent rankings reveal what is attracting engagement,
+        # outbound clicks, and saves. A failure in one metric does not discard the others.
+        for metric in ("ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"):
+            try:
+                rows = fetch_trending_product_categories(
+                    region=region,
+                    engagement_type=metric,
+                    verticals=options.get("verticals"),
+                    ages=options.get("ages"),
+                    genders=options.get("genders"),
+                )
+                category_responses.append(rows)
+                category_names.extend(
+                    str(row.get("product_category") or "").strip()
+                    for row in rows if row.get("product_category")
+                )
+            except Exception as exc:
+                source_errors.append({"source": f"Pinterest shopping categories ({metric})", "error": str(exc)[:500]})
+
+        details = []
+        unique_categories = list(dict.fromkeys(category_names))[:20]
+        if unique_categories:
+            try:
+                details = fetch_product_category_details(
+                    unique_categories,
+                    region=region,
+                    lookback_window=int(options.get("lookback_window") or 365),
+                    engagement_type="ENGAGEMENT",
+                )
+            except Exception as exc:
+                source_errors.append({"source": "Pinterest shopping category details", "error": str(exc)[:500]})
+
+        category_signals = to_product_category_items(category_responses, details, region=region)
+        keyword_signals = []
+        if options.get("include_keywords", True):
+            try:
+                keyword_response = fetch_trending_keywords(
+                    region=region,
+                    trend_type=str(options.get("trend_type") or "growing"),
+                    limit=max(1, min(int(options.get("limit") or 50), 50)),
+                    interests=options.get("interests"),
+                    genders=options.get("genders"),
+                    ages=options.get("ages"),
+                    normalize_against_group=bool(options.get("normalize_against_group", False)),
+                )
+                keyword_signals = to_research_items(
+                    keyword_response,
+                    region=region,
+                    trend_type=str(options.get("trend_type") or "growing"),
+                )
+            except Exception as exc:
+                source_errors.append({"source": "Pinterest trending keywords", "error": str(exc)[:500]})
+
+        featured_signals = []
+        if options.get("include_featured_topics", True):
+            try:
+                featured_interest = str(options.get("featured_interest") or "ALL")
+                featured_rows = fetch_featured_topics(region=region, interest=featured_interest)
+                featured_signals = to_featured_topic_items(
+                    featured_rows, region=region, interest=featured_interest
+                )
+            except Exception as exc:
+                source_errors.append({"source": "Pinterest featured topics", "error": str(exc)[:500]})
+
+        signals = category_signals + keyword_signals + featured_signals
+        if not signals:
+            raise RuntimeError("Pinterest returned no usable shopping-category or keyword data: " + json.dumps(source_errors))
+
+        qualified_count = 0
+        for signal in signals:
+            if upsert_opportunity(signal, run["id"]):
+                qualified_count += 1
+
+        db("agent_research_runs", "PATCH", {
+            "status": "completed",
+            "completed_at": now(),
+            "summary": (
+                f"Saved {len(category_signals)} Pinterest shopping-category signals, "
+                f"{len(keyword_signals)} keyword trends, and {len(featured_signals)} featured-topic signals; "
+                f"{qualified_count} passed the initial topic screen."
+            ),
+            "metrics": {
+                "signals_collected": len(signals),
+                "shopping_categories": len(category_signals),
+                "keyword_trends": len(keyword_signals),
+                "featured_topic_signals": len(featured_signals),
+                "category_details": len(details),
+                "raw_signals_saved": len(signals),
+                "qualified_opportunities": qualified_count,
+                "region": region,
+                "category_metrics_requested": ["ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"],
+                "source_errors": source_errors,
+                "sources_attempted": 6,
+            },
+        }, f"id=eq.{run['id']}")
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "result": {
+                "run_id": run["id"],
+                "signals_collected": len(signals),
+                "shopping_categories": len(category_signals),
+                "keyword_trends": len(keyword_signals),
+                "featured_topic_signals": len(featured_signals),
+                "source_errors": source_errors,
+            },
+            "completed_at": now(),
+            "error_message": None,
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pinterest_trends_scan_completed", {
+            "run_id": run["id"], "signals": len(signals),
+            "categories": len(category_signals), "keywords": len(keyword_signals),
+            "featured_topics": len(featured_signals),
+            "qualified": qualified_count, "source_errors": source_errors,
+        })
+        print(f"[{now()}] Pinterest discovery complete: {len(category_signals)} shopping-category signals, {len(keyword_signals)} keywords, {len(featured_signals)} featured-topic signals")
+    except Exception as exc:
+        message = str(exc)[:1500]
+        db("agent_research_runs", "PATCH", {
+            "status": "failed", "completed_at": now(), "error_message": message
+        }, f"id=eq.{run['id']}")
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": message, "completed_at": now()
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pinterest_trends_scan_failed", {"error": message})
+        print(f"[{now()}] Pinterest discovery failed: {message}")
+
+
+def process_topic_pin_drafts(task: dict) -> None:
+    """Create the daily batch of source-honest Pins for an agent-selected topic."""
+    try:
+        options = task.get("input") or {}
+        opportunity_id = str(options.get("opportunity_id") or "").strip()
+        if not opportunity_id:
+            raise ValueError("topic_pin_drafts task requires input.opportunity_id")
+        rows = db(
+            "agent_opportunities", "GET", None,
+            "select=id,opportunity_title,niche,status,score,evidence&id=eq."
+            + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
+        )
+        if not rows:
+            raise ValueError(f"Opportunity not found: {opportunity_id}")
+        opportunity = rows[0]
+        if opportunity.get("status") != "approved":
+            raise ValueError("The agent must select the topic before generating its Pins.")
+
+        production_date = str(options.get("production_date") or datetime.now(timezone.utc).date().isoformat())
+        daily_target = max(1, min(5, int(options.get("daily_target") or 1)))
+        # Recheck the shared cap when the queued task actually runs.
+        daily_target = min(daily_target, remaining_daily_commercial_pin_budget())
+        existing = db(
+            "pinterest_pins", "GET", None,
+            "select=id,title,creative_angle,image_url,status&opportunity_id=eq."
+            + urllib.parse.quote(opportunity_id, safe="")
+            + "&agent_generated=eq.true&order=created_at.asc",
+        ) or []
+        # Recover earlier image-less drafts before creating another batch. If the
+        # image provider is temporarily unavailable, the task fails here and no
+        # additional drafts are inserted; the next scheduled run can retry them.
+        for image_index, pin in enumerate(existing):
+            if pin.get("image_url") or not pin.get("id") or pin.get("status") not in (None, "draft"):
+                continue
+            image_url = upload_pin_asset(opportunity_id, pin, image_index)
+            db(
+                "pinterest_pins", "PATCH", {"image_url": image_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
+            )
+
+        known = {str(row.get("title") or "").strip().casefold() for row in existing}
+        # This queue is the commercial topic stream. Use the buyer-oriented
+        # comparison templates, not the save-first informational builder.
+        # The Amazon search destination is non-affiliate and makes no claim
+        # about a specific product, price, rating, or verified listing.
+        commercial_drafts = build_pin_drafts(
+            opportunity["opportunity_title"], max_drafts=5,
+        )
+        drafts = [
+            draft for draft in commercial_drafts
+            if str(draft.get("title") or "").strip().casefold() not in known
+        ][:daily_target]
+        missing = []
+        for draft in drafts:
+            draft["opportunity_id"] = opportunity_id
+            draft["board_name"] = draft.get("board_name") or board_for_topic(
+                " ".join((opportunity["opportunity_title"], opportunity.get("niche") or ""))
+            )
+            # New commercial topic Pins link to a relevant Amazon search page
+            # for early outbound-click measurement. This is not an affiliate link,
+            # verified listing, or individual product claim.
+            draft["destination_url"] = "https://www.amazon.com/s?" + urllib.parse.urlencode(
+                {"k": opportunity["opportunity_title"]}
+            )
+            draft["pin_type"] = "commercial"
+            draft["agent_generated"] = True
+            missing.append(draft)
+
+        created_rows = db("pinterest_pins", "POST", missing) if missing else []
+        created = [
+            {**draft, **(created_rows[index] if index < len(created_rows or []) else {})}
+            for index, draft in enumerate(missing)
+        ]
+        if any(not pin.get("id") for pin in created):
+            raise RuntimeError("Pinterest Pin drafts were created, but their IDs were not returned; graphics were not rendered.")
+        all_pins = existing + created
+        graphics_rendered = 0
+        for image_index, pin in enumerate(created, start=len(existing)):
+            if not pin.get("id"):
+                continue
+            image_url = upload_pin_asset(opportunity_id, pin, image_index)
+            updated = db(
+                "pinterest_pins", "PATCH", {"image_url": image_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
+            )
+            if updated:
+                graphics_rendered += 1
+        result = {
+            "opportunity_id": opportunity_id, "topic": opportunity["opportunity_title"],
+            "production_date": production_date, "daily_target": daily_target,
+            "copy_source": "buyer-oriented comparison templates; no individual product claims",
+            "pin_drafts_created": len(created), "pin_drafts_present": len(all_pins),
+            "graphics_rendered": graphics_rendered,
+            "destination_policy": "Non-affiliate Amazon search destination; no individual product claims or affiliate tracking.",
+        }
+        db("agent_tasks", "PATCH", {
+            "status": "completed", "result": result, "completed_at": now(), "error_message": None,
+        }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
+        log(task["id"], "pinterest_topic_pin_drafts_created", result)
+        print(f"[{now()}] Created {len(created)} daily Pins for {opportunity['opportunity_title']} (target={daily_target})")
+    except Exception as exc:
+        message = str(exc)[:1200]
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": message, "completed_at": now(),
+        }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
+        log(task["id"], "pinterest_topic_pin_drafts_failed", {"error": message})
+        print(f"[{now()}] Pinterest topic Pin drafting failed: {message}")
+
+
+def create_article_draft_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
+    """Create one editable, unpublished guide draft for a product-topic candidate."""
+    candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
+    existing = db(
+        "articles", "GET", None,
+        "select=id,title,slug,status&product_candidate_id=eq." + candidate_filter + "&agent_generated=eq.true&limit=1",
+    )
+    if existing:
+        return existing[0]
+    payload = build_article_draft(title, candidate_id, opportunity_id)
+    created = db("articles", "POST", payload)
+    if not created:
+        raise RuntimeError("Article draft insert returned no row")
+    return created[0]
+
+
+def _daily_pin_created_count(pin_type: str) -> int:
+    """Count all agent-generated Pins of a type created since local midnight."""
+    from zoneinfo import ZoneInfo
+
+    local_now = datetime.now(ZoneInfo(os.getenv("JRC_TIMEZONE", "America/Denver")))
+    day_start_utc = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+    rows = db(
+        "pinterest_pins", "GET", None,
+        "select=id&agent_generated=eq.true&pin_type=eq."
+        + urllib.parse.quote(pin_type, safe="")
+        + "&created_at=gte." + urllib.parse.quote(day_start_utc, safe="") + "&limit=5000",
+    ) or []
+    return len(rows)
+
+
+def remaining_daily_commercial_pin_budget() -> int:
+    """Return the remaining account-wide commercial Pin budget for the local day.
+
+    Rejected Pins still count so rejection cannot trigger endless replacement drafts.
+    """
+    try:
+        configured_limit = int(os.getenv("JRC_DAILY_COMMERCIAL_PIN_LIMIT", "5"))
+    except (TypeError, ValueError):
+        configured_limit = 5
+    return max(0, min(5, configured_limit) - _daily_pin_created_count("commercial"))
+
+
+def remaining_informational_pin_budget() -> int:
+    """Return the remaining daily allowance for useful, linkless save-first Pins."""
+    try:
+        configured_limit = int(os.getenv("INFO_PIN_DAILY_LIMIT", "2"))
+    except (TypeError, ValueError):
+        configured_limit = 2
+    return max(0, min(3, configured_limit) - _daily_pin_created_count("informational"))
+
+
+
+def create_pin_drafts_for_candidate(candidate_id: str, title: str, opportunity_id: str | None) -> dict:
+    """Create informational drafts for search leads; commercial drafts require a verified listing."""
+    candidate_filter = urllib.parse.quote(str(candidate_id), safe="")
+    candidate_rows = db(
+        "agent_product_candidates", "GET", None,
+        "select=id,amazon_url,asin,listing_verified_at,status,product_title&id=eq." + candidate_filter + "&limit=1",
+    )
+    candidate = candidate_rows[0] if candidate_rows else {}
+    product_url = verified_amazon_product_url(candidate)
+    verified = bool(product_url)
+
+    existing = db("pinterest_pins", "GET", None,
+        "select=id,title,image_url,destination_url,pin_type,board_name,status,creative_angle&product_candidate_id=eq." + candidate_filter
+        + "&agent_generated=eq.true&order=created_at.asc") or []
+
+    # Repair legacy drafts created before listing verification was enforced.
+    # Only untouched drafts are eligible: never rewrite a queued, approved,
+    # published, or manually published Pin.
+    repaired_legacy = 0
+    if not verified:
+        for row in existing:
+            if row.get("pin_type") == "commercial" and row.get("status") == "draft":
+                repaired = db("pinterest_pins", "PATCH", {
+                    "pin_type": "informational",
+                    "destination_url": None,
+                    "creative_angle": "Informational checklist — product listing not yet verified",
+                }, "id=eq." + str(row["id"]) + "&status=eq.draft&pin_type=eq.commercial")
+                if repaired:
+                    row["pin_type"] = "informational"
+                    row["destination_url"] = None
+                    row["creative_angle"] = "Informational checklist — product listing not yet verified"
+                    repaired_legacy += 1
+
+    pin_limit = os.getenv("PIN_DRAFTS_PER_CANDIDATE", "5")
+    commercial_expected = (
+        build_pin_drafts(candidate.get("product_title") or title, max_drafts=pin_limit)
+        if verified else []
+    )
+    known_titles = {
+        str(row.get("title") or "").strip().casefold()
+        for row in existing if str(row.get("title") or "").strip()
+    }
+    missing_commercial = [
+        row for row in commercial_expected
+        if row["title"].strip().casefold() not in known_titles
+    ]
+    try:
+        configured_info_limit = int(os.getenv("INFO_PIN_DRAFTS_PER_CANDIDATE", "2"))
+    except (TypeError, ValueError):
+        configured_info_limit = 2
+    configured_info_limit = max(0, min(5, configured_info_limit))
+    # Candidate and topic generation share the same account-wide daily limits.
+    commercial_budget = remaining_daily_commercial_pin_budget()
+    missing_commercial = missing_commercial[:commercial_budget]
+    info_budget = remaining_informational_pin_budget()
+    expected_informational = build_informational_pin_drafts(
+        title, max_drafts=min(configured_info_limit, info_budget)
+    )
+    expected = missing_commercial + expected_informational
+    missing = [row for row in expected if row["title"].strip().casefold() not in known_titles]
+
+    # A search lead is not a product. Never create or repair a commercial Pin
+    # with an Amazon search-results URL or any other unverified destination.
+    created = []
+    if missing:
+        for row in missing:
+            row["product_candidate_id"] = candidate_id
+            row["opportunity_id"] = opportunity_id
+            row["agent_generated"] = True
+            row["board_name"] = row.get("board_name") or board_for_topic(
+                " ".join((title, row.get("title", ""), row.get("description", ""),
+                          " ".join(row.get("keywords") or [])))
+            )
+            if row.get("pin_type") == "commercial":
+                row["destination_url"] = product_url
+        created = db("pinterest_pins", "POST", missing) or []
+        existing.extend(created)
+
+    for row in existing:
+        if not row.get("board_name"):
+            board_name = board_for_topic(
+                " ".join((title, row.get("title", ""), row.get("description", ""),
+                          " ".join(row.get("keywords") or [])))
+            )
+            db("pinterest_pins", "PATCH", {"board_name": board_name},
+               "id=eq." + str(row["id"]) + "&board_name=is.null")
+            row["board_name"] = board_name
+
+    unrendered = [row for row in existing if not row.get("image_url")]
+    render_task_queued = False
+    render_enabled = os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
+    if unrendered and render_enabled:
+        pending = db("agent_tasks", "GET", None,
+            "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)&input->>candidate_id=eq." + candidate_filter + "&limit=1")
+        if not pending:
+            db("agent_tasks", "POST", {
+                "task_type": "pin_render", "status": "pending",
+                "input": {"candidate_id": candidate_id, "requested_from": "automatic_content_pipeline"},
+            })
+            render_task_queued = True
+    return {
+        "created": len(created),
+        "present": len(existing),
+        "commercial_ready": sum(1 for row in existing if row.get("pin_type") == "commercial"
+                                and verified and row.get("destination_url") == product_url),
+        "commercial_blocked": not verified,
+        "legacy_commercial_repaired": repaired_legacy,
+        "unrendered": len(unrendered),
+        "render_task_queued": render_task_queued,
+    }
+
+def process_product_scout(task: dict) -> None:
+    """Create a linked product topic and automatically produce original Pin drafts."""
+    try:
+        options = task.get("input") or {}
+        opportunity_id = options.get("opportunity_id")
+        research_item_id = options.get("research_item_id")
+        if bool(opportunity_id) == bool(research_item_id):
+            raise ValueError("product_scout task requires exactly one of opportunity_id or research_item_id")
+
+        candidate_payload = {
+            "marketplace": "amazon.com",
+            "status": "needs_listing_review",
+        }
+        if opportunity_id:
+            rows = db(
+                "agent_opportunities", "GET", None,
+                f"select=id,niche,opportunity_title,score&id=eq.{urllib.parse.quote(str(opportunity_id), safe='')}&limit=1",
+            )
+            if not rows:
+                raise ValueError(f"Opportunity not found: {opportunity_id}")
+            opportunity = rows[0]
+            title = opportunity["opportunity_title"]
+            search_query = title
+            source_rows = db(
+                "agent_research_items", "GET", None,
+                "select=id,source_name,source_url,headline,summary,observed_at,metadata"
+                "&opportunity_id=eq." + urllib.parse.quote(str(opportunity["id"]), safe="")
+                + "&order=observed_at.desc&limit=1",
+            )
+            source_signal = source_rows[0] if source_rows else None
+            candidate_payload.update({
+                "opportunity_id": opportunity["id"],
+                "product_title": title,
+                **opportunity_source_fields(opportunity, source_signal),
+            })
+        else:
+            signals = db(
+                "agent_research_items", "GET", None,
+                f"select=id,headline,summary,source_name,source_url,metadata&id=eq.{urllib.parse.quote(str(research_item_id), safe='')}&limit=1",
+            )
+            if not signals:
+                raise ValueError(f"Research signal not found: {research_item_id}")
+            signal = signals[0]
+            title = signal["headline"]
+            metadata = signal.get("metadata") or {}
+            category = metadata.get("category") or "Unclassified"
+            search_query = " ".join(part for part in [title, category if category != "Unclassified" else ""] if part)
+            candidate_payload.update({
+                "research_item_id": signal["id"],
+                "product_title": title,
+                "research_notes": (
+                    f"Exploratory lead from {signal.get('source_name') or 'a research signal'}. "
+                    f"Category: {category}. Source: {signal.get('source_url') or 'not supplied'}. "
+                    f"Signal summary: {signal.get('summary') or 'No summary supplied'}. "
+                    "This is not a qualified opportunity. Investigate specific products, "
+                    "buyer demand, competition, pricing, and an eligible affiliate route before proceeding."
+                ),
+            })
+
+        search = "https://www.amazon.com/s?" + urllib.parse.urlencode({"k": search_query})
+        candidate_payload["amazon_search_url"] = search
+        existing_query = (
+            "select=id&opportunity_id=eq." + urllib.parse.quote(str(opportunity_id), safe="") + "&limit=1"
+        ) if opportunity_id else (
+            "select=id&research_item_id=eq." + urllib.parse.quote(str(research_item_id), safe="") + "&limit=1"
+        )
+        existing_candidate = db("agent_product_candidates", "GET", None, existing_query.replace("select=id", "select=id,status"))
+        if existing_candidate:
+            candidate_id = existing_candidate[0]["id"]
+            candidate_status = existing_candidate[0].get("status") or "needs_listing_review"
+        else:
+            created = db("agent_product_candidates", "POST", candidate_payload)
+            candidate_id = created[0]["id"]
+            candidate_status = candidate_payload["status"]
+        # Marketplace product discovery is intentionally disabled in the Pinterest-first phase.
+        # Pinterest shopping trends identify categories and demand signals; they do not verify retailer listings.
+        discovery_count = 0
+        discovery_error = "Marketplace product discovery is deferred until JRC is approved for Amazon Associates."
+
+        pin_state = create_pin_drafts_for_candidate(candidate_id, title, opportunity_id)
+        if pin_state["commercial_ready"] and candidate_status == "needs_listing_review":
+            db("agent_product_candidates", "PATCH", {"status": "pin_drafts_created"}, "id=eq." + str(candidate_id))
+        elif pin_state["commercial_blocked"] and candidate_status == "pin_drafts_created":
+            db("agent_product_candidates", "PATCH", {"status": "needs_listing_review"}, "id=eq." + str(candidate_id))
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "result": {
+                "candidate_id": candidate_id,
+                "amazon_search_url": search,
+                "product_discoveries_saved": discovery_count,
+                "product_discovery_provider": None,
+                "product_discovery_error": discovery_error,
+                "product_discovery_is_listing_verification": False,
+                "phase": "pinterest_first",
+                "pin_drafts_created": pin_state["created"],
+                "pin_drafts_present": pin_state["present"],
+                "commercial_drafts_ready": pin_state["commercial_ready"],
+                "commercial_drafts_blocked_pending_listing_verification": pin_state["commercial_blocked"],
+                "pin_graphics_pending": pin_state["unrendered"],
+                "graphics_queued": pin_state["render_task_queued"],
+                "listing_verification_required_for_product_claims": True,
+                "affiliate_destination_added": False,
+                "source_type": "opportunity" if opportunity_id else "raw_research_signal",
+            },
+            "completed_at": now(),
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "automatic_content_batch_created", {
+            "candidate_id": candidate_id,
+            "opportunity_id": opportunity_id,
+            "research_item_id": research_item_id,
+            "pin_drafts_created": pin_state["created"],
+            "pin_drafts_present": pin_state["present"],
+            "pin_graphics_pending": pin_state["unrendered"],
+        })
+        print(f"[{now()}] Product topic processed: {title}; {pin_state['present']} Pin drafts present, {pin_state['unrendered']} graphics pending")
+    except Exception as exc:
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": str(exc)[:1500], "completed_at": now()
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "product_scout_failed", {"error": str(exc)[:1500]})
+        print(f"[{now()}] Product scout failed: {exc}")
+
+def fetch_authorized_product_image(image_url: str):
+    """Fetch an HTTPS product image only from explicitly approved hostnames."""
+    from PIL import Image
+
+    parsed = urllib.parse.urlparse(image_url or "")
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("Product image must be an HTTPS URL from an approved source")
+    allowed = {host.strip().lower() for host in os.getenv("ALLOWED_PRODUCT_IMAGE_HOSTS", "").split(",") if host.strip()}
+    hostname = parsed.hostname.lower()
+    if not allowed or hostname not in allowed:
+        raise ValueError(f"Image host {hostname!r} is not approved. Set ALLOWED_PRODUCT_IMAGE_HOSTS to the exact authorized image host after checking its reuse terms.")
+    request = urllib.request.Request(image_url, headers={"User-Agent": "JRC-Gear-Guide/1.0"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        raw = response.read(8 * 1024 * 1024 + 1)
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError("Product image exceeds the 8 MB safety limit")
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    image.thumbnail((780, 820))
+    return image
+
+
+def render_pin_png(title: str, angle: str, variant: int, photo_bytes: bytes = b"") -> bytes:
+    """Render a Pin with a real, reusable photograph rather than vector placeholders."""
+    from pin_graphics import render_pin_png as render_premium_pin
+    return render_premium_pin(title, angle, variant, photo_bytes)
+
+
+def upload_pin_asset(candidate_id: str, pin: dict, variant: int) -> str:
+    base = os.environ["SUPABASE_URL"].rstrip("/")
+    key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not key:
+        raise RuntimeError("Missing SUPABASE_SECRET_KEY (or legacy SUPABASE_SERVICE_ROLE_KEY)")
+    encoded_id = urllib.parse.quote(str(candidate_id), safe="")
+    topic_rows = db("agent_product_candidates", "GET", None,
+        "select=product_title&id=eq." + encoded_id + "&limit=1")
+    if topic_rows:
+        topic_name = topic_rows[0].get("product_title") or ""
+    else:
+        opportunity_rows = db("agent_opportunities", "GET", None,
+            "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
+        topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
+    # Search the topic itself; generated headlines make image matching too narrow.
+    photo_query = topic_name or pin.get("title") or ""
+    photo = find_openverse_photo(photo_query, variant=variant)
+    content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo["content"])
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
+    path = f"{candidate_id}/{safe_id}.png"
+    url = f"{base}/storage/v1/object/jrc-pins/{path}"
+    storage_headers = {
+        "apikey": key,
+        "Content-Type": "image/png",
+        "x-upsert": "true",
+    }
+    if not key.startswith("sb_secret_"):
+        storage_headers["Authorization"] = f"Bearer {key}"
+    req = urllib.request.Request(url, data=content, headers=storage_headers, method="POST")
+    with urllib.request.urlopen(req, timeout=40) as response:
+        response.read()
+    public_url = f"{base}/storage/v1/object/public/jrc-pins/{path}"
+    media_query = (
+        "select=id&bucket=eq.jrc-pins&storage_path=eq."
+        + urllib.parse.quote(path, safe="") + "&limit=1"
+    )
+    existing_media = db("media_assets", "GET", None, media_query)
+    media_payload = {
+        "bucket": "jrc-pins",
+        "storage_path": path,
+        "public_url": public_url,
+        "alt_text": f"Photo: {photo['title']} by {photo['creator']} ({photo['license']}; {photo['license_url']}); source {photo['source_url']}",
+        "mime_type": "image/png",
+        "file_size": len(content),
+    }
+    if existing_media:
+        db("media_assets", "PATCH", media_payload, f"id=eq.{existing_media[0]['id']}")
+    else:
+        db("media_assets", "POST", media_payload)
+    return public_url
+
+
+def process_pin_render(task: dict) -> None:
+    """Render missing draft Pin graphics for a candidate or opportunity owner."""
+    try:
+        options = task.get("input") or {}
+        candidate_id = str(options.get("candidate_id") or "").strip()
+        opportunity_id = str(options.get("opportunity_id") or "").strip()
+        if bool(candidate_id) == bool(opportunity_id):
+            raise ValueError("pin_render task requires exactly one of candidate_id or opportunity_id")
+
+        if candidate_id:
+            owner_id = candidate_id
+            owner_field = "product_candidate_id"
+            rows = db(
+                "agent_product_candidates", "GET", None,
+                "select=id,product_title&id=eq."
+                + urllib.parse.quote(candidate_id, safe="") + "&limit=1",
+            )
+            if not rows:
+                raise ValueError(f"Product candidate not found: {candidate_id}")
+            owner_title = rows[0].get("product_title") or "candidate"
+        else:
+            owner_id = opportunity_id
+            owner_field = "opportunity_id"
+            rows = db(
+                "agent_opportunities", "GET", None,
+                "select=id,opportunity_title&id=eq."
+                + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
+            )
+            if not rows:
+                raise ValueError(f"Opportunity not found: {opportunity_id}")
+            owner_title = rows[0].get("opportunity_title") or "topic"
+
+        # Only agent-generated drafts are eligible. Premium refreshes are limited
+        # to informational Pins; ordinary render tasks fill missing images only.
+        pin_filter = (
+            f"select=id,title,creative_angle,image_url&{owner_field}=eq."
+            + urllib.parse.quote(owner_id, safe="")
+            + "&agent_generated=eq.true&status=eq.draft&order=created_at.asc"
+        )
+        if options.get("regenerate_existing"):
+            pin_filter += "&pin_type=eq.informational"
+        all_owner_pins = db("pinterest_pins", "GET", None, pin_filter) or []
+        if options.get("regenerate_existing"):
+            pins = all_owner_pins
+            variant_offset = 0
+        else:
+            # Continue after already-rendered images so a retry never reuses
+            # variant zero for the next still-empty draft.
+            variant_offset = sum(1 for row in all_owner_pins if row.get("image_url"))
+            pins = [row for row in all_owner_pins if not row.get("image_url")]
+        rendered = 0
+        for index, pin in enumerate(pins):
+            public_url = upload_pin_asset(owner_id, pin, variant_offset + index)
+            updated = db(
+                "pinterest_pins", "PATCH", {"image_url": public_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&status=eq.draft&image_url=is.null",
+            )
+            if updated:
+                rendered += 1
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "result": {
+                owner_field: owner_id,
+                "graphics_rendered": rendered,
+                "retry_count": options.get("retry_count", 0),
+            },
+            "error_message": None,
+            "completed_at": now(),
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pin_graphics_rendered", {
+            owner_field: owner_id, "graphics_rendered": rendered,
+        })
+        print(f"[{now()}] Rendered {rendered} Pin graphics for {owner_title}")
+    except Exception as exc:
+        error_message = str(exc)[:1500]
+        retry_status, retry_input = next_render_attempt(task.get("input") or {})
+        db("agent_tasks", "PATCH", {
+            "status": retry_status,
+            "input": retry_input,
+            "error_message": error_message,
+            "started_at": None,
+            "completed_at": now() if retry_status == "failed" else None,
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pin_render_retry_queued" if retry_status == "pending" else "pin_render_failed", {
+            "error": error_message,
+            "retry_count": retry_input.get("retry_count", 0),
+        })
+        print(f"[{now()}] Pin rendering {retry_status}: {exc}")
+
+
+def process_pin_publish(task: dict) -> None:
+    """Publish one explicitly approved Pin to its matching public Pinterest board."""
+    pin_id = (task.get("input") or {}).get("pin_id")
+    pin = None
+    pin_create_succeeded = False
+    try:
+        if not pin_id:
+            raise ValueError("pin_publish task requires input.pin_id")
+        rows = db(
+            "pinterest_pins", "GET", None,
+            "select=id,title,description,image_url,destination_url,board_name,status,article_id,pinterest_pin_id,pinterest_url,pin_type,product_candidate_id"
+            + "&id=eq." + urllib.parse.quote(str(pin_id), safe="") + "&limit=1",
+        )
+        if not rows:
+            raise ValueError(f"Approved Pin not found: {pin_id}")
+        pin = rows[0]
+        if pin.get("status") == "published" and pin.get("pinterest_pin_id"):
+            db("agent_tasks", "PATCH", {
+                "status": "completed", "completed_at": now(),
+                "result": {"pin_id": pin_id, "pinterest_pin_id": pin["pinterest_pin_id"], "already_published": True},
+            }, f"id=eq.{task['id']}")
+            return
+        if pin.get("status") != "queued":
+            raise ValueError(f"Pin status is {pin.get('status')!r}; only queued Pins may publish.")
+        access_tier = os.getenv("PINTEREST_ACCESS_TIER", "trial").strip().casefold() or "trial"
+        if access_tier not in {"trial", "standard"}:
+            raise ValueError("PINTEREST_ACCESS_TIER must be 'trial' or 'standard'.")
+        token = get_pinterest_access_token()
+        title = str(pin.get("title") or "").strip()
+        description = str(pin.get("description") or "").strip()
+        image_url = str(pin.get("image_url") or "").strip()
+        destination_url = str(pin.get("destination_url") or "").strip()
+        board_name = str(pin.get("board_name") or board_for_topic(title)).strip()
+        if not title or len(title) > 100:
+            raise ValueError("Pin title must contain 1–100 characters.")
+        if len(description) > 800:
+            raise ValueError("Pin description must be 800 characters or fewer.")
+        informational_pin = str(pin.get("pin_type") or "commercial").strip().casefold() == "informational"
+        if not image_url.startswith("https://"):
+            raise ValueError("Pin image must use HTTPS.")
+        if destination_url and not destination_url.startswith("https://"):
+            raise ValueError("Pin destination must use HTTPS when supplied.")
+        if not informational_pin and not destination_url:
+            raise ValueError("Commercial Pins require an HTTPS destination URL.")
+
+        # A commercial Amazon destination must still match a currently verified
+        # candidate at publish time. Approval alone must not bypass a revoked or
+        # stale listing verification.
+        destination_host = urllib.parse.urlparse(destination_url).hostname
+        amazon_destination = is_amazon_host(destination_host)
+        candidate_id = pin.get("product_candidate_id")
+        if not informational_pin and (amazon_destination or candidate_id):
+            if not candidate_id:
+                raise ValueError("Amazon commercial Pins must be linked to a verified product candidate.")
+            candidate_rows = db(
+                "agent_product_candidates", "GET", None,
+                "select=asin,amazon_url,listing_verified_at,status&id=eq."
+                + urllib.parse.quote(str(candidate_id), safe="") + "&limit=1",
+            )
+            verified_url = verified_amazon_product_url(candidate_rows[0] if candidate_rows else {})
+            if not verified_url or verified_url != destination_url:
+                raise ValueError("Commercial Pin blocked: its destination no longer matches a currently verified product listing.")
+
+        if pin.get("article_id"):
+            articles = db("articles", "GET", None,
+                "select=status,slug&id=eq." + urllib.parse.quote(str(pin["article_id"]), safe="") + "&limit=1")
+            parsed_destination = urllib.parse.urlparse(destination_url)
+            expected_path = "/guides/" + str(articles[0].get("slug") or "") if articles else ""
+            if not articles or articles[0].get("status") != "published":
+                raise ValueError("Linked JRC guide is not published.")
+            if (
+                parsed_destination.scheme != "https"
+                or not parsed_destination.hostname
+                or parsed_destination.path != expected_path
+                or parsed_destination.query
+                or parsed_destination.fragment
+                or parsed_destination.username
+                or parsed_destination.password
+            ):
+                raise ValueError("Pin destination does not match the published JRC guide path.")
+
+        claimed_pin = db("pinterest_pins", "PATCH", {
+            "status": "publishing",
+            "board_name": board_name,
+            "publish_attempted_at": now(),
+            "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
+            "publish_access_tier": access_tier,
+            "publish_error": None,
+        }, f"id=eq.{pin_id}&status=eq.queued")
+        if not claimed_pin:
+            raise ValueError("Pin could not be claimed for publishing; refresh the dashboard before retrying.")
+
+        board = find_or_create_board(
+            access_token=token,
+            board_name=board_name,
+            description=board_description(board_name),
+        )
+        board_id = str(board.get("id") or "")
+        if not board_id:
+            raise PinterestPublishError("Pinterest board lookup/create returned no board ID.", outcome_unknown=True)
+        saved_board = db("pinterest_pins", "PATCH", {
+            "pinterest_board_id": board_id,
+            "board_name": board_name,
+        }, f"id=eq.{pin_id}&status=eq.publishing")
+        if not saved_board:
+            raise RuntimeError("Could not save the matched Pinterest board ID; no Pin creation request was sent.")
+
+        created = create_image_pin(
+            access_token=token,
+            board_id=board_id,
+            title=title,
+            description=description,
+            image_url=image_url,
+            link=destination_url,
+        )
+        pin_create_succeeded = True
+        pinterest_pin_id = str(created["id"])
+        pinterest_url = f"https://www.pinterest.com/pin/{pinterest_pin_id}/"
+        saved_pin = db("pinterest_pins", "PATCH", {
+            "status": "published",
+            "pinterest_pin_id": pinterest_pin_id,
+            "pinterest_url": pinterest_url,
+            "pinterest_board_id": board_id,
+            "published_at": now(),
+            "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
+            "publish_access_tier": access_tier,
+            "publish_error": None,
+        }, f"id=eq.{pin_id}&status=eq.publishing")
+        if not saved_pin:
+            raise PinterestPublishError(
+                "Pinterest created the Pin, but JRC could not save its confirmation. Check Pinterest before retrying.",
+                outcome_unknown=True,
+            )
+        db("agent_tasks", "PATCH", {
+            "status": "completed",
+            "completed_at": now(),
+            "result": {
+                "pin_id": pin_id,
+                "pinterest_pin_id": pinterest_pin_id,
+                "pinterest_url": pinterest_url,
+                "pinterest_board_id": board_id,
+                "board_name": board_name,
+                "publish_environment": os.getenv("PINTEREST_ENVIRONMENT", "production").strip().casefold(),
+                "publish_access_tier": access_tier,
+            },
+            "error_message": None,
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pinterest_pin_published", {
+            "pin_id": pin_id, "pinterest_pin_id": pinterest_pin_id,
+            "board_name": board_name, "pinterest_board_id": board_id,
+        })
+        print(f"[{now()}] Published Pin {pinterest_pin_id} to board {board_name}")
+    except Exception as exc:
+        outcome_unknown = bool(getattr(exc, "outcome_unknown", False) or pin_create_succeeded)
+        error_message = str(exc)[:1200]
+        if pin is not None:
+            status = "publish_unknown" if outcome_unknown else "publish_failed"
+            db("pinterest_pins", "PATCH", {
+                "status": status,
+                "publish_error": error_message,
+            }, f"id=eq.{pin_id}&status=in.(queued,publishing)")
+        db("agent_tasks", "PATCH", {
+            "status": "failed",
+            "error_message": error_message + (" Remote outcome unknown; do not retry until checked in Pinterest." if outcome_unknown else ""),
+            "completed_at": now(),
+        }, f"id=eq.{task['id']}")
+        log(task["id"], "pinterest_pin_publish_unknown" if outcome_unknown else "pinterest_pin_publish_failed", {
+            "pin_id": pin_id, "error": error_message,
+        })
+        print(f"[{now()}] Pinterest publishing {'outcome unknown' if outcome_unknown else 'failed'}: {error_message}")
+
+
+
+def sync_pinterest_pin_analytics() -> dict:
+    """Fetch a 90-day organic performance snapshot for recently published Pins."""
+    token = get_pinterest_access_token()
+    end_date = datetime.now(timezone.utc).date()
+    start_date = end_date - timedelta(days=89)
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,pinterest_pin_id,published_at,manual_published_at,created_at&status=in.(published,manual_published)"
+        "&pinterest_pin_id=not.is.null&or=(published_at.gte."
+        + urllib.parse.quote((datetime.now(timezone.utc) - timedelta(days=90)).isoformat(), safe=":")
+        + ",manual_published_at.gte."
+        + urllib.parse.quote((datetime.now(timezone.utc) - timedelta(days=90)).isoformat(), safe=":")
+        + ")&order=created_at.desc&limit=100",
+    )
+    stored = 0
+    errors = []
+    metric_types = "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,ENGAGEMENT_RATE,OUTBOUND_CLICK_RATE"
+    for pin in pins:
+        pinterest_pin_id = str(pin.get("pinterest_pin_id") or "").strip()
+        if not pinterest_pin_id:
+            continue
+        query = urllib.parse.urlencode({
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "metric_types": metric_types,
+        })
+        url = "https://api.pinterest.com/v5/pins/" + urllib.parse.quote(pinterest_pin_id, safe="") + "/analytics?" + query
+        req = urllib.request.Request(url, headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/json",
+            "User-Agent": "JRC-Market-Hunter/0.1",
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=25) as response:
+                metrics = json.loads(response.read() or b"{}")
+            db("pinterest_pin_analytics", "POST", {
+                "pin_id": pin["id"],
+                "pinterest_pin_id": pinterest_pin_id,
+                "period_start": start_date.isoformat(),
+                "period_end": end_date.isoformat(),
+                "metrics": metrics,
+                "fetched_at": now(),
+            }, "on_conflict=pin_id,period_start,period_end")
+            stored += 1
+        except Exception as exc:
+            errors.append({"pin_id": pin["id"], "error": str(exc)[:400]})
+    return {"pins_checked": len(pins), "snapshots_saved": stored, "errors": errors[:20]}
+
+
+def process_pin_analytics_sync(task: dict) -> None:
+    try:
+        result = sync_pinterest_pin_analytics()
+        db("agent_tasks", "PATCH", {
+            "status": "completed", "result": result, "completed_at": now(),
+            "error_message": None,
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "pinterest_pin_analytics_synced", result)
+    except Exception as exc:
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": str(exc)[:1200], "completed_at": now(),
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "pinterest_pin_analytics_failed", {"error": str(exc)[:1200]})
+
+
+
+def ensure_premium_pin_graphics() -> dict:
+    """Refresh old agent-generated informational draft artwork in small batches.
+
+    Supports both candidate-linked drafts and Pinterest-topic drafts, which are
+    linked directly to an opportunity. Only unapproved informational drafts
+    are eligible; a v2 media marker makes each refresh idempotent.
+    """
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,product_candidate_id,opportunity_id,title,creative_angle,image_url"
+        "&agent_generated=eq.true&pin_type=eq.informational&status=eq.draft"
+        "&image_url=not.is.null&order=created_at.asc&limit=100",
+    ) or []
+    assets = db(
+        "media_assets", "GET", None,
+        "select=id,public_url,alt_text&bucket=eq.jrc-pins&limit=500",
+    ) or []
+    alt_by_url = {
+        str(row.get("public_url") or ""): str(row.get("alt_text") or "")
+        for row in assets if row.get("public_url")
+    }
+    checked = 0
+    refreshed = 0
+    errors = []
+    for pin in pins:
+        image_url = str(pin.get("image_url") or "").strip()
+        if not image_url:
+            continue
+        checked += 1
+        if alt_by_url.get(image_url, "").startswith(("Photo:", "JRC Gear Guide Pin graphic v2:")):
+            continue
+        # Topic-generated Pins use opportunity_id as their storage folder;
+        # candidate-generated Pins use product_candidate_id.
+        asset_owner_id = pin.get("product_candidate_id") or pin.get("opportunity_id")
+        if not asset_owner_id:
+            continue
+        if refreshed >= 6:
+            break
+        try:
+            new_url = upload_pin_asset(str(asset_owner_id), pin, refreshed % 4)
+            updated = db(
+                "pinterest_pins", "PATCH", {"image_url": new_url},
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&status=eq.draft&pin_type=eq.informational",
+            )
+            if updated:
+                refreshed += 1
+                alt_by_url[new_url] = "Photo: refreshed from Openverse"
+        except Exception as exc:
+            errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
+    if refreshed:
+        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with real photos")
+    return {"pins_checked": checked, "graphics_refreshed": refreshed, "errors": errors[:10]}
+
+
+def run_once() -> bool:
+    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync,user_topic_suggestion"
+    if os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on"):
+        task_types += ",pin_render"
+    has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
+    ))
+    # Approved Pins get priority as soon as Pinterest credentials exist.
+    # The worker remains single-threaded and processes one write at a time.
+    # Without credentials, publishing tasks remain pending and untouched.
+    tasks = []
+    if has_access_token or has_refresh_credentials:
+        tasks = db(
+            "agent_tasks", "GET", None,
+            "select=*&status=eq.pending&task_type=eq.pin_publish&order=created_at.asc&limit=1",
+        ) or []
+    if not tasks:
+        tasks = db(
+            "agent_tasks", "GET", None,
+            "select=*&status=eq.pending&task_type=in.(" + task_types + ")&order=created_at.asc&limit=1",
+        )
+    if not tasks:
+        return False
+    task = tasks[0]
+    claimed = db(
+        "agent_tasks", "PATCH",
+        {"status": "in_progress", "started_at": now()},
+        f"id=eq.{task['id']}&status=eq.pending",
+    )
+    if not claimed:
+        return False
+    if task["task_type"] == "market_scan":
+        process_scan(task)
+    elif task["task_type"] == "pinterest_trends_scan":
+        process_pinterest_trends_scan(task)
+    elif task["task_type"] == "topic_pin_drafts":
+        process_topic_pin_drafts(task)
+    elif task["task_type"] == "user_topic_suggestion":
+        process_user_topic_suggestion(task)
+    elif task["task_type"] == "product_scout":
+        process_product_scout(task)
+    elif task["task_type"] == "pin_render":
+        process_pin_render(task)
+    elif task["task_type"] == "pin_publish":
+        process_pin_publish(task)
+    elif task["task_type"] == "pin_analytics_sync":
+        process_pin_analytics_sync(task)
+    return True
+
+
+
+def missing_pin_render_owners(pins: list[dict]) -> list[dict]:
+    """Group image-less draft Pins by the owner ID accepted by upload_pin_asset."""
+    owners = set()
+    for pin in pins:
+        candidate_id = str(pin.get("product_candidate_id") or "").strip()
+        opportunity_id = str(pin.get("opportunity_id") or "").strip()
+        if candidate_id:
+            owners.add(("candidate_id", candidate_id))
+        elif opportunity_id:
+            owners.add(("opportunity_id", opportunity_id))
+    return [
+        {"owner_field": field, "owner_id": owner_id}
+        for field, owner_id in sorted(owners)
+    ]
+
+
+def ensure_missing_pin_render_tasks() -> dict:
+    """Recover candidate- and opportunity-linked draft Pins missing images.
+
+    A failed render task is not retried in a tight loop. Once its six-hour
+    cooldown expires, one new task is queued for that owner. Existing pending
+    or in-progress tasks always prevent duplicate work.
+    """
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,product_candidate_id,opportunity_id&agent_generated=eq.true"
+        "&status=eq.draft&image_url=is.null"
+        "&or=(product_candidate_id.not.is.null,opportunity_id.not.is.null)&limit=1000",
+    ) or []
+    owners = missing_pin_render_owners(pins)
+    queued = 0
+    cooling_down = 0
+    already_pending = 0
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=6)).isoformat()
+    for owner in owners:
+        owner_field = owner["owner_field"]
+        owner_id = owner["owner_id"]
+        encoded_id = urllib.parse.quote(owner_id, safe="")
+        json_key = "candidate_id" if owner_field == "candidate_id" else "opportunity_id"
+        pending = db(
+            "agent_tasks", "GET", None,
+            "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)"
+            "&input->>" + json_key + "=eq." + encoded_id + "&limit=1",
+        ) or []
+        if pending:
+            already_pending += 1
+            continue
+        recent = db(
+            "agent_tasks", "GET", None,
+            "select=id&task_type=eq.pin_render&status=in.(completed,failed)"
+            "&input->>" + json_key + "=eq." + encoded_id
+            + "&completed_at=gte." + urllib.parse.quote(cutoff, safe=":") + "&limit=1",
+        ) or []
+        if recent:
+            cooling_down += 1
+            continue
+        db("agent_tasks", "POST", {
+            "task_type": "pin_render",
+            "status": "pending",
+            "input": {
+                json_key: owner_id,
+                "requested_from": "automatic_missing_image_recovery",
+                "retry_count": 0,
+            },
+        })
+        queued += 1
+    result = {
+        "missing_image_pins": len(pins),
+        "owners_checked": len(owners),
+        "tasks_queued": queued,
+        "already_pending": already_pending,
+        "cooling_down": cooling_down,
+    }
+    if queued:
+        print(f"[{now()}] Queued recovery rendering for {queued} owners with missing Pin images")
+    return result
+
+
+def ensure_daily_pin_plan() -> None:
+    """Assign the generated topic batches to the rolling publishing calendar."""
+    from datetime import date
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo(os.getenv('JRC_TIMEZONE', 'America/Denver'))).date()
+    eligible = db(
+        "pinterest_pins", "GET", None,
+        "select=id,title,pin_type,created_at,opportunity_id&status=in.(draft,ready)&planned_publish_date=is.null"
+        "&order=created_at.asc&limit=500",
+    ) or []
+    if not eligible:
+        return
+    planned = db(
+        "pinterest_pins", "GET", None,
+        "select=id,title,pin_type,opportunity_id,planned_publish_date,daily_slot,daily_slot_position"
+        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)"
+        "&planned_publish_date=not.is.null"
+        "&planned_publish_date=gte." + today.isoformat()
+        + "&order=planned_publish_date.asc&limit=1000",
+    ) or []
+    # Resolve the parent opportunity once, then attach a broad family to both
+    # new and already-planned Pins so the calendar can space related batches.
+    opportunity_ids = sorted({
+        str(pin.get("opportunity_id") or "")
+        for pin in eligible + planned if pin.get("opportunity_id")
+    })
+    opportunity_titles = {}
+    if opportunity_ids:
+        id_filter = ",".join(urllib.parse.quote(value, safe="") for value in opportunity_ids)
+        opportunities = db(
+            "agent_opportunities", "GET", None,
+            "select=id,opportunity_title&id=in.(" + id_filter + ")&limit=1000",
+        ) or []
+        opportunity_titles = {
+            str(row.get("id")): str(row.get("opportunity_title") or "")
+            for row in opportunities
+        }
+    for pin in eligible + planned:
+        title = opportunity_titles.get(str(pin.get("opportunity_id") or ""), "")
+        pin["topic_family"] = normalize_topic_family(title or pin.get("title") or "")
+    assignments = build_daily_assignments(eligible, planned, today, commercial_per_day=100, informational_per_day=100, horizon_days=30)
+    for assignment in assignments:
+        pin_id = urllib.parse.quote(str(assignment.pop("id")), safe="")
+        updated = db("pinterest_pins", "PATCH", assignment,
+                     "id=eq." + pin_id + "&planned_publish_date=is.null")
+        if not updated:
+            print(f"[{now()}] Daily plan assignment skipped for Pin {pin_id}; it may have changed")
+    if assignments:
+        print(f"[{now()}] Added {len(assignments)} Pins to the rolling daily content plan")
+
+
+
+def ensure_daily_topic_pin_generation() -> dict:
+    """Select the strongest 10–20 topics and queue 3–5 fresh Pins per topic."""
+    from zoneinfo import ZoneInfo
+    local_now = datetime.now(ZoneInfo(os.getenv("JRC_TIMEZONE", "America/Denver")))
+    production_date = local_now.date().isoformat()
+    day_start_utc = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+    lookback = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
+    opportunities = db(
+        "agent_opportunities", "GET", None,
+        "select=id,opportunity_title,niche,status,score"
+        "&status=in.(discovered,approved)&order=score.desc&limit=100",
+    ) or []
+    if not opportunities:
+        return {"topics_considered": 0, "tasks_queued": 0}
+    # Commercial topic batches share a hard daily account-wide limit with product scouts.
+    # The execution path rechecks the budget too, so queued tasks cannot overshoot it.
+    pending_topic_tasks = db(
+        "agent_tasks", "GET", None,
+        "select=id&task_type=eq.topic_pin_drafts&status=in.(pending,in_progress)&limit=1",
+    ) or []
+    if pending_topic_tasks:
+        return {"topics_considered": len(opportunities), "tasks_queued": 0,
+                "reason": "A commercial topic batch is already pending or in progress."}
+    commercial_budget = remaining_daily_commercial_pin_budget()
+    if commercial_budget <= 0:
+        return {"topics_considered": len(opportunities), "tasks_queued": 0,
+                "reason": "The daily commercial Pin budget has been reached."}
+    pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id,opportunity_id,status,pin_type&opportunity_id=not.is.null"
+        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)&limit=3000",
+    ) or []
+    # Count unpublished inventory so the agent does not create a fresh batch
+    # for a topic while equivalent Pins are still waiting for review or upload.
+    outstanding_by_topic = {}
+    outstanding_statuses = {
+        "draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown",
+    }
+    for pin in pins:
+        if str(pin.get("pin_type") or "commercial").casefold() != "commercial":
+            continue
+        if str(pin.get("status") or "").casefold() not in outstanding_statuses:
+            continue
+        topic_id = str(pin.get("opportunity_id") or "")
+        if topic_id:
+            outstanding_by_topic[topic_id] = outstanding_by_topic.get(topic_id, 0) + 1
+    analytics = db(
+        "pinterest_pin_analytics", "GET", None,
+        "select=pin_id,metrics,period_end&period_end=gte." + lookback + "&limit=5000",
+    ) or []
+    active = choose_active_topics(opportunities, pins, analytics, max_topics=20)
+    queued = 0
+    for topic in active:
+        opportunity_id = str(topic["id"])
+        encoded_id = urllib.parse.quote(opportunity_id, safe="")
+        if topic["status"] == "discovered":
+            db(
+                "agent_opportunities", "PATCH", {"status": "approved"},
+                "id=eq." + encoded_id + "&status=eq.discovered",
+            )
+        target = max(1, min(5, int(topic["daily_target"])))
+        remaining_target = min(
+            commercial_budget,
+            max(0, target - outstanding_by_topic.get(opportunity_id, 0)),
+        )
+        if remaining_target == 0:
+            continue
+        existing_tasks = db(
+            "agent_tasks", "GET", None,
+            "select=id,status,input&task_type=eq.topic_pin_drafts"
+            "&status=in.(pending,in_progress,completed,failed)"
+            "&input->>opportunity_id=eq." + encoded_id
+            + "&input->>production_date=eq." + production_date + "&limit=1",
+        ) or []
+        if existing_tasks:
+            previous = existing_tasks[0]
+            if previous.get("status") == "failed":
+                previous_input = dict(previous.get("input") or {})
+                retry_count = int(previous_input.get("retry_count") or 0)
+                if retry_count < 1:
+                    previous_input["retry_count"] = retry_count + 1
+                    previous_input["daily_target"] = remaining_target
+                    previous_input["requested_from"] = "automatic_daily_topic_retry"
+                    db("agent_tasks", "PATCH", {
+                        "status": "pending",
+                        "input": previous_input,
+                        "error_message": None,
+                        "started_at": None,
+                        "completed_at": None,
+                    }, "id=eq." + urllib.parse.quote(str(previous["id"]), safe="") + "&status=eq.failed")
+                    queued += 1
+            continue
+        db("agent_tasks", "POST", {
+            "task_type": "topic_pin_drafts",
+            "status": "pending",
+            "input": {
+                "opportunity_id": opportunity_id,
+                "production_date": production_date,
+                "daily_target": remaining_target,
+                "performance": topic["performance"],
+                "retry_count": 0,
+                "requested_from": "automatic_daily_topic_production",
+            },
+        })
+        queued += 1
+        # Queue one commercial batch at a time to keep image-provider and
+        # worker load predictable; the next scheduler pass selects the next topic.
+        break
+    result = {
+        "topics_considered": len(opportunities),
+        "active_topics": len(active),
+        "tasks_queued": queued,
+        "production_type": "commercial_with_non_affiliate_amazon_search",
+        "production_date": production_date,
+    }
+    if queued:
+        print(f"[{now()}] Queued daily Pin production for {queued} active topics")
+    return result
+
+
+
+def ensure_scheduled_pin_analytics_sync() -> None:
+    """Queue a daily Pinterest analytics refresh when OAuth is configured."""
+    has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
+    ))
+    if not (has_access_token or has_refresh_credentials):
+        return
+    since = (datetime.now(timezone.utc) - timedelta(hours=23)).isoformat()
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    recent = db("agent_tasks", "GET", None,
+        "select=id&task_type=eq.pin_analytics_sync&status=eq.completed&completed_at=gte."
+        + urllib.parse.quote(since, safe=":") + "&limit=1")
+    recent_failure = db("agent_tasks", "GET", None,
+        "select=id&task_type=eq.pin_analytics_sync&status=eq.failed&completed_at=gte."
+        + urllib.parse.quote(retry_after, safe=":") + "&limit=1")
+    pending = db("agent_tasks", "GET", None,
+        "select=id&task_type=eq.pin_analytics_sync&status=in.(pending,in_progress)&limit=1")
+    if not recent and not recent_failure and not pending:
+        db("agent_tasks", "POST", {
+            "task_type": "pin_analytics_sync", "status": "pending",
+            "input": {"requested_from": "automatic_daily_schedule"},
+        })
+        print(f"[{now()}] Queued daily Pinterest Pin analytics refresh")
+
+
+def ensure_scheduled_pinterest_trends_scan() -> None:
+    """Queue one official Pinterest shopping-discovery scan per configured interval."""
+    has_trends_token = bool(os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip())
+    has_client_credentials = all(os.getenv(key, "").strip() for key in ("PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET"))
+    has_oauth_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_oauth_refresh = all(os.getenv(key, "").strip() for key in ("PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"))
+    if not (has_trends_token or has_client_credentials or has_oauth_token or has_oauth_refresh):
+        return
+    hours = max(1, int(os.getenv("AUTO_SCAN_INTERVAL_HOURS", "24")))
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    recent = db("agent_research_runs", "GET", None,
+        "select=id&run_type=eq.pinterest_trends_scan&status=eq.completed&created_at=gte."
+        + urllib.parse.quote(since, safe=":") + "&limit=1")
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    recent_failure = db("agent_research_runs", "GET", None,
+        "select=id&run_type=eq.pinterest_trends_scan&status=eq.failed&created_at=gte."
+        + urllib.parse.quote(retry_after, safe=":") + "&limit=1")
+    pending = db("agent_tasks", "GET", None,
+        "select=id&task_type=eq.pinterest_trends_scan&status=in.(pending,in_progress)&limit=1")
+    if not recent and not recent_failure and not pending:
+        db("agent_tasks", "POST", {
+            "task_type": "pinterest_trends_scan",
+            "status": "pending",
+            "input": {"requested_from": "automatic_pinterest_discovery", "region": "US",
+                      "trend_type": "growing", "limit": 50, "include_keywords": True},
+        })
+        print(f"[{now()}] Queued scheduled Pinterest shopping-discovery scan")
+
+
+def startup_recovery_with_retry(max_attempts: int | None = None) -> bool:
+    """Retry the initial Supabase recovery if the network is not ready at boot."""
+    attempts = max_attempts or max(1, min(10, int(os.getenv("STARTUP_RECOVERY_ATTEMPTS", "5"))))
+    for attempt in range(attempts):
+        try:
+            recover_stale_tasks()
+            return True
+        except Exception as exc:
+            if attempt + 1 >= attempts:
+                raise
+            delay = min(60, 5 * (2 ** attempt))
+            print(f"[{now()}] Startup recovery unavailable ({exc}); retrying in {delay}s")
+            time.sleep(delay)
+    return False
+
+
+
+LEGACY_INFORMATIONAL_TOPIC_ANGLES = (
+    "Quick reference", "Planning checklist", "Questions to ask",
+    "Feature comparison", "Everyday use", "Common mistakes",
+    "Important features", "Comparison guide", "Before buying",
+    "Details to check", "Narrow options", "Practical guide",
+)
+
+
+def is_legacy_mislabeled_topic_draft(pin: dict) -> bool:
+    """Identify old save-first topic drafts incorrectly marked commercial."""
+    angle = str(pin.get("creative_angle") or "")
+    destination = str(pin.get("destination_url") or "")
+    return (
+        str(pin.get("status") or "") == "draft"
+        and str(pin.get("pin_type") or "") == "commercial"
+        and pin.get("agent_generated") is True
+        and destination.startswith("https://www.amazon.com/s?")
+        and any(angle.startswith(prefix + " — ") for prefix in LEGACY_INFORMATIONAL_TOPIC_ANGLES)
+    )
+
+
+def repair_legacy_unverified_commercial_drafts() -> dict:
+    """Safely downgrade old drafts that were mislabeled or lack verified listings.
+
+    Runs once at worker startup. Only agent-generated Pins still in draft status
+    are eligible; queued, approved, publishing, published, and manual Pins are
+    never modified.
+    """
+    candidates = db(
+        "agent_product_candidates", "GET", None,
+        "select=id,status,asin,amazon_url,listing_verified_at"
+        "&status=in.(pin_drafts_created,needs_listing_review)&limit=500",
+    ) or []
+    repaired = 0
+    candidates_reset = 0
+    skipped_verified = 0
+    for candidate in candidates:
+        if verified_amazon_product_url(candidate):
+            skipped_verified += 1
+            continue
+        candidate_id = urllib.parse.quote(str(candidate["id"]), safe="")
+        pins = db(
+            "pinterest_pins", "GET", None,
+            "select=id&product_candidate_id=eq." + candidate_id
+            + "&agent_generated=eq.true&pin_type=eq.commercial&status=eq.draft&limit=100",
+        ) or []
+        for pin in pins:
+            changed = db(
+                "pinterest_pins", "PATCH",
+                {
+                    "pin_type": "informational",
+                    "destination_url": None,
+                    "creative_angle": "Informational checklist — product listing not yet verified",
+                },
+                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&status=eq.draft&pin_type=eq.commercial",
+            )
+            if changed:
+                repaired += 1
+        if candidate.get("status") == "pin_drafts_created":
+            changed = db(
+                "agent_product_candidates", "PATCH",
+                {"status": "needs_listing_review"},
+                "id=eq." + candidate_id + "&status=eq.pin_drafts_created",
+            )
+            if changed:
+                candidates_reset += 1
+    # Older topic batches used save-first checklist copy but were forcibly
+    # labelled commercial and given an Amazon search URL. Downgrade only those
+    # exact creative-angle markers, only while still draft, and clear the link.
+    topic_rows = db(
+        "pinterest_pins", "GET", None,
+        "select=id,status,pin_type,agent_generated,creative_angle,destination_url"
+        "&agent_generated=eq.true&pin_type=eq.commercial&status=eq.draft"
+        "&destination_url=not.is.null&limit=1000",
+    ) or []
+    topic_repaired = 0
+    for pin in topic_rows:
+        if not is_legacy_mislabeled_topic_draft(pin):
+            continue
+        pin_id = urllib.parse.quote(str(pin["id"]), safe="")
+        destination = urllib.parse.quote(str(pin["destination_url"]), safe="")
+        changed = db(
+            "pinterest_pins", "PATCH",
+            {"pin_type": "informational", "destination_url": None},
+            "id=eq." + pin_id + "&status=eq.draft&pin_type=eq.commercial"
+            + "&agent_generated=eq.true&destination_url=eq." + destination,
+        )
+        if changed:
+            topic_repaired += 1
+
+    result = {
+        "candidates_checked": len(candidates),
+        "legacy_pins_repaired": repaired,
+        "legacy_topic_drafts_repaired": topic_repaired,
+        "candidate_statuses_reset": candidates_reset,
+        "verified_candidates_skipped": skipped_verified,
+    }
+    if repaired or topic_repaired or candidates_reset:
+        print(f"[{now()}] Repaired legacy commercial drafts: {result}")
+    return result
+
+
+def main() -> None:
+    load_env()
+    missing = [name for name in ("SUPABASE_URL",) if not os.getenv(name)]
+    if not (os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")):
+        missing.append("SUPABASE_SECRET_KEY")
+    if missing:
+        raise SystemExit("Missing required environment variables: " + ", ".join(missing))
+    poll_seconds = int(os.getenv("POLL_SECONDS", "45"))
+    if poll_seconds < 5 or poll_seconds > 3600:
+        raise SystemExit("POLL_SECONDS must be between 5 and 3600")
+    print(f"[{now()}] JRC Market Hunter worker starting")
+    startup_recovery_with_retry()
+    repair_legacy_unverified_commercial_drafts()
+    last_schedule_check = 0.0
+    while True:
+        try:
+            if time.time() - last_schedule_check >= 300:
+                ensure_scheduled_pinterest_trends_scan()
+                ensure_scheduled_pin_analytics_sync()
+                ensure_daily_topic_pin_generation()
+                ensure_missing_pin_render_tasks()
+                ensure_daily_pin_plan()
+                ensure_premium_pin_graphics()
+                last_schedule_check = time.time()
+            worked = run_once()
+            if not worked:
+                time.sleep(poll_seconds)
+        except KeyboardInterrupt:
+            print("Stopping worker cleanly.")
+            break
+        except Exception as exc:
+            print(f"[{now()}] Worker loop error: {exc}")
+            time.sleep(30)
+
+
+if __name__ == "__main__":
+    main()

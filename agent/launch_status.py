@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Print a sanitized snapshot of recent JRC Market Hunter work after startup."""
+from __future__ import annotations
+
+import sys
+
+
+def collect_status(db_call) -> dict:
+    tasks = db_call(
+        "agent_tasks", "GET", None,
+        "select=id,task_type,status,created_at,completed_at,error_message,result"
+        "&order=created_at.desc&limit=12",
+    ) or []
+    pins = db_call(
+        "pinterest_pins", "GET", None,
+        "select=id,title,description,pin_type,daily_slot,status,image_url,destination_url,created_at"
+        "&order=created_at.desc&limit=1000",
+    ) or []
+
+    drafts = [pin for pin in pins if pin.get("status") == "draft"]
+    approved_ready = [pin for pin in pins if pin.get("status") == "ready"]
+    def is_informational(pin: dict) -> bool:
+        return str(pin.get("daily_slot") or pin.get("pin_type") or "commercial").casefold() == "informational"
+
+    complete = [
+        pin for pin in drafts
+        if pin.get("image_url")
+        and str(pin.get("title") or "").strip()
+        and str(pin.get("description") or "").strip()
+        and (is_informational(pin) or bool(pin.get("destination_url")))
+    ]
+    return {
+        "tasks": tasks,
+        "pins": pins,
+        "draft_count": len(drafts),
+        "review_ready_count": len(complete),
+        "approved_ready_count": sum(1 for pin in approved_ready if pin.get("image_url")),
+        "missing_image_count": sum(1 for pin in drafts if not pin.get("image_url")),
+        "missing_commercial_destination_count": sum(
+            1 for pin in drafts
+            if not is_informational(pin) and not pin.get("destination_url")
+        ),
+    }
+
+
+def main() -> int:
+    from worker import db, load_env
+
+    load_env()
+    try:
+        report = collect_status(db)
+    except Exception as exc:
+        print(f"WARNING: Could not read the latest agent status: {type(exc).__name__}: {str(exc)[:400]}")
+        return 1
+
+    print("JRC Market Hunter — latest database status")
+    print(
+        "Drafts: {draft_count} | ready for review: {review_ready_count} | "
+        "approved for manual upload: {approved_ready_count} | missing photos: {missing_image_count} | "
+        "commercial drafts missing destinations: {missing_commercial_destination_count}".format(**report)
+    )
+    if report["tasks"]:
+        print("Recent tasks:")
+        for task in report["tasks"][:8]:
+            task_type = task.get("task_type") or "unknown"
+            line = f"  - {task_type}: {task.get('status') or 'unknown'}"
+            result = task.get("result") if isinstance(task.get("result"), dict) else {}
+            if task_type == "topic_pin_drafts" and result:
+                line += (
+                    f" — {result.get('pin_drafts_created', 0)} new Pins; "
+                    f"{result.get('graphics_rendered', 0)} images rendered"
+                )
+            elif task_type == "pin_analytics_sync" and result:
+                errors = result.get("errors") or []
+                line += (
+                    f" — {result.get('snapshots_saved', 0)}/{result.get('pins_checked', 0)} "
+                    f"analytics snapshots; {len(errors)} errors"
+                )
+            if task.get("error_message"):
+                line += " — " + str(task["error_message"]).replace("\n", " ")[:220]
+            print(line)
+    else:
+        print("No agent tasks have been recorded yet.")
+
+    if report["pins"]:
+        print("Recent Pins:")
+        for pin in report["pins"][:8]:
+            kind = str(pin.get("pin_type") or "commercial")
+            image = "photo attached" if pin.get("image_url") else "photo missing"
+            destination = "destination set" if pin.get("destination_url") else "no destination"
+            title = str(pin.get("title") or "Untitled").replace("\n", " ")[:90]
+            print(f"  - [{pin.get('status')}] {kind}: {title} ({image}; {destination})")
+    else:
+        print("No Pins have been recorded yet.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

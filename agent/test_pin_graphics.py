@@ -1,0 +1,48 @@
+import io
+import unittest
+
+from PIL import Image
+
+
+def sample_photo():
+    photo = Image.new('RGB', (900, 600), (90, 130, 160))
+    output = io.BytesIO()
+    photo.save(output, format='JPEG')
+    return output.getvalue()
+
+from pin_graphics import render_pin_png
+
+
+class PremiumPinGraphicsTests(unittest.TestCase):
+    def test_missing_photo_is_rejected_instead_of_using_abstract_shapes(self):
+        with self.assertRaisesRegex(ValueError, "matching, reusable photograph"):
+            render_pin_png("Dog beds", "Buying checklist", 0)
+    def test_outputs_a_tall_original_pin_image(self):
+        raw = render_pin_png(
+            "Before You Choose gifts for men under $50: 3 Things to Think About",
+            "Quick reference",
+            0,
+            sample_photo(),
+        )
+        image = Image.open(io.BytesIO(raw))
+        self.assertEqual(image.size, (1000, 1500))
+        self.assertEqual(image.mode, "RGB")
+        self.assertGreater(len(raw), 1_000)
+
+    def test_variants_use_distinct_visual_palettes(self):
+        first = render_pin_png("Gifts for women under $50", "Buying checklist", 0, sample_photo())
+        second = render_pin_png("Gifts for women under $50", "Buying checklist", 1, sample_photo())
+        self.assertNotEqual(first, second)
+
+    def test_long_titles_still_render_without_clipping_errors(self):
+        raw = render_pin_png(
+            "What to Check Before Buying the Best Everyday Dog Beds for Large Senior Dogs",
+            "Feature comparison",
+            2,
+            sample_photo(),
+        )
+        self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

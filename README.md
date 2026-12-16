@@ -26,6 +26,8 @@ the values from your Supabase project settings:
 ```
 VITE_SUPABASE_URL=...
 VITE_SUPABASE_PUBLISHABLE_KEY=...
+# Set after choosing the canonical public domain; required for automatic Pin destination linking.
+VITE_PUBLIC_SITE_URL=https://your-final-domain.example
 ```
 
 Other scripts: `npm run build`, `npm run preview`, `npm run lint`.
@@ -61,3 +63,18 @@ supabase/
 
 - Choose the final domain, then add the sitemap and update robots.txt
 - Add a logo and favicon
+
+
+## Pinterest Trends API (Trial access required)
+
+The local worker includes a connector for Pinterest's documented v5 trending-keywords endpoint. It stores raw keyword trends and growth/time-series metrics for later commercial-intent scoring. It does not scrape Pinterest or publish content.
+
+After Pinterest grants API access and a test/access token is available, add it only to `agent/.env` on the Ubuntu computer:
+
+```dotenv
+PINTEREST_ACCESS_TOKEN=your_private_token_here
+```
+
+Never commit the real token, place it in the browser, or paste it into chat. The dashboard's **Queue Pinterest Trends API scan** action submits a job to the local worker. Until access is approved and the token is configured, leave that action unused.
+
+The current documented Trends API returns up to 50 trending keywords for today's results, with growth percentages and relative-interest time series. It does not establish product sales, outbound clicks, or purchases. Shopping Trends UI metrics and any additional API endpoints must be verified separately before being treated as available data.

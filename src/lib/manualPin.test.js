@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "./manualPin.js";
+
+test("commercial Pins require a destination before manual upload", () => {
+  const pin = { pin_type: "commercial", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
+  assert.equal(canManuallyPublishPin(pin), false);
+  assert.equal(canManuallyPublishPin({ ...pin, destination_url: "https://amazon.com/s?k=example" }), true);
+});
+
+test("manual upload rejects non-HTTPS images and destinations", () => {
+  const base = {
+    pin_type: "commercial", title: "Title", description: "Description",
+    image_url: "https://example.com/pin.png",
+    destination_url: "https://example.com/product",
+  };
+  assert.equal(canManuallyPublishPin({ ...base, image_url: "http://example.com/pin.png" }), false);
+  assert.equal(canManuallyPublishPin({ ...base, destination_url: "javascript:alert(1)" }), false);
+  assert.equal(canManuallyPublishPin({ ...base, destination_url: "https://user:pass@example.com/product" }), false);
+});
+
+test("informational manual upload allows no destination but validates one when supplied", () => {
+  const base = {
+    pin_type: "informational", title: "Title", description: "Description",
+    image_url: "https://example.com/pin.png",
+  };
+  assert.equal(canManuallyPublishPin(base), true);
+  assert.equal(canManuallyPublishPin({ ...base, destination_url: "https://example.com/reference" }), true);
+  assert.equal(canManuallyPublishPin({ ...base, destination_url: "javascript:alert(1)" }), false);
+});
+
+test("informational Pins can be manually uploaded without a destination", () => {
+  const pin = { pin_type: "informational", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
+  assert.equal(isInformationalPin(pin), true);
+  assert.equal(canManuallyPublishPin(pin), true);
+  assert.equal(canManuallyPublishPin({ ...pin, image_url: null }), false);
+});
+
+test("manual package includes title, description, hashtags, destination, and board", () => {
+  const result = buildManualPinPackage({
+    title: "Insulated Lunch Bags",
+    description: "Compare the details before choosing.",
+    keywords: ["insulated lunch bags", "buying guide"],
+    destinationUrl: "https://example.com/lunch-bags",
+    boardName: "Everyday Buying Guides",
+  });
+  assert.ok(result.includes(`TITLE
+Insulated Lunch Bags`));
+  assert.ok(result.includes(`DESCRIPTION
+Compare the details before choosing.`));
+  assert.ok(result.includes(`HASHTAGS
+#insulated #lunch #bags`));
+  assert.ok(result.includes(`DESTINATION
+https://example.com/lunch-bags`));
+  assert.ok(result.includes(`BOARD
+Everyday Buying Guides`));
+});
+
+test("manual Pin fields can be copied one at a time for the Pinterest form", () => {
+  const fields = buildManualPinFields({
+    title: "Insulated Lunch Bags",
+    description: "Compare the details before choosing.",
+    keywords: ["insulated lunch bags", "buying guide"],
+    destinationUrl: "https://example.com/lunch-bags",
+    boardName: "Kitchen Finds",
+  });
+  assert.equal(fields.title, "Insulated Lunch Bags");
+  assert.equal(fields.description, "Compare the details before choosing.");
+  assert.equal(fields.hashtags, "#insulated #lunch #bags");
+  assert.equal(fields.destination, "https://example.com/lunch-bags");
+  assert.equal(fields.boardName, "Kitchen Finds");
+});
+
+test("manual package clearly labels a link-free informational Pin", () => {
+  const result = buildManualPinPackage({
+    title: "Title", description: "Useful details",
+    boardName: "Everyday Buying Guides", informational: true,
+  });
+  assert.ok(result.includes(`DESTINATION
+No link (informational Pin)`));
+});
+
+test("daily informational slot takes precedence over a legacy pin type", () => {
+  assert.equal(isInformationalPin({ pin_type: "commercial", daily_slot: "informational" }), true);
+});
+
+test("Pinterest Pin URL parser accepts only canonical Pinterest Pin URLs", () => {
+  assert.equal(extractPinterestPinId("https://www.pinterest.com/pin/123456789/"), "123456789");
+  assert.equal(extractPinterestPinId("https://pinterest.com/pin/987654321"), "987654321");
+  assert.equal(extractPinterestPinId("https://evil.example/pin/123456789/"), null);
+  assert.equal(extractPinterestPinId("javascript:alert(1)"), null);
+  assert.equal(extractPinterestPinId("https://www.pinterest.com/pin/not-a-number/"), null);
+});
+
+// Regression coverage for the editable manual-upload copy package.

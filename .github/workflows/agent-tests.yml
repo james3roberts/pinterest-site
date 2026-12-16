@@ -1,0 +1,65 @@
+name: Agent scoring tests
+
+on:
+  push:
+    branches:
+      - agent-foundation
+      - pinterest-related-search-discovery
+    paths:
+      - "agent/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - ".github/workflows/agent-tests.yml"
+  pull_request:
+    branches:
+      - agent-foundation
+      - pinterest-related-search-discovery
+    paths:
+      - "agent/**"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - ".github/workflows/agent-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scoring-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install worker dependencies
+        run: python -m pip install -r agent/requirements.txt
+      - name: Compile all worker and setup scripts
+        run: python -m compileall -q agent
+      - name: Run scoring regression tests
+        run: python -m unittest discover -s agent -p 'test_*.py' -v
+      - name: Check Ubuntu update script syntax
+        run: bash -n agent/update-and-validate.sh && bash -n agent/install-user-service.sh
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci
+      - name: Run frontend utility tests
+        run: npm run test:unit
+      - name: Build Vite application
+        run: npm run build

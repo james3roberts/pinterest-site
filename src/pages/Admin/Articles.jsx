@@ -54,6 +54,7 @@ export default function Articles() {
     seo_title: "",
     seo_description: "",
     published_at: null,
+    agent_generated: false,
   });
 
   const [slugEdited, setSlugEdited] = useState(false);
@@ -79,7 +80,7 @@ export default function Articles() {
           categoryRequest,
           supabase
             .from("articles")
-            .select("id, title, slug, status, updated_at, category_id")
+            .select("id, title, slug, status, updated_at, category_id, agent_generated")
             .order("updated_at", { ascending: false }),
         ]);
 
@@ -133,6 +134,7 @@ export default function Articles() {
           seo_title: data.seo_title || "",
           seo_description: data.seo_description || "",
           published_at: data.published_at || null,
+          agent_generated: data.agent_generated || false,
         });
         setSlugEdited(true);
       }
@@ -220,10 +222,32 @@ export default function Articles() {
       return;
     }
 
+    let saveNotice = isNew ? "Draft created." : "Article saved.";
+    if (article.status === "published") {
+      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
+      if (!publicBase) {
+        saveNotice = "Article published. Set VITE_PUBLIC_SITE_URL to the final public site address before linking Pins to this guide.";
+      } else {
+        const savedArticleId = result.data?.id || id;
+        const guideUrl = `${publicBase}/guides/${slug}`;
+        const { error: pinSyncError } = await supabase
+          .from("pinterest_pins")
+          .update({ destination_url: guideUrl })
+          .eq("article_id", savedArticleId)
+          .is("destination_url", null);
+        if (pinSyncError) {
+          console.error("Guide published but linked Pin destination sync failed:", pinSyncError.message);
+          saveNotice = "Article published. Some linked Pin destinations still need attention in Pin Review.";
+        } else {
+          saveNotice = "Article published. Linked Pins with no destination now point to this JRC guide; review each Pin before approval.";
+        }
+      }
+    }
+
     setSaving(false);
     navigate("/admin/articles", {
       replace: true,
-      state: { notice: isNew ? "Draft created." : "Article saved." },
+      state: { notice: saveNotice },
     });
   }
 
@@ -282,9 +306,13 @@ export default function Articles() {
               {isNew ? "Create article" : "Edit article"}
             </h1>
             <p className="mt-2 text-stone-600">
-              Write and save your gear guide. Your changes remain private
-              until we build the publishing workflow.
+              Write and save your gear guide. Drafts remain private until you deliberately publish them.
             </p>
+            {article.agent_generated && (
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                Market Hunter generated this starting draft. Verify every claim, add reliable sources and any approved product links, then publish only when the guide is genuinely useful to readers.
+              </p>
+            )}
           </div>
 
           {error && (
@@ -330,7 +358,7 @@ export default function Articles() {
                 required
               />
               <p className="mt-2 break-all text-xs text-stone-500">
-                Your article URL will use: /articles/{makeSlug(article.slug)}
+                Your article URL will use: /guides/{makeSlug(article.slug)}
               </p>
             </div>
 
@@ -501,7 +529,7 @@ export default function Articles() {
               Articles
             </h1>
             <p className="mt-2 text-stone-600">
-              Manage your gear guides and buying articles.
+              Manage your gear guides and buying articles, including Market Hunter drafts.
             </p>
           </div>
 
@@ -554,7 +582,7 @@ export default function Articles() {
                       {item.title}
                     </h2>
                     <p className="mt-1 break-all text-sm text-stone-500">
-                      /articles/{item.slug}
+                      /guides/{item.slug}
                     </p>
                     <p className="mt-2 text-xs text-stone-500">
                       {categoryName(item.category_id)} · Updated{" "}
@@ -562,8 +590,8 @@ export default function Articles() {
                     </p>
                   </div>
 
-                  <span className="w-fit shrink-0 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold capitalize text-stone-700">
-                    {item.status}
+                  <span className="w-fit shrink-0 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700">
+                    {item.agent_generated ? "Market Hunter draft · " : ""}{item.status}
                   </span>
                 </Link>
               ))}
