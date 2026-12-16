@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Read-only report of fresh Pins and their manual-publishing details."""
 from __future__ import annotations
-
 import argparse
 import sys
 from datetime import datetime, timedelta, timezone
@@ -10,10 +9,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
 import worker
-from manualPin import build_manual_pin_fields
 
+def manual_fields(pin):
+    title = str(pin.get("title") or "").strip()
+    description = str(pin.get("description") or "").strip()
+    keywords = pin.get("keywords") or []
+    destination = str(pin.get("destination_url") or "").strip()
+    board = str(pin.get("board_name") or "").strip()
+    source_terms = " ".join([title] + (keywords if isinstance(keywords, list) else []))
+    stop_words = {"about", "after", "before", "best", "buying", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"}
+    words = "".join(ch.lower() if ch.isalnum() or ch.isspace() or ch == "-" else " " for ch in source_terms).split()
+    tags = []
+    for word in words:
+        word = word.strip("-")
+        if len(word) > 2 and word not in stop_words and word not in tags:
+            tags.append(word)
+        if len(tags) == 5:
+            break
+    informational = str(pin.get("daily_slot") or pin.get("pin_type") or "").lower() == "informational"
+    return {"title": title, "description": description,
+            "hashtags": " ".join("#" + tag.replace("-", "") for tag in tags),
+            "destination": destination or ("Not set" if not informational else ""),
+            "boardName": board}
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -24,26 +42,17 @@ def main() -> int:
     pins = worker.db(
         "pinterest_pins", "GET", None,
         "select=id,title,description,image_url,destination_url,status,created_at,"
-        "creative_angle,keywords,pin_type,daily_slot,board_name,planned_publish_date"
+        "keywords,pin_type,daily_slot,board_name,planned_publish_date"
         f"&created_at=gte.{since}&status=in.(draft,ready)&order=created_at.desc&limit=100",
     ) or []
-
     print(f"FRESH PIN BATCH — created within {args.hours} hours")
     print(f"Pins found: {len(pins)}")
     print("READ ONLY — this report does not approve, publish, or change any records.")
     if not pins:
         print("No fresh draft/ready Pins in this window.")
         return 0
-
     for index, pin in enumerate(pins, 1):
-        fields = build_manual_pin_fields(
-            title=pin.get("title") or "",
-            description=pin.get("description") or "",
-            keywords=pin.get("keywords") or [],
-            destinationUrl=pin.get("destination_url") or "",
-            boardName=pin.get("board_name") or "",
-            informational=str(pin.get("daily_slot") or pin.get("pin_type") or "").lower() == "informational",
-        )
+        fields = manual_fields(pin)
         print("\\n" + "=" * 72)
         print(f"{index}. [{str(pin.get('status') or '').upper()}] {pin.get('title') or '(untitled)'}")
         print(f"Created: {pin.get('created_at') or 'unknown'}")
@@ -55,7 +64,6 @@ def main() -> int:
         print(f"DESTINATION: {fields['destination'] or '(NO LINK — informational Pin)'}")
         print(f"TYPE: {pin.get('daily_slot') or pin.get('pin_type') or 'unspecified'}")
     return 0
-
 
 if __name__ == "__main__":
     try:
