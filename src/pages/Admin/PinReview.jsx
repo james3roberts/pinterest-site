@@ -129,20 +129,6 @@ export default function PinReview() {
   function boardForPin(pin) {
     return value(pin, "board_name") || suggestedBoardForPin(pin);
   }
-  function familyForPin(pin) {
-    const text = [value(pin, "title"), pin.creative_angle || "", ...(Array.isArray(pin.keywords) ? pin.keywords : [])].join(" ").toLowerCase();
-    const families = [
-      ["Shoes", /\b(shoes?|sneakers?|boots?|footwear)\b/],
-      ["Handbags", /\b(handbags?|purses?|crossbody)\b/],
-      ["Kitchen Gadgets", /\b(air fryers?|blenders?|coffee makers?|mixers?|kitchen gadgets?)\b/],
-      ["Dog Beds", /\b(dog beds?|pet beds?)\b/],
-      ["Luggage", /\b(luggage|suitcases?|duffels?)\b/],
-      ["Backpacks", /\b(backpacks?|rucksacks?)\b/],
-      ["Headphones & Earbuds", /\b(headphones?|earbuds?)\b/],
-      ["Lunch Bags", /\b(lunch bags?)\b/],
-    ];
-    return families.find(([, pattern]) => pattern.test(text))?.[0] || boardForPin(pin) || "Other";
-  }
   async function save(pin, ready = false, approvalFromYes = false) {
     const title = value(pin, "title").trim();
     const description = value(pin, "description").trim();
@@ -409,19 +395,19 @@ export default function PinReview() {
                 ? completePins.filter((pin) => pin.planned_publish_date === batchDate)
                 : completePins.slice(0, 5)).sort((a, b) => Number(a.daily_slot_position || 99) - Number(b.daily_slot_position || 99));
               const grouped = dailyBatch.reduce((groups, pin) => {
-                const key = familyForPin(pin);
+                const key = boardForPin(pin);
                 (groups[key] ||= []).push(pin);
                 return groups;
               }, {});
               const groupEntries = Object.entries(grouped).sort(([a],[b]) => a.localeCompare(b));
               if (!dailyBatch.length) return <div className="py-8 text-center"><div className="text-4xl">{needsWorkPins.length ? "🛠️" : "🎉"}</div><h2 className="mt-3 text-xl font-bold text-stone-900">{needsWorkPins.length ? "Drafts are still being finished" : "No Pins waiting for review"}</h2><p className="mt-2 text-sm text-stone-500">{needsWorkPins.length ? "Incomplete drafts stay out of your approval batch until the image, copy, and required destination are ready." : "New completed Pins will appear here when the agent finishes them."}</p>{needsWorkPins.length > 0 && <div className="mt-5 space-y-2 text-left">{needsWorkPins.slice(0, 8).map((draft) => { const missing = []; if (!draft.image_url) missing.push("photo"); if (!draft.title?.trim()) missing.push("title"); if (!draft.description?.trim()) missing.push("description"); if (!isInformationalPin(draft) && !draft.destination_url) missing.push("destination link"); return <div key={draft.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-semibold text-stone-800">{draft.title || "Untitled draft"}</p><p className="mt-1 text-xs text-amber-800">Still needed: {missing.join(", ") || "valid content"}</p></div>; })}</div>}<button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check again</button></div>;
               return <>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold text-stone-900">Today's balanced review batch</h2><p className="text-xs text-stone-500">{batchDate ? "Scheduled " + new Date(batchDate + "T12:00:00").toLocaleDateString() : "Next five completed Pins"} · grouped by board/product family</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{dailyBatch.length} to review</span></div>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold text-stone-900">Today's balanced review batch</h2><p className="text-xs text-stone-500">{batchDate ? "Scheduled " + new Date(batchDate + "T12:00:00").toLocaleDateString() : "Next five completed Pins"} · grouped by Pinterest board</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{dailyBatch.length} to review</span></div>
                 <div className="space-y-5">
-                  {groupEntries.map(([family, familyPins]) => <section key={family} className="rounded-xl border border-stone-200 p-3">
-                    <div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-stone-900">{family}</h3><span className="text-xs text-stone-500">{familyPins.length} Pin{familyPins.length===1?"":"s"}</span></div>
+                  {groupEntries.map(([boardName, boardPins]) => <section key={boardName} className="rounded-xl border border-stone-200 p-3">
+                    <div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-stone-900">{boardName}</h3><span className="text-xs text-stone-500">{boardPins.length} Pin{boardPins.length===1?"":"s"}</span></div>
                     <div className="grid gap-3 md:grid-cols-2">
-                      {familyPins.map((pin) => <article key={pin.id} className="overflow-hidden rounded-xl border border-stone-200">
+                      {boardPins.map((pin) => <article key={pin.id} className="overflow-hidden rounded-xl border border-stone-200">
                         {pin.image_url && <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-80 w-full bg-stone-50 object-contain"/>}
                         <div className="space-y-2 p-3"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-stone-500">{isInformationalPin(pin)?"Informational":"Commercial"}</span><span className="text-xs text-stone-500">#{pin.daily_slot_position || "—"}</span></div><h4 className="font-bold text-stone-900">{pin.title}</h4><p className="whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>{pin.destination_url && <p className="break-all text-xs text-stone-500">{pin.destination_url}</p>}
                           <div className="grid grid-cols-2 gap-2 pt-1"><button onClick={() => rejectFromSwipe(pin)} disabled={!!busy} className="min-h-11 rounded-lg border border-red-200 font-bold text-red-700">Reject</button><button onClick={() => approveFromSwipe(pin)} disabled={!!busy} className="min-h-11 rounded-lg bg-emerald-600 font-bold text-white disabled:opacity-40">Approve</button></div>
@@ -446,10 +432,10 @@ export default function PinReview() {
         {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).reduce((groups, pin) => { const family = familyForPin(pin); (groups[family] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([family, familyPins]) => <section key={family} className="space-y-2">
-            <h3 className="border-b border-stone-200 pb-1 text-sm font-bold text-stone-700">{family} <span className="font-normal text-stone-400">({familyPins.length})</span></h3>
+          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).reduce((groups, pin) => { const boardName = boardForPin(pin); (groups[boardName] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([boardName, boardPins]) => <section key={boardName} className="space-y-2">
+            <h3 className="border-b border-stone-200 pb-1 text-sm font-bold text-stone-700"}>{boardName} <span className="font-normal text-stone-400">({boardPins.length})</span></h3>
             <div className="grid gap-3 md:grid-cols-2">
-            {familyPins.map((pin) => (
+            {boardPins.map((pin) => (
           <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
             <div className="mb-3">
               <h3 className="font-bold text-stone-900">{pin.title}</h3>
