@@ -425,7 +425,10 @@ export default function PinReview() {
         {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).map((pin) => (
+          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).reduce((groups, pin) => { const family = boardForPin(pin) || "Other"; (groups[family] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([family, familyPins]) => <section key={family} className="space-y-2">
+            <h3 className="border-b border-stone-200 pb-1 text-sm font-bold text-stone-700">{family} <span className="font-normal text-stone-400">({familyPins.length})</span></h3>
+            <div className="grid gap-3 md:grid-cols-2">
+            {familyPins.map((pin) => (
           <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
             <div className="mb-3">
               <h3 className="font-bold text-stone-900">{pin.title}</h3>
@@ -448,6 +451,8 @@ export default function PinReview() {
             <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-11 w-full rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">I posted this Pin</button>
           </article>
         ))}
+            </div>
+          </section>)}
           </div>
         </section>}
         {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-xl border border-sky-200 bg-white p-4">
@@ -460,7 +465,8 @@ export default function PinReview() {
             {pin.destination_url && <p className="mt-1 break-all text-xs text-stone-500">{pin.destination_url}</p>}
             <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (optional)</label>
             <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste the Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm"/>
-            <div className="mt-2 flex gap-2"><button type="button" onClick={() => copyManualPackage(pin)} className="min-h-10 rounded-lg border px-3 text-sm">Copy again</button><button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="min-h-10 flex-1 rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">I posted this Pin</button></div>
+            <div className="mt-2 grid grid-cols-2 gap-2"><button type="button" onClick={() => copyManualPackage(pin)} className="min-h-10 rounded-lg border px-3 text-sm">Copy details again</button><a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-center rounded-lg border px-3 text-sm">Open image</a></div>
+            <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-10 w-full rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">I posted this Pin</button>
           </article>)}
           </div>
         </section>}
