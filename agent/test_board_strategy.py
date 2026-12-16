@@ -12,7 +12,8 @@ from board_strategy import (
 class BoardStrategyTests(unittest.TestCase):
     def test_user_confirmed_existing_boards_are_reused_when_relevant(self):
         self.assertEqual(board_for_topic("construction work gloves"), "Construction Gear That Works")
-        self.assertEqual(board_for_topic("small space closet organizers"), "Small Space Home Organization")\n        self.assertEqual(board_for_topic("closet organizers"), "Small Space Home Organization")
+        self.assertEqual(board_for_topic("small space closet organizers"), "Small Space Home Organization")
+        self.assertEqual(board_for_topic("closet organizers"), "Small Space Home Organization")
         self.assertEqual(board_for_topic("affordable home decor ideas"), "Affordable Home Upgrades & Decor")
         self.assertEqual(len(KNOWN_EXISTING_BOARDS), 3)
 
