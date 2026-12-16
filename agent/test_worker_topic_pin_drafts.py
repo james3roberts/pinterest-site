@@ -115,6 +115,45 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
                 self.assertFalse(worker.is_legacy_mislabeled_topic_draft(pin))
 
 
+    def test_upload_pin_asset_uses_original_art_when_openverse_is_unavailable(self):
+        from unittest.mock import MagicMock
+        import os
+
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = b""
+        media_writes = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_opportunities" and method == "GET":
+                return [{"opportunity_title": "Dog beds"}]
+            if table == "media_assets" and method == "GET":
+                return []
+            if table == "media_assets" and method == "POST":
+                media_writes.append(payload)
+                return [{"id": "media-1"}]
+            return []
+
+        with (
+            patch.dict("os.environ", {
+                "SUPABASE_URL": "https://example.supabase.co",
+                "SUPABASE_SECRET_KEY": "sb_secret_test",
+            }, clear=False),
+            patch.object(worker, "db", side_effect=fake_db),
+            patch.object(worker, "find_openverse_photo", side_effect=RuntimeError("HTTP 429")),
+            patch.object(worker, "render_pin_png", return_value=b"png") as render,
+            patch.object(worker.urllib.request, "urlopen", return_value=response),
+        ):
+            result = worker.upload_pin_asset(
+                "opportunity-1",
+                {"id": "pin-1", "title": "Dog beds checklist"},
+                variant=2,
+            )
+
+        self.assertTrue(result.endswith("/opportunity-1/pin-1.png"))
+        self.assertEqual(render.call_args.args[-1], b"")
+        self.assertIn("JRC Gear Guide Pin graphic v2:", media_writes[0]["alt_text"])
+
     def test_upload_pin_asset_passes_requested_photo_variant_to_openverse(self):
         from unittest.mock import MagicMock
         import os
