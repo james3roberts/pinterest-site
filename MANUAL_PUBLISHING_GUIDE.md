@@ -50,7 +50,7 @@ Run the fresh-batch report as well:
 .venv/bin/python agent/fresh_pin_batch_report.py --hours 36
 ```
 
-This read-only report lists only draft/ready Pins created in the last 36 hours and prints the manual-post package (title, description, hashtags, image, destination, exact assigned board) alongside the linked research topic, opportunity score, stored evidence, and source URLs. It does not approve or publish anything. If it reports no fresh Pins, do not substitute older drafts into the baseline test.
+This read-only report lists only draft/ready Pins created in the last 36 hours and prints the practical publishing package: title, description, hashtags, image, destination, Pin type, and assigned board. It does not display market scores or research rankings, and it does not approve or publish anything. If it reports no fresh Pins, do not substitute older drafts into the baseline test.
 
 If the board report says OAuth is missing or expired, use:
 
