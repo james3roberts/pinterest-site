@@ -15,19 +15,19 @@ import worker
 def board_for_topic(topic):
     value = str(topic or "").lower()
     rules = [
-        (r"\\b(?:gift|gifts|present|stocking stuffer)\\b", [
-            (r"\\b(?:women|woman|mom|mother|wife|her)\\b", "Gift Ideas for Women"),
-            (r"\\b(?:men|man|dad|father|husband|him)\\b", "Gift Ideas for Men"),
-            (r"\\b(?:kids|children|child|teen)\\b", "Gift Ideas for Kids"),
+        (r"\b(?:gift|gifts|present|stocking stuffer)\b", [
+            (r"\b(?:women|woman|mom|mother|wife|her)\b", "Gift Ideas for Women"),
+            (r"\b(?:men|man|dad|father|husband|him)\b", "Gift Ideas for Men"),
+            (r"\b(?:kids|children|child|teen)\b", "Gift Ideas for Kids"),
         ], "Gift Ideas"),
-        (r"\\b(?:work glove|work gloves|workwear|construction|tool|tools|drill|saw|safety vest)\\b", [], "Work Gear & Tools"),
-        (r"\\b(?:dog|cat|pet|puppy|kitten)\\b", [], "Pet Essentials"),
-        (r"\\b(?:kitchen|cookware|blender|air fryer|coffee maker|lunch bag|lunch bags|food storage)\\b", [], "Kitchen Finds"),
-        (r"\\b(?:home|storage|organizer|shelf|lamp|bedding|furniture)\\b", [], "Home & Organization"),
-        (r"\\b(?:skincare|skin care|makeup|serum|shampoo|beauty|hair care)\\b", [], "Beauty & Self-Care"),
-        (r"\\b(?:headphone|headphones|earbud|earbuds|phone|laptop|keyboard|monitor|gaming|tech)\\b", [], "Tech & Everyday Gadgets"),
-        (r"\\b(?:shoe|shoes|boot|boots|sneaker|sneakers|sock|socks|clothing|fashion|apparel)\\b", [], "Style & Everyday Essentials"),
-        (r"\\b(?:fitness|exercise|hiking|camping|outdoor|running|bike|bikes)\\b", [], "Fitness & Outdoor Gear"),
+        (r"\b(?:work glove|work gloves|workwear|construction|tool|tools|drill|saw|safety vest)\b", [], "Work Gear & Tools"),
+        (r"\b(?:dog|cat|pet|puppy|kitten)\b", [], "Pet Essentials"),
+        (r"\b(?:kitchen|cookware|blender|air fryer|coffee maker|lunch bag|lunch bags|food storage)\b", [], "Kitchen Finds"),
+        (r"\b(?:home|storage|organizer|shelf|lamp|bedding|furniture)\b", [], "Home & Organization"),
+        (r"\b(?:skincare|skin care|makeup|serum|shampoo|beauty|hair care)\b", [], "Beauty & Self-Care"),
+        (r"\b(?:headphone|headphones|earbud|earbuds|phone|laptop|keyboard|monitor|gaming|tech)\b", [], "Tech & Everyday Gadgets"),
+        (r"\b(?:shoe|shoes|boot|boots|sneaker|sneakers|sock|socks|clothing|fashion|apparel)\b", [], "Style & Everyday Essentials"),
+        (r"\b(?:fitness|exercise|hiking|camping|outdoor|running|bike|bikes)\b", [], "Fitness & Outdoor Gear"),
     ]
     for pattern, subrules, fallback in rules:
         if re.search(pattern, value):
