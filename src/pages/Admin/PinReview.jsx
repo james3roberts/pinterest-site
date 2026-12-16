@@ -237,17 +237,20 @@ export default function PinReview() {
     }
   }
 
-  async function copyManualPackage(pin) {
-    const copied = await copyPinText(manualPackage(pin), "Full Pin package");
-    if (!copied) return;
+  async function markManualPackageCopied(pin) {
     const { error: copyError } = await supabase.from("pinterest_pins")
       .update({ manual_upload_copied_at: new Date().toISOString() })
       .eq("id", pin.id).eq("status", "ready");
-    if (copyError) setError("The package was copied, but Market Hunter could not record that state: " + copyError.message);
+    if (copyError) setError("Market Hunter could not record the copied state: " + copyError.message);
     else {
-      setNotice("Copied and moved to Copied — awaiting upload. It will not return to the new-copy queue.");
+      setNotice("Moved to Copied — awaiting upload. It will not return to the new-copy queue.");
       await load();
     }
+  }
+
+  async function copyManualPackage(pin) {
+    const copied = await copyPinText(manualPackage(pin), "Full Pin package");
+    if (copied) await markManualPackageCopied(pin);
   }
 
   async function markManuallyPublished(pin) {
@@ -462,6 +465,7 @@ export default function PinReview() {
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" onClick={() => copyManualPackage(pin)} className="min-h-11 rounded-lg bg-stone-900 px-3 text-sm font-bold text-white">Copy details & mark copied</button>
               <a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-700">Open image to save</a>
+              <button type="button" onClick={() => markManualPackageCopied(pin)} className="col-span-2 min-h-10 rounded-lg border border-sky-200 text-sm font-semibold text-sky-800">I copied it manually — move to awaiting upload</button>
             </div>
             <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-11 w-full rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">I posted this Pin</button>
           </article>
