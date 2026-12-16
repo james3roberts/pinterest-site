@@ -61,6 +61,28 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertIn("Non-affiliate Amazon search destination", task_updates[-1]["result"]["destination_policy"])
 
 
+    def test_legacy_topic_repair_only_matches_unpublished_save_first_search_drafts(self):
+        legacy = {
+            "status": "draft",
+            "pin_type": "commercial",
+            "agent_generated": True,
+            "creative_angle": "Quick reference — Dog Beds",
+            "destination_url": "https://www.amazon.com/s?k=Dog+Beds",
+        }
+        self.assertTrue(worker.is_legacy_mislabeled_topic_draft(legacy))
+
+        protected = [
+            {**legacy, "status": "ready"},
+            {**legacy, "agent_generated": False},
+            {**legacy, "destination_url": "https://www.amazon.com/dp/B000000000"},
+            {**legacy, "creative_angle": "Buying checklist"},
+            {**legacy, "destination_url": None},
+        ]
+        for pin in protected:
+            with self.subTest(pin=pin):
+                self.assertFalse(worker.is_legacy_mislabeled_topic_draft(pin))
+
+
     def test_upload_pin_asset_passes_requested_photo_variant_to_openverse(self):
         from unittest.mock import MagicMock
         import os
