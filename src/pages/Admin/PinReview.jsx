@@ -132,14 +132,14 @@ export default function PinReview() {
   function familyForPin(pin) {
     const text = [value(pin, "title"), pin.creative_angle || "", ...(Array.isArray(pin.keywords) ? pin.keywords : [])].join(" ").toLowerCase();
     const families = [
-      ["Shoes", /\\b(shoes?|sneakers?|boots?|footwear)\\b/],
-      ["Handbags", /\\b(handbags?|purses?|crossbody)\\b/],
-      ["Kitchen Gadgets", /\\b(air fryers?|blenders?|coffee makers?|mixers?|kitchen gadgets?)\\b/],
-      ["Dog Beds", /\\b(dog beds?|pet beds?)\\b/],
-      ["Luggage", /\\b(luggage|suitcases?|duffels?)\\b/],
-      ["Backpacks", /\\b(backpacks?|rucksacks?)\\b/],
-      ["Headphones & Earbuds", /\\b(headphones?|earbuds?)\\b/],
-      ["Lunch Bags", /\\b(lunch bags?)\\b/],
+      ["Shoes", /\b(shoes?|sneakers?|boots?|footwear)\b/],
+      ["Handbags", /\b(handbags?|purses?|crossbody)\b/],
+      ["Kitchen Gadgets", /\b(air fryers?|blenders?|coffee makers?|mixers?|kitchen gadgets?)\b/],
+      ["Dog Beds", /\b(dog beds?|pet beds?)\b/],
+      ["Luggage", /\b(luggage|suitcases?|duffels?)\b/],
+      ["Backpacks", /\b(backpacks?|rucksacks?)\b/],
+      ["Headphones & Earbuds", /\b(headphones?|earbuds?)\b/],
+      ["Lunch Bags", /\b(lunch bags?)\b/],
     ];
     return families.find(([, pattern]) => pattern.test(text))?.[0] || boardForPin(pin) || "Other";
   }
@@ -398,9 +398,9 @@ export default function PinReview() {
               const needsWorkPins = pendingPins.filter((pin) => !completePins.some((readyPin) => readyPin.id === pin.id));
               const scheduledDates = completePins.map((pin) => pin.planned_publish_date).filter(Boolean).sort();
               const batchDate = scheduledDates[0] || null;
-              const dailyBatch = batchDate
+              const dailyBatch = (batchDate
                 ? completePins.filter((pin) => pin.planned_publish_date === batchDate)
-                : completePins.slice(0, 5);
+                : completePins.slice(0, 5)).sort((a, b) => Number(a.daily_slot_position || 99) - Number(b.daily_slot_position || 99));
               const grouped = dailyBatch.reduce((groups, pin) => {
                 const key = familyForPin(pin);
                 (groups[key] ||= []).push(pin);
