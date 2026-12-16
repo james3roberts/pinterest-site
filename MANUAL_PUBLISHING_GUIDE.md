@@ -44,6 +44,14 @@ From the repository root:
 
 The board report is read-only. It compares the actual boards in the connected Pinterest account with the assigned board for each approved Pin. It labels each assignment as an exact public-board match, alias needing confirmation, private-only board, or a public board that must be created. It also lists drafts separately as **NOT APPROVED — DO NOT POST**.
 
+Run the fresh-batch report as well:
+
+```bash
+.venv/bin/python agent/fresh_pin_batch_report.py --hours 36
+```
+
+This read-only report lists only draft/ready Pins created in the last 36 hours and prints the manual-post package (title, description, hashtags, image, destination, exact assigned board) alongside the linked research topic, opportunity score, stored evidence, and source URLs. It does not approve or publish anything. If it reports no fresh Pins, do not substitute older drafts into the baseline test.
+
 If the board report says OAuth is missing or expired, use:
 
 ```bash
