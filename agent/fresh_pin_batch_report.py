@@ -53,7 +53,7 @@ def main() -> int:
         return 0
     for index, pin in enumerate(pins, 1):
         fields = manual_fields(pin)
-        print("\\n" + "=" * 72)
+        print("\n" + "=" * 72)
         print(f"{index}. [{str(pin.get('status') or '').upper()}] {pin.get('title') or '(untitled)'}")
         print(f"Created: {pin.get('created_at') or 'unknown'}")
         print(f"BOARD: {fields['boardName'] or '(NOT ASSIGNED — MUST FIX)'}")
