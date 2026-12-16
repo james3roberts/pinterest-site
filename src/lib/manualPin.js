@@ -37,7 +37,7 @@ export function canManuallyPublishPin(pin = {}) {
   return isHttpsUrl(destination);
 }
 
-export function buildManualPinPackage({ title, description, keywords = [], destinationUrl, boardName, informational = false }) {
+export function buildManualPinFields({ title, description, keywords = [], destinationUrl, boardName, informational = false }) {
   const destination = String(destinationUrl || "").trim();
   const sourceTerms = [
     String(title || ""),
@@ -45,21 +45,27 @@ export function buildManualPinPackage({ title, description, keywords = [], desti
   ].join(" ");
   const stopWords = new Set(["about", "after", "before", "best", "buying", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
   const tags = [...new Set(sourceTerms.toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, " ")
-    .split(/\s+/)
+    .replace(/[^a-z0-9\\s-]/g, " ")
+    .split(/\\s+/)
     .map((word) => word.replace(/^-+|-+$/g, ""))
     .filter((word) => word.length > 2 && !stopWords.has(word)))].slice(0, 5);
-  const hashtags = tags.map((word) => `#${word.replace(/-/g, "")}`).join(" ");
+  return {
+    title: String(title || "").trim(),
+    description: String(description || "").trim(),
+    hashtags: tags.map((word) => `#${word.replace(/-/g, "")}`).join(" "),
+    destination: destination || (informational ? "" : "Not set"),
+    boardName: String(boardName || "").trim(),
+  };
+}
+
+export function buildManualPinPackage(args) {
+  const fields = buildManualPinFields(args);
   const lines = [
-    `TITLE\n${String(title || "").trim()}`,
-    `DESCRIPTION\n${String(description || "").trim()}`,
-    `HASHTAGS\n${hashtags}`,
-    destination
-      ? `DESTINATION\n${destination}`
-      : informational
-        ? "DESTINATION\nNo link (informational Pin)"
-        : "DESTINATION\nNot set",
-    `BOARD\n${String(boardName || "").trim()}`,
+    `TITLE\\n${fields.title}`,
+    `DESCRIPTION\\n${fields.description}`,
+    `HASHTAGS\\n${fields.hashtags}`,
+    `DESTINATION\\n${fields.destination || (args.informational ? "No link (informational Pin)" : "Not set")}`,
+    `BOARD\\n${fields.boardName}`,
   ];
-  return lines.join("\n\n");
+  return lines.join("\\n\\n");
 }
