@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "./manualPin.js";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "./manualPin.js";
 
 test("commercial Pins require a destination before manual upload", () => {
   const pin = { pin_type: "commercial", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
@@ -54,6 +54,21 @@ Compare the details before choosing.`));
 https://example.com/lunch-bags`));
   assert.ok(result.includes(`BOARD
 Everyday Buying Guides`));
+});
+
+test("manual Pin fields can be copied one at a time for the Pinterest form", () => {
+  const fields = buildManualPinFields({
+    title: "Insulated Lunch Bags",
+    description: "Compare the details before choosing.",
+    keywords: ["insulated lunch bags", "buying guide"],
+    destinationUrl: "https://example.com/lunch-bags",
+    boardName: "Kitchen Finds",
+  });
+  assert.equal(fields.title, "Insulated Lunch Bags");
+  assert.equal(fields.description, "Compare the details before choosing.");
+  assert.equal(fields.hashtags, "#insulated #lunch #bags");
+  assert.equal(fields.destination, "https://example.com/lunch-bags");
+  assert.equal(fields.boardName, "Kitchen Finds");
 });
 
 test("manual package clearly labels a link-free informational Pin", () => {
