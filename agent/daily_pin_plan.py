@@ -104,7 +104,7 @@ def build_daily_assignments(unplanned: list[dict], planned: list[dict], start_da
                 for index, candidate in enumerate(remaining):
                     family = str(candidate.get("topic_family") or "")
                     # Unknown families remain ungrouped; only explicitly mapped
-                    # product families receive the soft two-per-day limit.
+                    # product families receive the soft three-per-day limit.
                     if not family or family_counts.get((day, kind, family), 0) < MAX_TOPIC_FAMILY_PER_DAY:
                         selected_index = index
                         break
