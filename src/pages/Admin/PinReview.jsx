@@ -397,7 +397,8 @@ export default function PinReview() {
               const completePins = pendingPins.filter((pin) => pin.image_url && pin.title?.trim() && pin.description?.trim() && (isInformationalPin(pin) || pin.destination_url));
               const needsWorkPins = pendingPins.filter((pin) => !completePins.some((readyPin) => readyPin.id === pin.id));
               const scheduledDates = completePins.map((pin) => pin.planned_publish_date).filter(Boolean).sort();
-              const batchDate = scheduledDates[0] || null;
+              const today = new Date().toLocaleDateString("en-CA");
+              const batchDate = scheduledDates.find((day) => day >= today) || scheduledDates[0] || null;
               const dailyBatch = (batchDate
                 ? completePins.filter((pin) => pin.planned_publish_date === batchDate)
                 : completePins.slice(0, 5)).sort((a, b) => Number(a.daily_slot_position || 99) - Number(b.daily_slot_position || 99));
