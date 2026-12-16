@@ -9,7 +9,7 @@ export function boardForTopic(topic = "") {
     return "Gift Ideas";
   }
   if (/\b(?:work glove|work gloves|workwear|construction|jobsite|tool|tools|drill|saw|safety vest)\b/.test(value)) return "Construction Gear That Works";
-  if (/\b(?:small space|closet|pantry|storage|organizer|organization|organizing|shelf|space saving)\b/.test(value)) return "Small Space Home Organization";
+  if (/\b(?:small space|closet|pantry|storage|organization|organizing|shelf|space saving)\b/.test(value)) return "Small Space Home Organization";
   if (/\b(?:home upgrade|home decor|decor|room makeover|renter friendly|lighting|bedding|furniture)\b/.test(value)) return "Affordable Home Upgrades & Decor";
   if (/\b(?:dog|puppy|pet|cat|kitten)\b/.test(value)) return "Dog Beds & Pet Comfort";
   if (/\b(?:lunch bag|lunch bags|cooler bag|cooler bags|food carrier)\b/.test(value)) return "Insulated Lunch Bags & Coolers";
