@@ -592,7 +592,7 @@ export default function PinReview() {
                   {BOARD_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
               </label>
-              <p className="mt-1 text-xs text-stone-600">{KNOWN_EXISTING_BOARDS.includes(boardForPin(pin)) ? "This matches one of your three existing boards." : "NEW BOARD: create this exact public board in Pinterest before uploading."} {boardDescriptionForName(boardForPin(pin))}</p>
+              <p className="mt-1 text-xs text-stone-600">{KNOWN_EXISTING_BOARDS.includes(boardForPin(pin)) ? "This matches one of your three existing boards." : "NEW BOARD: if you have not already created it, create this exact public board in Pinterest before uploading."} {boardDescriptionForName(boardForPin(pin))}</p>
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} maxLength={100} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
