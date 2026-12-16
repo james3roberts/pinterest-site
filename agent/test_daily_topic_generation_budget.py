@@ -176,6 +176,8 @@ class InformationalPinBudgetTests(unittest.TestCase):
                     "id": "topic-1", "opportunity_title": "Dog Beds",
                     "niche": "pets", "status": "approved", "score": 82,
                 }]
+            if table == "pinterest_pins" and method == "GET" and "pin_type=eq.commercial" in query:
+                return []
             if table == "pinterest_pins" and method == "GET":
                 return [
                     {"id": "published-1", "opportunity_id": "topic-1", "status": "manual_published"},
