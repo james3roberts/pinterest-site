@@ -42,6 +42,7 @@ class PinterestAccessAuditTests(unittest.TestCase):
             patch.object(audit, "request_trends_token", return_value={
                 "access_token": "temporary-token", "scope": "user_accounts:read"
             }),
+            patch.object(audit, "_api_json", return_value={"items": []}),
             patch.object(audit, "fetch_trending_keywords", return_value={"trends": []}),
             patch.object(audit, "fetch_trending_product_categories", return_value=[]),
         ):
