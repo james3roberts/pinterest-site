@@ -64,6 +64,7 @@ class PinterestAccessAuditTests(unittest.TestCase):
                 "PINTEREST_ACCESS_TOKEN": "publisher-token",
                 "PINTEREST_GRANTED_SCOPES": "user_accounts:read boards:read pins:read",
             }, clear=False),
+            patch.object(audit, "_api_json", return_value={"items": []}),
             patch.object(audit, "fetch_trending_keywords", return_value={"trends": []}),
             patch.object(audit, "fetch_trending_product_categories", return_value=[]),
         ):
