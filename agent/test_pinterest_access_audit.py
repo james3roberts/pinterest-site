@@ -46,9 +46,10 @@ class PinterestAccessAuditTests(unittest.TestCase):
             patch.object(audit, "fetch_trending_product_categories", return_value=[]),
         ):
             report = audit.collect_report()
+            self.assertEqual(os.environ.get("PINTEREST_TRENDS_ACCESS_TOKEN"), "")
 
         self.assertTrue(report["trends_token_obtained_in_memory"])
-        self.assertEqual(os.environ.get("PINTEREST_TRENDS_ACCESS_TOKEN"), "")
+        self.assertNotIn("PINTEREST_TRENDS_ACCESS_TOKEN", os.environ)
         self.assertIn("user_accounts:read", report["trends_scope_recorded"])
 
     def test_trends_can_fall_back_to_the_user_authorized_publisher_token(self):
