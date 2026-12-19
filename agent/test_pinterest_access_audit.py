@@ -51,6 +51,23 @@ class PinterestAccessAuditTests(unittest.TestCase):
         self.assertEqual(os.environ.get("PINTEREST_TRENDS_ACCESS_TOKEN"), "")
         self.assertIn("user_accounts:read", report["trends_scope_recorded"])
 
+    def test_trends_can_fall_back_to_the_user_authorized_publisher_token(self):
+        with (
+            patch.dict(os.environ, {
+                "PINTEREST_TRENDS_ACCESS_TOKEN": "",
+                "PINTEREST_CLIENT_ID": "",
+                "PINTEREST_CLIENT_SECRET": "",
+                "PINTEREST_ACCESS_TOKEN": "publisher-token",
+                "PINTEREST_GRANTED_SCOPES": "user_accounts:read boards:read pins:read",
+            }, clear=False),
+            patch.object(audit, "fetch_trending_keywords", return_value={"trends": []}),
+            patch.object(audit, "fetch_trending_product_categories", return_value=[]),
+        ):
+            report = audit.collect_report()
+
+        self.assertEqual(report["trends_token_source"], "publisher OAuth token fallback")
+        self.assertTrue(report["trends_checks"]["growing_keywords"]["ok"])
+
     def test_missing_publisher_token_is_reported_without_refresh_attempt(self):
         with patch.dict(os.environ, {
             "PINTEREST_ACCESS_TOKEN": "",
