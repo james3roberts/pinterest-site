@@ -40,17 +40,24 @@ export default function Agent() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function queuePinterestScan() {
+  async function queueMarketDiscovery() {
     setWorking(true);
     setNotice("");
     setError("");
-    const { error: insertError } = await supabase.from("agent_tasks").insert({
-      task_type: "pinterest_trends_scan",
-      status: "pending",
-      input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true, include_featured_topics: true, featured_interest: "ALL" },
-    });
-    if (insertError) setError(insertError.message);
-    else setNotice("Pinterest discovery queued. The worker will collect shopping categories, outbound-click/save signals, category related searches, growing keywords, and Pinterest's five featured topics with their related searches.");
+    const { error: insertError } = await supabase.from("agent_tasks").insert([
+      {
+        task_type: "market_scan",
+        status: "pending",
+        input: { source: "free_market_discovery", region: "US", requested_from: "market_hunter_dashboard" },
+      },
+      {
+        task_type: "pinterest_trends_scan",
+        status: "pending",
+        input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true, include_featured_topics: true, featured_interest: "ALL" },
+      },
+    ]);
+    if (insertError) setError("Market discovery could not be queued: " + insertError.message);
+    else setNotice("Both discovery passes queued: broad free-source market research and Pinterest shopping/trend signals. Each source is recorded separately so one source failure does not hide the other.");
     setWorking(false);
   }
 
@@ -84,11 +91,11 @@ export default function Agent() {
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5">
           <div>
-            <Link to="/admin" className="text-sm font-semibold text-orange-600">JRC GEAR GUIDE / ADMIN</Link>
+            <Link to="/admin" className="text-sm font-semibold text-orange-600">JRC FINDS / ADMIN</Link>
             <h1 className="mt-1 text-2xl font-bold text-stone-900">JRC Market Hunter</h1>
             <p className="mt-1 text-sm text-stone-500">Research, opportunity memory, and content planning</p>
           </div>
-          <div className="flex flex-wrap gap-2"><Link to="/admin/product-scout" className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Product listing review</Link><Link to="/admin/mobile" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Phone view</Link><Link to="/admin" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">Dashboard</Link></div>
+          <div className="flex flex-wrap gap-2"><Link to="/admin/mobile" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700">Phone view</Link><Link to="/admin" className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50">Dashboard</Link></div>
         </div>
       </header>
 
@@ -101,11 +108,11 @@ export default function Agent() {
         </section>
 
         <section className="flex flex-col justify-between gap-4 rounded-xl border border-orange-200 bg-white p-5 sm:flex-row sm:items-center">
-          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run Pinterest-only discovery from your phone. The worker collects shopping categories, category demographics, growing keywords, and Pinterest's featured topics. Qualified related searches can advance to product research.</p>
+          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run broad market discovery across free trend/search sources and Pinterest shopping signals. We keep both emerging and established product markets in view; a trend is a research lead, not proof of sales.</p>
             {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Featured-topic signals: {latestRun.metrics?.featured_topic_signals ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
           </div>
           <div className="flex shrink-0 flex-col gap-2">
-            <button onClick={queuePinterestScan} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Find Pinterest opportunities"}</button>
+            <button onClick={queueMarketDiscovery} disabled={working} className="rounded-lg bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-50">{working ? "Queueing..." : "Find new markets"}</button>
           </div>
         </section>
 
@@ -115,6 +122,7 @@ export default function Agent() {
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4"><div><h2 className="font-bold text-stone-900">Opportunity radar</h2><p className="text-xs text-stone-500">Pinterest signals help rank research ideas; they are not sales predictions.</p></div><button onClick={load} className="text-sm font-semibold text-orange-600">Refresh</button></div>
           {loading ? <p className="p-6 text-sm text-stone-500">Loading opportunities...</p> : opportunities.length === 0 ? <div className="p-8 text-center"><p className="font-semibold text-stone-800">No research saved yet</p><p className="mt-1 text-sm text-stone-500">No Pinterest research has qualified as an opportunity yet. Run Pinterest discovery and check back after the worker finishes.</p></div> : <div className="divide-y divide-stone-100">{rankedOpportunities.map((item, index) => <article key={item.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusStyles[item.status] || statusStyles.archived}`}>{item.status}</span><span className="text-xs uppercase tracking-wide text-stone-400">{item.opportunity_type}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Recommended #{index + 1}</span></div><h3 className="mt-2 font-bold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-600">{item.niche}</p>
+              {item.score_explanation?.trend_direction && <p className="mt-2 text-xs font-semibold text-stone-600">Trend: {item.score_explanation.trend_direction}{item.score_explanation.average_observed_growth_pct != null ? ` · average observed change ${item.score_explanation.average_observed_growth_pct}%` : ""}{item.score_explanation.trend_acceleration && item.score_explanation.trend_acceleration !== "insufficient history" ? ` · ${item.score_explanation.trend_acceleration}` : ""}{item.score_explanation.trend_acceleration ? ` · momentum: ${item.score_explanation.trend_acceleration}` : ""}{item.score_explanation.trend_series_points ? ` · ${item.score_explanation.trend_series_points} history points` : ""}</p>}
               {item.score_explanation?.qualification_reason && <p className="mt-2 max-w-3xl text-sm text-stone-600">Why it surfaced: {item.score_explanation.qualification_reason}</p>}<p className="mt-2 text-xs text-stone-400">Last observed {new Date(item.last_seen_at).toLocaleString()}</p></div><div className="flex items-center justify-between gap-4 sm:justify-end">{item.status === "discovered" && <div className="flex gap-2"><button onClick={() => setOpportunityStatus(item.id, "approved")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approve</button><button onClick={() => setOpportunityStatus(item.id, "rejected")} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-600">Dismiss</button></div>}</div></article>)}</div>}
         </section>
 

@@ -3,11 +3,11 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 COMMERCIAL_PER_DAY = 5
-INFORMATIONAL_PER_DAY = 2
+INFORMATIONAL_PER_DAY = 10
 
 # These hard limits must stay in sync with pinterest_pins_daily_slot_check.
 MAX_COMMERCIAL_SLOT_POSITION = 5
-MAX_INFORMATIONAL_SLOT_POSITION = 3
+MAX_INFORMATIONAL_SLOT_POSITION = 10
 MAX_TOPIC_FAMILY_PER_DAY = 3
 
 

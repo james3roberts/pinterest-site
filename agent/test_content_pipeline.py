@@ -1,5 +1,5 @@
 import unittest
-from content_pipeline import build_informational_pin_drafts, build_pin_drafts, category_checks, clean_topic
+from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks, clean_topic
 
 class ContentPipelineTests(unittest.TestCase):
     def test_removes_search_prefix_without_inventing_facts(self):
@@ -33,9 +33,9 @@ class ContentPipelineTests(unittest.TestCase):
     def test_informational_batch_can_be_zero_when_account_ratio_is_exhausted(self):
         self.assertEqual(build_informational_pin_drafts("walking shoes", max_drafts=0), [])
 
-    def test_informational_batch_is_capped_at_three(self):
-        self.assertEqual(len(build_informational_pin_drafts("walking shoes", max_drafts=3)), 3)
-        self.assertEqual(len(build_informational_pin_drafts("walking shoes", max_drafts=20)), 3)
+    def test_informational_batch_is_capped_at_five(self):
+        self.assertEqual(len(build_informational_pin_drafts("walking shoes", max_drafts=5)), 5)
+        self.assertEqual(len(build_informational_pin_drafts("walking shoes", max_drafts=20)), 5)
 
     def test_uses_category_specific_buying_criteria(self):
         bags = " ".join(row["description"] for row in build_pin_drafts("insulated lunch bags", max_drafts=5)).lower()
@@ -43,6 +43,63 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertIn("compartment layout", bags)
         self.assertIn("traction", shoes)
         self.assertNotEqual(category_checks("walking shoes"), category_checks("insulated lunch bags"))
+
+
+    def test_expanded_consumer_categories_receive_specific_research_checks(self):
+        self.assertIn("plant or outdoor use-case fit", category_checks("garden tools"))
+        self.assertIn("age and size suitability", category_checks("baby strollers"))
+        self.assertIn("vehicle make, model, and year fitment", category_checks("car dashcam"))
+        self.assertIn("sport and activity suitability", category_checks("basketball equipment"))
+        self.assertIn("instrument and equipment compatibility", category_checks("guitar accessories"))
+        self.assertIn("support and cushion construction", category_checks("dog beds"))
+        self.assertIn("material safety and construction", category_checks("dog toys"))
+        self.assertIn("filtration and water-flow needs", category_checks("aquarium accessories"))
+        self.assertIn("packed weight and dimensions", category_checks("camping equipment"))
+        self.assertIn("ball size and age suitability", category_checks("soccer balls"))
+        self.assertIn("paddle weight and grip", category_checks("pickleball paddles"))
+
+
+    def test_pin_rejection_feedback_shortens_copy_and_prioritizes_stronger_titles(self):
+        feedback = [
+            {"reason_category": "Text is hard to read or poorly arranged"},
+            {"reason_category": "Title or description is weak"},
+        ]
+        drafts = build_daily_topic_pin_drafts(
+            "dog beds", related_searches=["orthopedic dog beds"],
+            max_drafts=3, production_date="2026-12-19", feedback=feedback,
+        )
+        self.assertTrue(all(len(row["description"]) <= 175 for row in drafts))
+        self.assertTrue(drafts[0]["creative_angle"].startswith("Feature comparison"))
+
+    def test_duplicate_rejection_feedback_avoids_a_near_identical_title(self):
+        rejected_title = "Before You Choose Dog Beds: 3 Things to Think About"
+        drafts = build_daily_topic_pin_drafts(
+            "dog beds", max_drafts=5, production_date="2026-12-19",
+            feedback=[{
+                "reason_category": "Duplicate or too similar to another Pin",
+                "opportunity_title_snapshot": rejected_title,
+            }],
+        )
+        self.assertTrue(all(row["title"] != rejected_title for row in drafts))
+
+
+    def test_wrong_topic_feedback_stops_related_subtopic_expansion(self):
+        drafts = build_daily_topic_pin_drafts(
+            "dog beds",
+            related_searches=["orthopedic dog beds", "cooling dog beds", "washable dog beds"],
+            max_drafts=5, production_date="2026-12-19",
+            feedback=[{"reason_category": "Wrong product or topic"}],
+        )
+        self.assertTrue(all("dog beds" in row["title"].lower() for row in drafts))
+        self.assertTrue(all("orthopedic" not in row["title"].lower() for row in drafts))
+        self.assertTrue(all("cooling" not in row["title"].lower() for row in drafts))
+
+    def test_untrustworthy_claim_feedback_adds_a_verification_reminder(self):
+        drafts = build_daily_topic_pin_drafts(
+            "garden tools", max_drafts=2, production_date="2026-12-19",
+            feedback=[{"reason_category": "Facts or claims are not trustworthy"}],
+        )
+        self.assertTrue(all("Verify exact specifications" in row["description"] for row in drafts))
 
     def test_copy_does_not_claim_unverified_ratings_or_prices(self):
         drafts = build_pin_drafts("best dog beds", max_drafts=5)

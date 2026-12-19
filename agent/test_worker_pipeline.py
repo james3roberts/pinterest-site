@@ -69,6 +69,110 @@ class ProductScoutPipelineTests(unittest.TestCase):
         self.assertFalse(destination_repairs)
 
 
+
+    def test_verified_listing_still_gets_no_commercial_pin_or_link_before_affiliate_integration(self):
+        calls = []
+        inserted = []
+        candidate = {
+            "id": "candidate-verified",
+            "status": "verified",
+            "product_title": "Insulated lunch bags",
+            "amazon_url": "https://www.amazon.com/dp/B0ABC12345",
+            "asin": "B0ABC12345",
+            "listing_verified_at": "2026-12-19T12:00:00Z",
+            "affiliate_status": "unknown",
+            "affiliate_url": None,
+            "affiliate_link_verified_at": None,
+        }
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_product_candidates" and method == "GET":
+                return [candidate]
+            if table == "pinterest_pins" and method == "GET":
+                return []
+            if table == "pinterest_pins" and method == "POST":
+                inserted.extend(payload)
+                return [{"id": f"pin-{index}", "image_url": None} for index, _ in enumerate(payload)]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            return [{"id": "render-task"}] if method == "POST" else []
+
+        with patch.dict("os.environ", {
+            "JRC_AFFILIATE_INTEGRATION_ENABLED": "true",
+            "JRC_AMAZON_ASSOCIATES_APPROVED": "false",
+            "JRC_PIN_RENDER_ENABLED": "false",
+            "INFO_PIN_DRAFTS_PER_CANDIDATE": "2",
+        }, clear=False), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "remaining_daily_commercial_pin_budget", return_value=10), \
+             patch.object(worker, "remaining_informational_pin_budget", return_value=10):
+            result = worker.create_pin_drafts_for_candidate(
+                "candidate-verified", "Insulated lunch bags", "opportunity-1",
+            )
+
+        self.assertTrue(result["listing_verified"])
+        self.assertFalse(result["affiliate_integration_ready"])
+        self.assertTrue(result["commercial_blocked"])
+        self.assertEqual(result["commercial_ready"], 0)
+        self.assertEqual(len(inserted), 2)
+        self.assertTrue(all(row["pin_type"] == "informational" for row in inserted))
+        self.assertTrue(all(row.get("destination_url") is None for row in inserted))
+        self.assertFalse(any(
+            row.get("destination_url")
+            for table, method, payload, _ in calls
+            if table == "pinterest_pins" and method == "POST"
+            for row in (payload if isinstance(payload, list) else [payload])
+            if isinstance(row, dict)
+        ))
+
+
+    def test_commercial_pin_destination_requires_both_approval_flags_and_verified_affiliate_url(self):
+        affiliate_url = "https://www.amazon.com/dp/B0ABC12345?tag=jrc-20"
+        candidate = {
+            "id": "candidate-affiliate-ready",
+            "status": "verified",
+            "product_title": "Insulated lunch bags",
+            "amazon_url": "https://www.amazon.com/dp/B0ABC12345",
+            "asin": "B0ABC12345",
+            "listing_verified_at": "2026-12-19T12:00:00Z",
+            "affiliate_status": "eligible",
+            "affiliate_url": affiliate_url,
+            "affiliate_link_verified_at": "2026-12-19T12:30:00Z",
+        }
+        inserted = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_product_candidates" and method == "GET":
+                return [candidate]
+            if table == "pinterest_pins" and method == "GET":
+                return []
+            if table == "pinterest_pins" and method == "POST":
+                inserted.extend(payload)
+                return [{**row, "id": f"pin-{index}"} for index, row in enumerate(payload)]
+            return []
+
+        with patch.dict("os.environ", {
+            "JRC_AFFILIATE_INTEGRATION_ENABLED": "true",
+            "JRC_AMAZON_ASSOCIATES_APPROVED": "true",
+            "JRC_PIN_RENDER_ENABLED": "false",
+            "PIN_DRAFTS_PER_CANDIDATE": "1",
+            "INFO_PIN_DRAFTS_PER_CANDIDATE": "0",
+        }, clear=False), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "remaining_daily_commercial_pin_budget", return_value=5), \
+             patch.object(worker, "remaining_informational_pin_budget", return_value=0):
+            result = worker.create_pin_drafts_for_candidate(
+                "candidate-affiliate-ready", "Insulated lunch bags", "opportunity-1",
+            )
+
+        self.assertTrue(result["listing_verified"])
+        self.assertTrue(result["affiliate_integration_ready"])
+        self.assertEqual(result["commercial_ready"], 1)
+        self.assertEqual(len(inserted), 1)
+        self.assertEqual(inserted[0]["pin_type"], "commercial")
+        self.assertEqual(inserted[0]["destination_url"], affiliate_url)
+
     def test_retry_reuses_existing_candidate_pins_without_duplicate_inserts(self):
         calls = []
 
@@ -289,30 +393,6 @@ class ProductScoutRecoveryHelperTests(unittest.TestCase):
             table == "agent_tasks" and method == "POST"
             for table, method, _, _ in calls
         ))
-
-    def test_existing_guide_is_reused_instead_of_inserted_again(self):
-        calls = []
-
-        def fake_db(table, method="GET", payload=None, query=""):
-            calls.append((table, method, payload, query))
-            if table == "articles" and method == "GET":
-                return [{
-                    "id": "article-existing",
-                    "title": "Existing guide",
-                    "slug": "existing-guide",
-                    "status": "draft",
-                }]
-            return []
-
-        with patch.object(worker, "db", side_effect=fake_db):
-            article = worker.create_article_draft_for_candidate("candidate-11", "Lunch bags", None)
-
-        self.assertEqual(article["id"], "article-existing")
-        self.assertFalse(any(
-            table == "articles" and method == "POST"
-            for table, method, _, _ in calls
-        ))
-
 
 
 class PinterestAnalyticsSyncTests(unittest.TestCase):

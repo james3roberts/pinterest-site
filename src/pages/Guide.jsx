@@ -68,7 +68,7 @@ export default function Guide() {
     const previousDescription = meta ? meta.getAttribute("content") : null;
     const description = article.seo_description || article.excerpt;
 
-    document.title = `${article.seo_title || article.title} | JRC Gear Guide`;
+    document.title = `${article.seo_title || article.title} | JRC Finds`;
     if (meta && description) meta.setAttribute("content", description);
 
     return () => {

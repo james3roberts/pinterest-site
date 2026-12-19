@@ -1,9 +1,107 @@
 import unittest
 
-from research_scoring import score_term
+from research_scoring import score_term, qualify_trend_led_market
 
 
 class CommercialScoringTests(unittest.TestCase):
+
+    def test_pinterest_shopping_category_is_retained_without_buyer_keyword(self):
+        _, _, explanation, niche = score_term("Home and Decor")
+        niche, updated = qualify_trend_led_market(
+            "Pinterest Shopping Categories API",
+            {"record_type": "pinterest_shopping_category"},
+            explanation,
+            niche,
+        )
+        self.assertEqual(niche, "Home & Decor")
+        self.assertTrue(updated["qualified"])
+        self.assertEqual(updated["qualification_mode"], "trend_led_market_watch")
+
+    def test_pinterest_product_trend_can_qualify_without_best_or_buy(self):
+        _, _, explanation, niche = score_term("Winter jackets")
+        niche, updated = qualify_trend_led_market(
+            "Pinterest Trends API",
+            {"record_type": "pinterest_category_related_search"},
+            explanation,
+            niche,
+        )
+        self.assertEqual(niche, "Outdoor & Seasonal Gear")
+        self.assertTrue(updated["qualified"])
+
+    def test_non_product_or_unrecognized_trends_stay_unqualified(self):
+        _, _, explanation, niche = score_term("winter weather forecast")
+        niche, updated = qualify_trend_led_market(
+            "Pinterest Trends API",
+            {"record_type": "pinterest_trending_keyword"},
+            explanation,
+            niche,
+        )
+        self.assertIsNone(niche)
+        self.assertFalse(updated["qualified"])
+
+
+    def test_wide_taxonomy_recognizes_more_consumer_product_markets(self):
+        cases = {
+            "baby stroller": "Baby & Kids",
+            "car dashcam": "Automotive & Mobility",
+            "guitar accessories": "Music & Instruments",
+            "best soccer balls": "Sports & Recreation",
+            "garden tools": "Garden & Outdoor Living",
+            "garden seeds": "Garden & Outdoor Living",
+            "stickers": "Arts, Crafts & Hobbies",
+            "water filters": "Food & Drink Accessories",
+            "keychains": "Fashion & Accessories",
+            "craft tools": "Arts, Crafts & Hobbies",
+            "patio lights": "Garden & Outdoor Living",
+            "vacuum cleaner": "Organization & Cleaning",
+        }
+        for query, expected_category in cases.items():
+            with self.subTest(query=query):
+                _, _, explanation, niche = score_term(query)
+                niche, updated = qualify_trend_led_market(
+                    "Pinterest Trends API",
+                    {"record_type": "pinterest_trending_keyword"},
+                    explanation,
+                    niche,
+                )
+                self.assertEqual(niche, expected_category)
+                self.assertTrue(updated["qualified"])
+
+
+    def test_trend_led_product_market_does_not_require_buyer_words(self):
+        _, _, explanation, niche = score_term("soccer balls")
+        self.assertIsNone(niche)
+        promoted, updated = qualify_trend_led_market(
+            "Pinterest Trends API",
+            {"record_type": "pinterest_trending_keyword"},
+            explanation,
+            niche,
+        )
+        self.assertEqual(promoted, "Sports & Recreation")
+        self.assertTrue(updated["qualified"])
+
+
+    def test_garden_tools_is_a_trend_led_product_market(self):
+        _, _, explanation, niche = score_term("garden tools")
+        promoted, updated = qualify_trend_led_market(
+            "Pinterest Trends API",
+            {"record_type": "pinterest_trending_keyword"},
+            explanation,
+            niche,
+        )
+        self.assertEqual(promoted, "Garden & Outdoor Living")
+        self.assertTrue(updated["qualified"])
+
+
+    def test_google_trends_product_spike_can_qualify_without_buyer_words(self):
+        _, _, explanation, niche = score_term("dog beds")
+        promoted, updated = qualify_trend_led_market(
+            "Google Trends RSS", {}, explanation, niche,
+        )
+        self.assertEqual(promoted, "Pets")
+        self.assertTrue(updated["qualified"])
+        self.assertIn("Google or Pinterest trend signal", updated["qualification_reason"])
+
     def test_shopping_queries_qualify(self):
         for query in ("best walking shoes", "best dog beds", "headphones review", "affordable kitchen blender"):
             with self.subTest(query=query):

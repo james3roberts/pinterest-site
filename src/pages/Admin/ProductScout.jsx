@@ -138,7 +138,7 @@ export default function ProductScout() {
         if (taskError) {
           setNotice("Listing saved as verified. The commercial Pin-draft refresh could not be queued: " + taskError.message);
         } else {
-          setNotice("Listing verified and commercial Pin drafts queued for review. Nothing was published, and no affiliate link was added.");
+          setNotice("Listing verified. Save-first informational Pins can be prepared; commercial Pins, product photos, and destination links remain deferred until JRC's affiliate integration is authorized.");
         }
       } else {
         setNotice("Listing saved as verified. No linked research record was available to queue draft creation.");
@@ -175,7 +175,7 @@ export default function ProductScout() {
         </section>
 
         <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          Verify the exact live Amazon listing yourself before marking it verified. Pinterest trend data and Amazon search results are discovery signals, not product evidence. This screen records ordinary product URLs only; it does not create affiliate links or publish Pins.
+          Verify the exact live Amazon listing yourself before marking it verified. Pinterest trend data and Amazon search results are discovery signals, not product evidence. This screen records listing evidence only. It does not attach product photos, Pin destinations, affiliate links, or publish Pins.
         </section>
 
         {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}

@@ -5,6 +5,8 @@ research item that led to a candidate without promoting its claims to product fa
 """
 from __future__ import annotations
 
+import re
+
 
 def opportunity_source_fields(opportunity: dict, source_signal: dict | None) -> dict:
     """Build candidate fields that retain the opportunity's most recent source."""
@@ -87,3 +89,24 @@ def verified_amazon_product_url(candidate: dict | None) -> str:
     if not re.search(rf"/(?:dp|gp/product|gp/aw/d)/{re.escape(asin)}(?:[/?]|$)", parsed.path, re.I):
         return ""
     return url
+
+
+def verified_amazon_affiliate_url(candidate: dict | None) -> str:
+    """Return only an explicitly verified Amazon Associates destination."""
+    from urllib.parse import parse_qs, urlparse
+
+    row = candidate or {}
+    if row.get("affiliate_status") != "eligible" or not row.get("affiliate_link_verified_at"):
+        return ""
+    url = str(row.get("affiliate_url") or "").strip()
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not is_amazon_host(parsed.hostname):
+        return ""
+    tracking_ids = parse_qs(parsed.query).get("tag") or []
+    if not any(str(value).strip() for value in tracking_ids):
+        return ""
+    asin = str(row.get("asin") or "").strip().upper()
+    if asin and not re.search(rf"/(?:dp|gp/product|gp/aw/d)/{re.escape(asin)}(?:[/?]|$)", parsed.path, re.I):
+        return ""
+    return url
+

@@ -21,7 +21,7 @@ class PremiumGraphicRefreshTests(unittest.TestCase):
             {"id": "asset-old", "public_url": "https://storage.test/old.png",
              "alt_text": "JRC Gear Guide Pin graphic: old"},
             {"id": "asset-current", "public_url": "https://storage.test/current.png",
-             "alt_text": "JRC Gear Guide Pin graphic v2: current"},
+             "alt_text": "JRC Finds original Pin artwork v3: current"},
             {"id": "asset-topic", "public_url": "https://storage.test/topic.png",
              "alt_text": "JRC Gear Guide Pin graphic: topic"},
         ]
@@ -38,7 +38,7 @@ class PremiumGraphicRefreshTests(unittest.TestCase):
                 return [{"id": "updated"}]
             return []
 
-        def fake_upload(owner_id, pin, variant):
+        def fake_upload(owner_id, pin, variant, **kwargs):
             uploaded.append((owner_id, pin["id"], variant))
             return f"https://storage.test/{pin['id']}-v2.png"
 
@@ -64,7 +64,7 @@ class PremiumGraphicRefreshTests(unittest.TestCase):
                 return pins
             if table == "media_assets" and method == "GET":
                 return [{"id": "asset-1", "public_url": "https://storage.test/current.png",
-                         "alt_text": "JRC Gear Guide Pin graphic v2: current"}]
+                         "alt_text": "JRC Finds original Pin artwork v3: current"}]
             return []
 
         with patch.object(worker, "db", side_effect=fake_db), \

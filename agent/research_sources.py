@@ -9,37 +9,57 @@ from __future__ import annotations
 import json
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 
 # A deliberately broad seed set. These are discovery prompts, not findings.
 SEED_QUERIES = (
-    "best walking shoes",
-    "best dog beds",
-    "best kitchen appliances",
-    "best skincare products",
-    "best winter gloves",
-    "best cordless tools",
-    "best home organization products",
-    "best gaming accessories",
-    "best travel luggage",
-    "best gifts for women",
-    "best gifts for men",
-    "best garden tools",
-    # Specific buyer problems and product subtypes help surface opportunities
-    # that broad trend/category seeds can miss. These are experiments, not
-    # evidence that the query has meaningful volume or purchase demand.
-    "best walking shoes for standing all day",
-    "best wide width walking shoes",
-    "best waterproof walking shoes",
-    "best orthopedic dog beds for large dogs",
-    "best washable dog beds",
-    "best cooling dog beds",
-    "best crossbody handbags for travel",
-    "best cordless drill for homeowners",
-    "best wireless earbuds for small ears",
-    "best compact air fryer for small kitchens",
-    "best backpack for commuting",
-    "best winter work gloves",
+    # Broad consumer-market coverage. These are discovery prompts, not findings.
+    "best home products", "best home organization products", "best small kitchen appliances",
+    "best kitchen gadgets", "best bedding and pillows", "best bathroom organizers",
+    "best cleaning tools", "best lighting for home", "best furniture for small spaces",
+    "best patio and garden products", "best lawn and garden tools",
+    "best pet products", "best dog products", "best dog beds", "best cat products", "best pet accessories",
+    "best baby products", "best baby gear", "best kids toys", "best educational toys",
+    "best gifts for women", "best gifts for men", "best gifts for kids", "best gifts for couples",
+    "best clothing and fashion accessories", "best handbags and purses", "best shoes and boots",
+    "best jewelry and watches", "best beauty products", "best skincare products",
+    "best hair care tools", "best personal care products",
+    "best technology products", "best consumer electronics", "best smart home devices", "best gaming accessories",
+    "best computer accessories", "best phone accessories", "best headphones and earbuds",
+    "best cameras and photography gear", "best home office equipment", "best office supplies",
+    "best school supplies", "best backpacks and bags", "best travel luggage",
+    "best travel accessories", "best car accessories", "best automotive tools",
+    "best fitness equipment", "best exercise accessories", "best outdoor recreation gear",
+    "best camping equipment", "best hiking gear", "best sports equipment",
+    "best cycling accessories", "best hobby and craft supplies", "best art supplies",
+    "best musical instruments and accessories", "best books and learning products",
+    "best kitchen storage containers", "best food storage products", "best coffee equipment",
+    "best cookware", "best cordless tools", "best hand tools", "best workwear",
+    "best winter gloves", "best walking shoes",
+    # Buyer-problem and product-subtype searches surface narrower markets.
+    "best walking shoes for standing all day", "best wide width walking shoes",
+    "best waterproof walking shoes", "best orthopedic dog beds for large dogs",
+    "best washable dog beds", "best cooling dog beds",
+    "best crossbody handbags for travel", "best cordless drill for homeowners",
+    "best wireless earbuds for small ears", "best compact air fryer for small kitchens",
+    "best backpack for commuting", "best winter work gloves",
+    # Small-ticket and everyday accessory markets are intentionally included.
+    "best stickers", "best keychains", "best phone grips", "best charging cables",
+    "best cable organizers", "best pens and pencils", "best reusable water bottles",
+    "best storage labels", "best party supplies", "best seasonal decorations",
+    "best hair accessories", "best kitchen towels", "best socks",
+    "best travel toiletry bags", "best pet toys", "best cat litter boxes",
+    "best aquarium accessories", "best fish tank supplies", "best dog leashes",
+    "best bird supplies", "best home office accessories", "best craft tools",
+    "best jewelry organizers", "best car phone mounts", "best batteries",
+    "best solar lights", "best garden seeds", "best plant pots", "best compost bins",
+    "best outdoor lights", "best camping accessories", "best kids lunch boxes",
+    "best water filters", "best food containers", "best baking accessories",
+    "best cooking utensils", "best air fryer accessories", "best ice cube trays",
+    "best cleaning brushes", "best microfiber cloths", "best laundry accessories",
+    "best shower organizers", "best bath mats", "best blankets", "best curtains",
+    "best wall decor", "best budget furniture",
 )
 
 OUTLIER_SEED_QUERIES = frozenset({
@@ -76,9 +96,8 @@ def parse_google_suggest(payload: object, seed: str) -> list[str]:
 
 
 def collect_google_suggestions(seeds: tuple[str, ...] = SEED_QUERIES) -> list[dict]:
-    """Collect autocomplete expansions; failures are isolated per seed."""
-    results: list[dict] = []
-    for seed in seeds:
+    """Collect autocomplete expansions concurrently; failures are isolated per seed."""
+    def collect_seed(seed: str) -> list[dict]:
         params = urllib.parse.urlencode({
             "client": "firefox",
             "q": seed,
@@ -91,31 +110,31 @@ def collect_google_suggestions(seeds: tuple[str, ...] = SEED_QUERIES) -> list[di
             headers={"User-Agent": "Mozilla/5.0 (compatible; JRC-Market-Hunter/0.1)"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with urllib.request.urlopen(request, timeout=8) as response:
                 payload = json.loads(response.read().decode("utf-8"))
-            for suggestion in parse_google_suggest(payload, seed):
-                results.append({
-                    "title": suggestion,
-                    "url": "https://www.google.com/search?" + urllib.parse.urlencode({"q": suggestion}),
-                    "summary": (
-                        f'Google autocomplete suggestion expanded from seed "{seed}". '
-                        "This is a query-discovery clue, not search volume or proof of buying."
+            return [{
+                "title": suggestion,
+                "url": "https://www.google.com/search?" + urllib.parse.urlencode({"q": suggestion}),
+                "summary": (
+                    f'Google autocomplete suggestion expanded from seed "{seed}". '
+                    "This is a query-discovery clue, not search volume or proof of buying."
+                ),
+                "source": "Google Autocomplete Suggestions",
+                "metadata": {
+                    "discovery_type": "autocomplete_expansion",
+                    "seed_type": (
+                        "outlier_seed_expansion"
+                        if seed in OUTLIER_SEED_QUERIES
+                        else "broad_consumer_market_seed"
                     ),
-                    "source": "Google Autocomplete Suggestions",
-                    "metadata": {
-                        "discovery_type": "autocomplete_expansion",
-                        "seed_type": (
-                            "outlier_seed_expansion"
-                            if seed in OUTLIER_SEED_QUERIES
-                            else "baseline_category_seed"
-                        ),
-                        "seed_query": seed,
-                        "evidence_limit": (
-                            "suggestion_only_no_volume_or_purchase_confirmation"
-                        ),
-                    },
-                })
+                    "seed_query": seed,
+                    "evidence_limit": "suggestion_only_no_volume_or_purchase_confirmation",
+                },
+            } for suggestion in parse_google_suggest(payload, seed)]
         except Exception:
-            # One unavailable seed must not cancel the whole market scan.
-            continue
-    return results
+            return []
+
+    # A wide seed set is useful only if one slow query cannot stall the entire scan.
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        batches = list(executor.map(collect_seed, seeds))
+    return [item for batch in batches for item in batch]

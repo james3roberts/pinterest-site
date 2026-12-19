@@ -78,7 +78,9 @@ class DailyTopicSchedulerTests(unittest.TestCase):
                 return [{"id": "created-task"}]
             return [{"id": "updated"}] if method == "PATCH" else []
 
-        with patch.object(worker, "db", side_effect=fake_db):
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_board_setting", return_value={"board_name": "Dog Beds & Pet Comfort", "daily_target": 2}), \
+             patch.object(worker, "remaining_board_daily_pin_budget", return_value=2):
             result = worker.ensure_daily_topic_pin_generation()
 
         self.assertEqual(result["active_topics"], 1)
@@ -91,7 +93,7 @@ class DailyTopicSchedulerTests(unittest.TestCase):
         task = next(payload for table, method, payload, _ in calls
                     if table == "agent_tasks" and method == "POST")
         self.assertEqual(task["task_type"], "topic_pin_drafts")
-        self.assertEqual(task["input"]["daily_target"], 1)
+        self.assertEqual(task["input"]["daily_target"], 2)
         self.assertEqual(task["input"]["opportunity_id"], "topic-1")
 
 

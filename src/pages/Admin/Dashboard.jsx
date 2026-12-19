@@ -12,28 +12,7 @@ export default function Dashboard() {
     }
   }
 
-  const sections = [
-    {
-      title: "Products & Links",
-      description: "Manage products, retailers, and affiliate links.",
-    },
-    {
-      title: "Media Library",
-      description: "Upload and organize article and pin images.",
-    },
-    {
-      title: "Pinterest Pins",
-      description: "Prepare and manage pins for publication.",
-    },
-    {
-      title: "Analytics",
-      description: "Review visitors, referrals, and product clicks.",
-    },
-    {
-      title: "AI Assistant",
-      description: "Research, draft, and organize work for your approval.",
-    },
-  ];
+
 
   return (
     <main className="min-h-screen bg-stone-100">
@@ -41,7 +20,7 @@ export default function Dashboard() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5">
           <div>
             <p className="text-sm font-semibold text-orange-600">
-              JRC GEAR GUIDE
+              JRC FINDS
             </p>
             <h1 className="text-2xl font-bold text-stone-900">
               Admin Dashboard
@@ -72,71 +51,32 @@ export default function Dashboard() {
         </section>
 
         <section className="mt-8">
-          <h2 className="text-xl font-bold text-stone-900">
-            Content management
-          </h2>
+          <h2 className="text-xl font-bold text-stone-900">JRC Finds workspace</h2>
           <p className="mt-2 max-w-2xl text-stone-600">
-            Your private workspace for managing the JRC Gear Guide.
+            Discover product markets, review the evidence, and prepare original Pins. Product photos and destination links are intentionally deferred until the final authorized affiliate-integration stage.
           </p>
-
-          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            <Link
-              to="/admin/articles"
-              className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md"
-            >
-              <h3 className="text-lg font-bold text-stone-900">Articles</h3>
-              <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                Create, edit, save, and organize your gear guides.
-              </p>
-              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">
-                Open article manager →
-              </p>
-            </Link>
-
-            <Link
-              to="/admin/pins"
-              className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md"
-            >
-              <h3 className="text-lg font-bold text-stone-900">Pin Review & Approval</h3>
-              <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                Swipe through finished Pins and tap YES or NO. Approved Pins enter the publishing queue.
-              </p>
-              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">
-                Open Pin review →
-              </p>
-            </Link>
-
-
-
-            <Link
-              to="/admin/agent"
-              className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md"
-            >
+          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+            <Link to="/admin/agent" className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
               <h3 className="text-lg font-bold text-stone-900">JRC Market Hunter</h3>
               <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                Discover market opportunities, review research signals, and queue agent work.
+                Find emerging and established consumer-product markets using broad research and Pinterest shopping signals.
               </p>
-              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">
-                Open Market Hunter →
-              </p>
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">Open market research →</p>
             </Link>
-
-            {sections.map((section) => (
-              <article
-                key={section.title}
-                className="rounded-xl border border-stone-200 bg-white p-6"
-              >
-                <h3 className="text-lg font-bold text-stone-900">
-                  {section.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                  {section.description}
-                </p>
-                <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-stone-400">
-                  Coming next
-                </p>
-              </article>
-            ))}
+            <Link to="/admin/boards" className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
+              <h3 className="text-lg font-bold text-stone-900">Boards & Daily Targets</h3>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Manage market boards, public board pages, and daily Pin production targets.
+              </p>
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">Manage boards →</p>
+            </Link>
+            <Link to="/admin/pins" className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
+              <h3 className="text-lg font-bold text-stone-900">Pin Review & Publishing</h3>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Review original market-specific Pins, reject or approve them, copy the manual upload package, and track publishing results.
+              </p>
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">Open Pin review →</p>
+            </Link>
           </div>
         </section>
       </div>

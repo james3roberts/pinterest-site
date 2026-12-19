@@ -2,7 +2,7 @@ export default function Privacy() {
   return (
     <article className="mx-auto max-w-4xl px-6 py-16">
       <p className="font-semibold uppercase tracking-widest text-orange-600">
-        JRC Gear Guide
+        JRC Finds
       </p>
       <h1 className="mt-3 text-4xl font-bold tracking-tight">Privacy Policy</h1>
       <p className="mt-4 text-sm text-stone-500">Effective date: December 6, 2026</p>
@@ -12,7 +12,7 @@ export default function Privacy() {
           <h2 className="text-xl font-bold text-stone-900">1. About this policy</h2>
           <p className="mt-3">
             This Privacy Policy explains how JRC ("we," "us," or "our") handles
-            information when you visit the JRC Gear Guide website or when JRC
+            information when you visit the JRC Finds website or when JRC
             uses Pinterest's authorized developer services for its internal
             research and content-planning tools.
           </p>
@@ -21,10 +21,10 @@ export default function Privacy() {
         <section>
           <h2 className="text-xl font-bold text-stone-900">2. Information collected through this website</h2>
           <p className="mt-3">
-            You can browse public guides without creating an account. The
-            website retrieves published articles and category information
-            from our database provider, Supabase. The site does not ask ordinary
-            visitors to submit personal information to read public content.
+            You can browse the public JRC Finds website without creating an account. The
+            site may retrieve public market and product-discovery content from
+            our database provider, Supabase. The site does not ask ordinary
+            visitors to submit personal information to browse public content.
           </p>
           <p className="mt-3">
             If you use a JRC administrative or account feature, authentication
@@ -83,7 +83,7 @@ export default function Privacy() {
         <section>
           <h2 className="text-xl font-bold text-stone-900">5. Affiliate links and third-party websites</h2>
           <p className="mt-3">
-            Some guides may contain affiliate links. If you follow a link to a
+            Some product references may eventually contain affiliate links when an eligible program has approved JRC and the required disclosures are displayed. If you follow a link to a
             retailer or another third-party website, that website's privacy
             policy and terms apply to your activity there. A retailer may use
             cookies or other tracking technologies to attribute a purchase.
@@ -96,7 +96,7 @@ export default function Privacy() {
           <p className="mt-3">Information described in this policy may be used to:</p>
           <ul className="mt-3 list-disc space-y-2 pl-6">
             <li>Operate, maintain, and secure the website and its administrative features.</li>
-            <li>Display published guides and related categories.</li>
+            <li>Display public product-discovery information and related market categories.</li>
             <li>Conduct internal product, market, and Pinterest trend research.</li>
             <li>Improve content planning, reporting, and the reliability of JRC tools.</li>
             <li>Meet legal obligations and protect the rights and security of JRC and others.</li>

@@ -1,6 +1,6 @@
 import unittest
 
-from product_evidence import opportunity_source_fields, should_auto_scout
+from product_evidence import opportunity_source_fields, should_auto_scout, verified_amazon_affiliate_url
 
 
 class OpportunitySourceFieldsTests(unittest.TestCase):
@@ -29,6 +29,42 @@ class OpportunitySourceFieldsTests(unittest.TestCase):
         self.assertIn("search lead only", fields["research_notes"])
         self.assertIn("unverified", fields["research_notes"])
 
+
+
+class VerifiedAffiliateDestinationTests(unittest.TestCase):
+    def test_requires_eligible_status_verified_timestamp_amazon_host_and_tracking_tag(self):
+        candidate = {
+            "affiliate_status": "eligible",
+            "affiliate_link_verified_at": "2026-12-19T12:00:00Z",
+            "affiliate_url": "https://www.amazon.com/dp/B0ABC12345?tag=jrc-20",
+            "asin": "B0ABC12345",
+        }
+        self.assertEqual(verified_amazon_affiliate_url(candidate), candidate["affiliate_url"])
+
+    def test_direct_product_url_is_not_accepted_as_an_affiliate_destination(self):
+        candidate = {
+            "affiliate_status": "eligible",
+            "affiliate_link_verified_at": "2026-12-19T12:00:00Z",
+            "affiliate_url": "https://www.amazon.com/dp/B0ABC12345",
+            "asin": "B0ABC12345",
+        }
+        self.assertEqual(verified_amazon_affiliate_url(candidate), "")
+
+    def test_unapproved_or_unverified_affiliate_destinations_are_rejected(self):
+        base = {
+            "affiliate_status": "unknown",
+            "affiliate_link_verified_at": "2026-12-19T12:00:00Z",
+            "affiliate_url": "https://www.amazon.com/dp/B0ABC12345?tag=jrc-20",
+            "asin": "B0ABC12345",
+        }
+        self.assertEqual(verified_amazon_affiliate_url(base), "")
+        self.assertEqual(verified_amazon_affiliate_url({
+            **base, "affiliate_status": "eligible", "affiliate_link_verified_at": None,
+        }), "")
+        self.assertEqual(verified_amazon_affiliate_url({
+            **base, "affiliate_status": "eligible",
+            "affiliate_url": "https://amazon.com.evil.test/dp/B0ABC12345?tag=jrc-20",
+        }), "")
 
 class AutomaticScoutEvidenceTests(unittest.TestCase):
     def test_trend_sources_can_trigger_automatic_scout_at_threshold(self):

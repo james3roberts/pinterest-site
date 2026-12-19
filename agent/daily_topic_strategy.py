@@ -25,7 +25,7 @@ def _metric_value(node, key: str) -> float:
     return 0.0
 
 def choose_active_topics(opportunities: list[dict], pins: list[dict],
-                         analytics: list[dict], max_topics: int = 20) -> list[dict]:
+                         analytics: list[dict], max_topics: int = 200) -> list[dict]:
     """Choose topics using each Pin's latest cumulative analytics snapshot.
 
     Pinterest's Pin analytics endpoint returns a cumulative window (the worker
@@ -87,4 +87,4 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
 
     # Keep legitimate audience and use-case variants. The publishing calendar,
     # not discovery, is responsible for spacing related product families.
-    return ranked[:max(1, min(20, int(max_topics)))]
+    return ranked[:max(1, min(500, int(max_topics)))]

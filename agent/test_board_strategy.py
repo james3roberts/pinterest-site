@@ -34,6 +34,46 @@ class BoardStrategyTests(unittest.TestCase):
                 self.assertEqual(board_for_topic(topic), expected)
                 self.assertEqual(board_plan_for_topic(topic)["action"], "CREATE PUBLIC BOARD")
 
+
+    def test_broad_consumer_categories_receive_distinct_market_boards(self):
+        cases = {
+            "baby stroller": "Baby & Kids Essentials",
+            "office desk supplies": "Office & School Essentials",
+            "car dashcam": "Automotive & Car Accessories",
+            "books and flashcards": "Books & Learning Finds",
+            "guitar accessories": "Music & Instruments",
+            "crochet and craft supplies": "Crafts & Hobby Supplies",
+            "soccer balls": "Soccer Gear & Accessories",
+            "garden tools": "Garden & Outdoor Living",
+            "laundry washer": "Home Cleaning & Laundry",
+            "water bottle tumbler": "Food & Drink Accessories",
+            "coffee maker": "Kitchen & Meal Prep Essentials",
+        }
+        for topic, expected in cases.items():
+            with self.subTest(topic=topic):
+                self.assertEqual(board_for_topic(topic), expected)
+                self.assertEqual(board_plan_for_topic(topic)["action"], "CREATE PUBLIC BOARD")
+
+
+    def test_pet_and_outdoor_sports_submarkets_get_separate_boards(self):
+        cases = {
+            "dog toys": "Pet Toys & Enrichment",
+            "dog leashes": "Dog Walking & Leashes",
+            "cat litter boxes": "Cat Litter & Hygiene",
+            "aquarium accessories": "Aquarium & Fish Tank Essentials",
+            "bird supplies": "Bird Care & Accessories",
+            "pet products": "Pet Essentials",
+            "camping equipment": "Camping & Outdoor Essentials",
+            "hiking gear": "Hiking & Trail Gear",
+            "fishing tackle": "Fishing Gear & Tackle",
+            "cycling accessories": "Cycling Accessories",
+            "pickleball gear": "Pickleball Gear & Accessories",
+            "golf accessories": "Golf Gear & Accessories",
+        }
+        for topic, expected in cases.items():
+            with self.subTest(topic=topic):
+                self.assertEqual(board_for_topic(topic), expected)
+
     def test_existing_board_plan_includes_action_and_useful_description(self):
         plan = board_plan_for_topic("construction work gloves")
         self.assertEqual(plan["action"], "USE EXISTING BOARD")
@@ -53,10 +93,16 @@ class BoardStrategyTests(unittest.TestCase):
         self.assertIn(normalize_board_name("Gifts for Her"), board_match_names("Gift Ideas for Women"))
         self.assertEqual(normalize_board_name("Gift Ideas for Women!"), normalize_board_name(" gift ideas FOR women "))
 
+
+    def test_dynamic_board_names_fit_the_database_limit(self):
+        name = board_for_topic(" ".join(["extraordinarilylongproductmarket"] * 5))
+        self.assertLessEqual(len(name), 50)
+        self.assertTrue(name.endswith("Finds"))
+
     def test_unknown_topics_propose_a_dedicated_board(self):
         plan = board_plan_for_topic("something unusual")
         self.assertEqual(plan["action"], "CREATE PUBLIC BOARD")
-        self.assertEqual(plan["board_name"], "Something Unusual Buying Guides")
+        self.assertEqual(plan["board_name"], "Something Unusual Finds")
         self.assertIn("something unusual", plan["description"].lower())
 
 

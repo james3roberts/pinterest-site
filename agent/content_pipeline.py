@@ -1,8 +1,9 @@
-"""Source-honest, category-aware Pin copy for the free JRC content pipeline.
-Drafts are shopping guides, not claims about an individual listing.
+"""Source-honest, category-aware save-first Pin copy for JRC Finds.
+Drafts are market research references, not claims about individual listings.
 """
 from __future__ import annotations
 import re
+from difflib import SequenceMatcher
 from board_strategy import board_for_topic
 
 CATEGORY_CHECKS = {
@@ -15,6 +16,30 @@ CATEGORY_CHECKS = {
     "tech": ("device compatibility", "connectivity and setup", "battery or power needs", "comfort and everyday use", "warranty and support"),
     "home": ("dimensions and available space", "materials and construction", "installation or setup", "cleaning and maintenance", "storage and everyday use"),
     "gifts": ("recipient interests", "how it will be used", "personalization options", "budget and value", "shipping and return timing"),
+    "baby": ("age and size suitability", "safety information and current standards", "fit and installation", "materials and cleaning", "care instructions and durability"),
+    "office": ("device and software compatibility", "dimensions and workspace fit", "ergonomics and comfort", "materials and durability", "included supplies and replacement costs"),
+    "automotive": ("vehicle make, model, and year fitment", "installation requirements", "material and weather resistance", "safety and visibility", "warranty and compatibility"),
+    "garden": ("plant or outdoor use-case fit", "weather and material durability", "dimensions and storage", "maintenance and cleaning", "seasonal suitability and replacement parts"),
+    "sports": ("sport and activity suitability", "fit and sizing", "grip and control", "materials and weather resistance", "care and expected use"),
+    "music": ("instrument and equipment compatibility", "skill level and intended use", "setup and connectivity", "materials and build quality", "care and replacement parts"),
+    "craft": ("project and material compatibility", "tool and supply requirements", "dimensions and quantity", "storage and cleanup", "safety and reuse"),
+    "cleaning": ("surface and material compatibility", "cleaning method and effort", "storage and handling", "replacement supplies and cost", "care and safe use"),
+    "food": ("capacity and portion needs", "material and food-contact suitability", "leak resistance and sealing", "cleaning and care", "storage and everyday use"),
+    "pet_bed": ("pet size and sleeping style", "support and cushion construction", "cover removal and washability", "materials and durability", "fit and cleaning needs"),
+    "pet_toy": ("pet size and play style", "material safety and construction", "durability and supervision needs", "cleaning and care", "toy size and suitability"),
+    "dog_walking": ("leash length and width", "clip and harness compatibility", "material strength and weather resistance", "visibility and handling", "cleaning and storage"),
+    "cat_litter": ("litter type and box compatibility", "box dimensions and entry height", "dust and tracking", "odor management and cleanup", "replacement and maintenance needs"),
+    "aquarium": ("tank size and equipment compatibility", "filtration and water-flow needs", "material and electrical safety", "species and setup suitability", "cleaning and maintenance"),
+    "bird": ("bird size and cage suitability", "material safety and spacing", "feeder and perch compatibility", "cleaning and maintenance", "durability and placement"),
+    "pet": ("species and size suitability", "material safety and construction", "fit and compatibility", "cleaning and care", "durability and replacement needs"),
+    "camping": ("packed weight and dimensions", "weather and temperature suitability", "setup and pack-down effort", "materials and durability", "storage and repair needs"),
+    "hiking": ("fit and sizing", "weight and packability", "weather protection and traction", "materials and durability", "care and trail suitability"),
+    "fishing": ("target species and fishing style", "rod, reel, and line compatibility", "lure or tackle type", "materials and corrosion resistance", "conditions and storage"),
+    "cycling": ("bike type and component compatibility", "fit and sizing", "visibility and safety features", "weather resistance and durability", "installation and maintenance"),
+    "pickleball": ("skill level and play style", "paddle weight and grip", "ball type and court surface", "materials and durability", "bag and accessory fit"),
+    "golf": ("club or equipment fit", "size and material selection", "course and practice use", "compatibility with existing gear", "care and storage"),
+    "soccer": ("sport and activity suitability", "ball size and age suitability", "surface and playing conditions", "material and construction", "training or match use", "care and inflation needs"),
+    "sports": ("sport and activity suitability", "fit and sizing", "materials and durability", "safety and compatibility", "care and expected use"),
     "general": ("fit for your needs", "materials and construction", "useful features", "care and maintenance", "total cost and warranty"),
 }
 
@@ -27,6 +52,54 @@ def clean_topic(value: str) -> str:
 
 def category_checks(topic: str) -> tuple[str, ...]:
     value = topic.casefold()
+    if any(term in value for term in ("dog bed", "dog beds", "cat bed", "cat beds", "pet bed", "pet beds")):
+        return CATEGORY_CHECKS["pet_bed"]
+    if any(term in value for term in ("pet toy", "pet toys", "dog toy", "dog toys", "cat toy", "cat toys")):
+        return CATEGORY_CHECKS["pet_toy"]
+    if any(term in value for term in ("dog leash", "dog leashes", "dog harness", "dog walking")):
+        return CATEGORY_CHECKS["dog_walking"]
+    if any(term in value for term in ("cat litter", "litter box", "litter boxes")):
+        return CATEGORY_CHECKS["cat_litter"]
+    if any(term in value for term in ("aquarium", "fish tank")):
+        return CATEGORY_CHECKS["aquarium"]
+    if any(term in value for term in ("bird supplies", "bird cage", "bird feeder", "bird care")):
+        return CATEGORY_CHECKS["bird"]
+    if any(term in value for term in ("dog", "puppy", "pet", "cat", "kitten")):
+        return CATEGORY_CHECKS["pet"]
+    if any(term in value for term in ("camping", "tent", "sleeping bag", "camp stove")):
+        return CATEGORY_CHECKS["camping"]
+    if any(term in value for term in ("hiking", "trail", "trekking")):
+        return CATEGORY_CHECKS["hiking"]
+    if any(term in value for term in ("fishing", "tackle", "fishing rod")):
+        return CATEGORY_CHECKS["fishing"]
+    if any(term in value for term in ("cycling", "bicycle", "bike accessories")):
+        return CATEGORY_CHECKS["cycling"]
+    if "pickleball" in value:
+        return CATEGORY_CHECKS["pickleball"]
+    if "golf" in value:
+        return CATEGORY_CHECKS["golf"]
+    if "soccer" in value:
+        return CATEGORY_CHECKS["soccer"]
+    if any(term in value for term in ("sports", "basketball", "football", "baseball", "tennis", "hunting", "kayak", "fitness", "exercise", "workout", "gym")):
+        return CATEGORY_CHECKS["sports"]
+    if any(term in value for term in ("baby", "stroller", "car seat", "carseat", "diaper", "crib", "toddler", "high chair")):
+        return CATEGORY_CHECKS["baby"]
+    if any(term in value for term in ("office", "school", "stationery", "notebook", "printer", "desk", "calculator")):
+        return CATEGORY_CHECKS["office"]
+    if any(term in value for term in ("automotive", "car accessory", "dashcam", "vehicle", "tire", "tyre", "motorcycle", "scooter")):
+        return CATEGORY_CHECKS["automotive"]
+    if any(term in value for term in ("garden", "gardening", "lawn", "patio", "mower", "planter", "greenhouse")):
+        return CATEGORY_CHECKS["garden"]
+    if any(term in value for term in ("sports", "soccer", "basketball", "football", "baseball", "tennis", "golf", "pickleball", "fishing", "hunting", "kayak", "cycling")):
+        return CATEGORY_CHECKS["sports"]
+    if any(term in value for term in ("guitar", "piano", "drum", "microphone", "amplifier", "instrument", "ukulele", "violin", "music")):
+        return CATEGORY_CHECKS["music"]
+    if any(term in value for term in ("craft", "hobby", "sewing", "crochet", "knitting", "beads", "resin", "scrapbook", "embroidery", "art supplies")):
+        return CATEGORY_CHECKS["craft"]
+    if any(term in value for term in ("cleaning", "vacuum", "mop", "detergent", "broom", "laundry", "washer", "dryer")):
+        return CATEGORY_CHECKS["cleaning"]
+    if any(term in value for term in ("coffee", "tea", "water bottle", "tumbler", "thermos", "food storage", "lunchbox")):
+        return CATEGORY_CHECKS["food"]
     if any(term in value for term in ("lunch bag", "cooler bag", "backpack", "luggage", "travel bag", "handbag")):
         return CATEGORY_CHECKS["bags"]
     if any(term in value for term in ("shoe", "shoes", "boot", "boots", "sneaker")):
@@ -48,10 +121,10 @@ def category_checks(topic: str) -> tuple[str, ...]:
     return CATEGORY_CHECKS["general"]
 
 def build_pin_drafts(product_title: str, max_drafts: int = 5) -> list[dict]:
-    """Build up to five distinct, source-honest shopping Pins for a topic.
+    """Build up to five commercial-copy candidates for a future authorized affiliate stage.
 
-    These are linked-content candidates, not verified product listings. They
-    intentionally have no retailer URL until a permitted destination is checked.
+    No destination URL is attached here. Product and affiliate verification are
+    separate requirements before any commercial Pin can be activated.
     """
     topic = clean_topic(product_title)
     checks = category_checks(topic)
@@ -75,7 +148,7 @@ def build_pin_drafts(product_title: str, max_drafts: int = 5) -> list[dict]:
     return [{
         "title": title[:100], "description": description[:500],
         "creative_angle": angle, "pin_type": "commercial", "status": "draft",
-        "destination_url": None, "keywords": [topic, "buying guide", "product comparison"],
+        "destination_url": None, "keywords": [topic, "shopping checklist", "product comparison"],
         "agent_generated": True, "board_name": board_for_topic(topic),
     } for angle, title, description in rows[:limit]]
 
@@ -100,6 +173,16 @@ def build_informational_pin_drafts(product_title: str, max_drafts: int = 2) -> l
             f"Questions to Ask Yourself About {topic}",
             f"Before narrowing down {topic}, ask: where and how will I use it? What matters most about {checks[0]}? What trade-offs am I comfortable with? Write down your answers so comparisons stay focused.",
         ),
+        (
+            "Quick comparison",
+            f"A Quick {topic} Comparison Checklist",
+            f"Compare {checks[0]}, {checks[1]}, and {checks[4]} across the options you are researching. Keep the same priorities for each one so the differences are easier to see.",
+        ),
+        (
+            "Narrow your options",
+            f"How to Narrow Down Your {topic} Options",
+            f"Start with your must-haves for {topic}, then compare {checks[1]}, {checks[2]}, and {checks[3]}. Remove options that do not fit your use, space, or budget.",
+        ),
     ]
     try:
         limit = max(0, min(len(rows), int(max_drafts)))
@@ -115,7 +198,8 @@ def build_informational_pin_drafts(product_title: str, max_drafts: int = 2) -> l
 
 def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None = None,
                                  max_drafts: int = 3, production_date: str | None = None,
-                                 exclude_titles: set[str] | None = None) -> list[dict]:
+                                 exclude_titles: set[str] | None = None,
+                                 feedback: list[dict] | None = None) -> list[dict]:
     """Create fresh daily informational Pins from Pinterest related searches."""
     from datetime import date
     clean_main = clean_topic(topic)
@@ -173,6 +257,55 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
             })
     if not pool:
         return []
+
+    feedback_rows = [row for row in (feedback or []) if isinstance(row, dict)]
+    categories = {str(row.get("reason_category") or "").strip() for row in feedback_rows}
+    if "Wrong product or topic" in categories:
+        # Keep the core market, but stop expanding into related subtopics that
+        # the owner has already flagged as off-target.
+        pool = [
+            row for row in pool
+            if row["creative_angle"].split(" — ", 1)[-1].casefold() == clean_main.casefold()
+        ]
+    if not pool:
+        return []
+    rejected_titles = [
+        str(row.get("opportunity_title_snapshot") or "").strip().casefold()
+        for row in feedback_rows
+        if str(row.get("reason_category") or "").strip() == "Duplicate or too similar to another Pin"
+        and str(row.get("opportunity_title_snapshot") or "").strip()
+    ]
+
+    # Use the owner's rejection patterns to alter future copy rather than
+    # merely storing feedback for a report.
+    if "Text is hard to read or poorly arranged" in categories:
+        for row in pool:
+            description = row["description"]
+            if len(description) > 175:
+                row["description"] = description[:172].rsplit(" ", 1)[0] + "…"
+    if "Facts or claims are not trustworthy" in categories:
+        for row in pool:
+            row["description"] = (
+                row["description"].rstrip()
+                + " Verify exact specifications and seller details before choosing."
+            )[:500]
+    if "Duplicate or too similar to another Pin" in categories and rejected_titles:
+        pool = [
+            row for row in pool
+            if all(
+                SequenceMatcher(None, row["title"].casefold(), rejected).ratio() < 0.80
+                for rejected in rejected_titles
+            )
+        ]
+    preferred_angles = []
+    if "Title or description is weak" in categories:
+        preferred_angles = ["Feature comparison", "Quick reference", "Details to check", "Narrow options"]
+    elif "Not useful or compelling for Pinterest" in categories:
+        preferred_angles = ["Quick reference", "Feature comparison", "Details to check", "Everyday use"]
+    if preferred_angles:
+        priority = {angle: index for index, angle in enumerate(preferred_angles)}
+        pool.sort(key=lambda row: priority.get(row["creative_angle"].split(" — ", 1)[0], len(priority)))
+
     try:
         target = max(1, min(5, int(max_drafts)))
     except (TypeError, ValueError):
@@ -181,7 +314,7 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
         day_number = date.fromisoformat(str(production_date)).toordinal() if production_date else date.today().toordinal()
     except ValueError:
         day_number = date.today().toordinal()
-    start = (day_number * target) % len(pool)
+    start = 0 if preferred_angles else (day_number * target) % len(pool)
     excluded = {str(value).strip().casefold() for value in (exclude_titles or set())}
     selected = []
     for offset in range(len(pool)):

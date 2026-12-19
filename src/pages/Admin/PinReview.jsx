@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
+import { validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, KNOWN_EXISTING_BOARDS, boardDescriptionForName, boardForTopic } from "../../lib/boardStrategy";
 import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "../../lib/manualPin";
 import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
+  const [registeredBoards, setRegisteredBoards] = useState([]);
   const [forms, setForms] = useState({});
   const [destinationConfirmed, setDestinationConfirmed] = useState({});
   const [loading, setLoading] = useState(true);
@@ -18,13 +19,11 @@ export default function PinReview() {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectCategory, setRejectCategory] = useState("Graphic or layout is not good enough");
   const [rejectNotes, setRejectNotes] = useState("");
-  const [articlesById, setArticlesById] = useState({});
   const [feedbackWindow, setFeedbackWindow] = useState(30);
   const [reconcilePinId, setReconcilePinId] = useState("");
   const [manualPinUrls, setManualPinUrls] = useState({});
   const [copyNotice, setCopyNotice] = useState("");
   const [manualPackageEdits, setManualPackageEdits] = useState({});
-  const [touchStartX, setTouchStartX] = useState(null);
   const [topicSuggestion, setTopicSuggestion] = useState("");
   const [suggestionBusy, setSuggestionBusy] = useState(false);
   const [analyticsRows, setAnalyticsRows] = useState([]);
@@ -36,7 +35,7 @@ export default function PinReview() {
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
     const [historyResult, feedbackResult, analyticsResult] = await Promise.all([
       supabase.from("pinterest_pins")
-        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,board_name,opportunity_id,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
         .in("status", ["queued", "publishing", "publish_failed", "publish_unknown", "published", "manual_published"])
         .order("created_at", { ascending: false }).limit(100),
       supabase.from("agent_decision_feedback")
@@ -58,7 +57,7 @@ export default function PinReview() {
     const reviewPins = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error: reviewError } = await supabase.from("pinterest_pins")
-        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,board_name,opportunity_id,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
         .in("status", ["draft", "ready"])
         .order("created_at", { ascending: true })
         .range(offset, offset + 499);
@@ -77,13 +76,13 @@ export default function PinReview() {
     setFeedback(feedbackResult.data || []);
     setAnalyticsRows(analyticsResult.error ? [] : (analyticsResult.data || []));
     setAnalyticsError(analyticsResult.error?.message || "");
-    const articleIds = [...new Set(nextPins.map((pin) => pin.article_id).filter(Boolean))];
-    if (articleIds.length) {
-      const { data: articleRows, error: articleError } = await supabase
-        .from("articles").select("id,status,slug").in("id", articleIds);
-      if (articleError) setError(articleError.message);
-      else setArticlesById(Object.fromEntries((articleRows || []).map((article) => [article.id, article])));
-    } else setArticlesById({});
+    const { data: boardRows, error: boardError } = await supabase
+      .from("agent_board_settings")
+      .select("board_name")
+      .eq("is_active", true)
+      .order("board_name", { ascending: true });
+    if (boardError) setError((current) => current || boardError.message);
+    else setRegisteredBoards((boardRows || []).map((row) => row.board_name));
     setLoading(false);
   }, [feedbackWindow]);
   useEffect(() => { load(); }, [load]);
@@ -157,14 +156,14 @@ export default function PinReview() {
   }
   function suggestedBoardForPin(pin) {
     const primary = boardForTopic(value(pin, "title"));
-    if (primary !== "Everyday Buying Guides" && primary !== "Gift Ideas") return primary;
+    if (primary !== "Everyday Finds" && primary !== "Gift Ideas") return primary;
     const supportingContext = [
       value(pin, "description"),
       pin.creative_angle || "",
       Array.isArray(pin.keywords) ? pin.keywords.join(" ") : "",
     ].filter(Boolean).join(" ");
     const secondary = boardForTopic(supportingContext);
-    if (secondary !== "Everyday Buying Guides" && secondary !== "Gift Ideas") return secondary;
+    if (secondary !== "Everyday Finds" && secondary !== "Gift Ideas") return secondary;
     return primary;
   }
   function boardForPin(pin) {
@@ -175,23 +174,6 @@ export default function PinReview() {
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
-    if (ready && pin.article_id) {
-      const linkedArticle = articlesById[pin.article_id];
-      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
-      if (!linkedArticle || linkedArticle.status !== "published") {
-        setError("This Pin points to a JRC guide that is not published yet. Publish and verify the guide before approving the Pin.");
-        return;
-      }
-      if (!publicBase) {
-        setError("The public site URL is not configured. Set VITE_PUBLIC_SITE_URL before approving a Pin linked to a JRC guide.");
-        return;
-      }
-      if (!matchesPublishedGuideDestination({ destinationUrl: destination_url, publicBase, slug: linkedArticle.slug })) {
-        const expectedDestination = `${publicBase}/guides/${linkedArticle.slug}`;
-        setError("The destination does not match the published JRC guide URL. Update it to: " + expectedDestination);
-        return;
-      }
-    }
     if (ready) {
       const validationErrors = validatePinForApproval({
         title, description, imageUrl: image_url, destinationUrl: destination_url,
@@ -305,20 +287,6 @@ export default function PinReview() {
       setBusy("");
       return;
     }
-    if (pin.article_id) {
-      const linkedArticle = articlesById[pin.article_id];
-      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
-      if (!linkedArticle || linkedArticle.status !== "published") {
-        setError("This Pin points to a JRC guide that is not published yet. Publish and verify the guide before uploading the Pin.");
-        setBusy("");
-        return;
-      }
-      if (!publicBase || !matchesPublishedGuideDestination({ destinationUrl: destination_url, publicBase, slug: linkedArticle.slug })) {
-        setError("This Pin's destination must match its published JRC guide URL before manual upload.");
-        setBusy("");
-        return;
-      }
-    }
     const { error: updateError } = await supabase.from("pinterest_pins").update({
       title, description, image_url, destination_url: destination_url || null,
       status: "manual_published",
@@ -340,11 +308,12 @@ export default function PinReview() {
     setBusy(rejectTarget.id); setError(""); setNotice("");
     const { data: saved, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
       pin_id: rejectTarget.id,
+      opportunity_id: rejectTarget.opportunity_id || null,
       decision: "rejected",
       reason_category: rejectCategory,
       reason_notes: rejectNotes.trim() || null,
       opportunity_title_snapshot: rejectTarget.title?.trim() || "(Untitled Pin)",
-      niche_snapshot: rejectTarget.creative_angle || rejectTarget.pin_type || "Pinterest Pin",
+      niche_snapshot: rejectTarget.board_name || rejectTarget.creative_angle || rejectTarget.pin_type || "Pinterest Pin",
     }).select("id").single();
     if (feedbackError) {
       setError("Could not save the rejection reason: " + feedbackError.message);
@@ -372,10 +341,11 @@ export default function PinReview() {
   async function rejectFromSwipe(pin) {
     setBusy(pin.id); setError(""); setNotice("");
     const { data: saved, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
-      pin_id: pin.id, decision: "rejected", reason_category: "Rejected in quick review",
-      reason_notes: "Rejected using the one-tap Pin review.",
+      pin_id: pin.id, opportunity_id: pin.opportunity_id || null,
+      decision: "rejected", reason_category: "Not useful or compelling for Pinterest",
+      reason_notes: "Rejected using the one-tap Pin review; no additional reason supplied.",
       opportunity_title_snapshot: pin.title?.trim() || "(Untitled Pin)",
-      niche_snapshot: pin.creative_angle || pin.pin_type || "Pinterest Pin",
+      niche_snapshot: pin.board_name || pin.creative_angle || pin.pin_type || "Pinterest Pin",
     }).select("id").single();
     if (feedbackError) { setError("Could not save this decision: " + feedbackError.message); setBusy(""); return; }
     const { data: updated, error: statusError } = await supabase.from("pinterest_pins")
@@ -573,23 +543,17 @@ export default function PinReview() {
                   <button type="button" onClick={() => copyPinText(manualPackage(pin), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
                   {value(pin, "image_url") && <a href={value(pin, "image_url")} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-blue-300 bg-white px-3 text-sm font-semibold">Open image to save</a>}
                 </div>
-                <label className="mt-3 block text-xs font-semibold text-stone-700">Pinterest Pin URL after upload (optional)
-                  <input value={manualPinUrls[pin.id] ?? ""} onChange={(e) => setManualPinUrls((current) => ({...current, [pin.id]: e.target.value}))} placeholder="https://www.pinterest.com/pin/..." className="mt-1 min-h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"/>
+                <label className="mt-3 block text-xs font-semibold text-stone-700">Pinterest Pin URL after upload (required for tracking)
+                  <input value={manualPinUrls[pin.id] ?? ""} onChange={(e) => setManualPinUrls((current) => ({...current, [pin.id]: e.target.value}))} placeholder="https://www.pinterest.com/pin/..." required className="mt-1 min-h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"/>
                 </label>
-                <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin({ ...pin, title: value(pin, "title"), description: value(pin, "description"), image_url: value(pin, "image_url"), destination_url: value(pin, "destination_url") })} className="mt-3 min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">Mark as manually uploaded</button>
+                <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !manualPinUrls[pin.id]?.trim() || !canManuallyPublishPin({ ...pin, title: value(pin, "title"), description: value(pin, "description"), image_url: value(pin, "image_url"), destination_url: value(pin, "destination_url") })} className="mt-3 min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">Mark as Published</button>
               </section>
-            )}
-            {pin.article_id && (
-              <p className="mb-3 text-sm text-stone-600">
-                Linked JRC guide: <Link className="font-semibold text-orange-600 underline" to={`/admin/articles/${pin.article_id}`}>Open article</Link>
-                <span className="ml-2 font-semibold">{articlesById[pin.article_id]?.status === "published" ? "Published" : "Not published"}</span>
-              </p>
             )}
             {pin.status === "published" && pin.pinterest_url && <p className="mb-3 text-sm text-emerald-700">Pin created via {pin.publish_environment === "sandbox" ? "Sandbox API (test only)" : pin.publish_access_tier === "standard" ? "Production API · Standard access" : "Production API · Trial access (creator-only)"} · <a href={pin.pinterest_url} target="_blank" rel="noreferrer" className="font-semibold underline">View Pin on Pinterest</a></p>}
             <div className="mb-3 rounded-lg border border-orange-200 bg-orange-50 p-3">
               <label className="block text-xs font-bold text-stone-800">Destination Pinterest board
                 <select value={boardForPin(pin)} onChange={(e) => change(pin.id, "board_name", e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-orange-300 bg-white px-3 text-sm font-semibold text-stone-900">
-                  {BOARD_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}
+                  {[...new Set([...BOARD_NAMES, ...registeredBoards, boardForPin(pin)])].sort((a, b) => a.localeCompare(b)).map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
               </label>
               <p className="mt-1 text-xs text-stone-600">{KNOWN_EXISTING_BOARDS.includes(boardForPin(pin)) ? "This matches one of your three existing boards." : "NEW BOARD: if you have not already created it, create this exact public board in Pinterest before uploading."} {boardDescriptionForName(boardForPin(pin))}</p>

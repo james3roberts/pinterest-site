@@ -222,12 +222,12 @@ def render_pin_png(title: str, angle: str, variant: int = 0, photo_bytes: bytes 
     draw.rectangle((0, 0, W, 14), fill=p["accent"])
     draw.ellipse((70, 57, 116, 103), fill=p["ink"])
     draw.line((82, 80, 92, 90, 105, 68), fill=p["panel"], width=5)
-    draw.text((135, 61), "JRC GEAR GUIDE", font=_font(25, bold=True), fill=p["ink"])
-    draw.text((730, 67), "FIELD NOTES  /  01", font=_font(16, bold=True), fill=p["muted"])
+    draw.text((135, 61), "JRC FINDS", font=_font(25, bold=True), fill=p["ink"])
+    draw.text((730, 67), "MARKET WATCH  /  01", font=_font(16, bold=True), fill=p["muted"])
     draw.line((70, 125, 930, 125), fill=(218, 213, 203), width=2)
 
     display = _headline(title)
-    eyebrow = re.sub(r"\s+", " ", str(angle or "BUYING GUIDE")).strip().upper()[:34]
+    eyebrow = re.sub(r"\s+", " ", str(angle or "QUICK REFERENCE")).strip().upper()[:34]
     draw.text((76, 165), eyebrow, font=_font(21, bold=True), fill=p["accent"])
 
     title_face = None

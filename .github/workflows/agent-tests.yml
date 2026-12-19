@@ -6,6 +6,7 @@ on:
       - main
       - agent-foundation
       - pinterest-related-search-discovery
+      - work/jrc-finds-repositioning
     paths:
       - "agent/**"
       - "src/**"
@@ -63,5 +64,7 @@ jobs:
         run: npm ci
       - name: Run frontend utility tests
         run: npm run test:unit
+      - name: Run frontend lint
+        run: npm run lint
       - name: Build Vite application
         run: npm run build
