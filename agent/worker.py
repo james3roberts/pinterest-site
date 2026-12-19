@@ -85,6 +85,8 @@ def get_pinterest_access_token() -> str:
             new_values["PINTEREST_REFRESH_TOKEN"] = str(refreshed["refresh_token"])
         if refreshed.get("refresh_token_expires_at"):
             new_values["PINTEREST_REFRESH_TOKEN_EXPIRES_AT"] = str(refreshed["refresh_token_expires_at"])
+        if refreshed.get("scope"):
+            new_values["PINTEREST_GRANTED_SCOPES"] = str(refreshed["scope"])
         persist_local_env(new_values)
         access_token = str(refreshed["access_token"])
 

@@ -141,6 +141,7 @@ def main() -> int:
         "PINTEREST_ACCESS_TOKEN": str(tokens["access_token"]),
         "PINTEREST_REFRESH_TOKEN": str(tokens["refresh_token"]),
         "PINTEREST_ACCESS_TOKEN_EXPIRES_AT": str(tokens["access_token_expires_at"]),
+        "PINTEREST_GRANTED_SCOPES": str(tokens.get("scope") or ""),
     }
     if tokens.get("refresh_token_expires_at"):
         values["PINTEREST_REFRESH_TOKEN_EXPIRES_AT"] = str(tokens["refresh_token_expires_at"])

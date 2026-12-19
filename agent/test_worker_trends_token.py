@@ -48,6 +48,27 @@ class PinterestTrendsTokenTests(unittest.TestCase):
         self.assertEqual(token, "pinc-existing")
         request_token.assert_not_called()
 
+    def test_publisher_refresh_persists_the_scopes_actually_granted(self):
+        granted = "user_accounts:read boards:read boards:write pins:read pins:write"
+        with patch.dict(os.environ, {
+            "PINTEREST_ACCESS_TOKEN": "",
+            "PINTEREST_ACCESS_TOKEN_EXPIRES_AT": "",
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+            "PINTEREST_REFRESH_TOKEN": "refresh-token",
+        }, clear=False), patch.object(worker, "refresh_access_token", return_value={
+            "access_token": "new-access",
+            "access_token_expires_at": 9999999999,
+            "scope": granted,
+        }), patch.object(worker, "persist_local_env") as persist:
+            token = worker.get_pinterest_access_token()
+
+        self.assertEqual(token, "new-access")
+        self.assertEqual(
+            persist.call_args.args[0]["PINTEREST_GRANTED_SCOPES"],
+            granted,
+        )
+
     def test_existing_oauth_token_remains_a_backward_compatible_fallback(self):
         with patch.dict(os.environ, {
             "PINTEREST_TRENDS_ACCESS_TOKEN": "",
