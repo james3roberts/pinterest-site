@@ -116,6 +116,13 @@ def collect_report() -> dict:
                 "error": f"{type(exc).__name__}: {str(exc)[:350]}",
             }
 
+    if not trends_token and access_token:
+        # Match the worker's documented backward-compatible OAuth fallback.
+        trends_token = access_token
+        trends_scopes = recorded_scopes
+        report["trends_token_source"] = "publisher OAuth token fallback"
+    elif trends_token:
+        report["trends_token_source"] = "dedicated Trends token"
     if trends_token:
         previous = os.environ.get("PINTEREST_TRENDS_ACCESS_TOKEN")
         os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"] = trends_token
@@ -180,6 +187,8 @@ def main() -> int:
         else:
             print(f"FAIL {name}: {result['error']}")
 
+    if report.get("trends_token_source"):
+        print("Trends token source: " + report["trends_token_source"])
     if report.get("trends_token_obtained_in_memory") is not None:
         print("Trends client-credentials token: " + ("obtained in memory" if report["trends_token_obtained_in_memory"] else "failed"))
     print("Recorded/current Trends scopes: " + (", ".join(report["trends_scope_recorded"]) or "not recorded"))
