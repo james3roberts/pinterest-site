@@ -15,6 +15,8 @@ class PinterestAccessAuditTests(unittest.TestCase):
                 "PINTEREST_CLIENT_ID": "app-id",
                 "PINTEREST_CLIENT_SECRET": "never-print-this",
                 "PINTEREST_ACCESS_TOKEN": "never-print-this-token",
+                "PINTEREST_TRENDS_ACCESS_TOKEN": "trends-token",
+                "PINTEREST_TRENDS_GRANTED_SCOPES": "user_accounts:read",
                 "PINTEREST_REFRESH_TOKEN": "refresh",
                 "PINTEREST_GRANTED_SCOPES": "user_accounts:read boards:read pins:read pins:write boards:write",
             }, clear=False),
