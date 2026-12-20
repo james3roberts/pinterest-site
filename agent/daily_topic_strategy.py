@@ -26,7 +26,7 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
         ("pet toys", ("pet toy", "pet toys", "dog toy", "dog toys", "cat toy", "cat toys")),
     )
     for family, phrases in rules:
-        if any(re.search(r"\\b" + re.escape(phrase) + r"\\b", value) for phrase in phrases):
+        if any(re.search(r"\b" + re.escape(phrase) + r"\b", value) for phrase in phrases):
             return family
     return ""
 
