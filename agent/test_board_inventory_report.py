@@ -1,0 +1,43 @@
+import unittest
+from unittest.mock import patch
+
+import board_inventory_report as report
+
+
+class BoardInventoryReportTests(unittest.TestCase):
+    def test_pin_board_keeps_explicit_assignment(self):
+        pin = {"board_name": "Pet Toys & Enrichment", "title": "Best dog toys"}
+        self.assertEqual(report.pin_board(pin), "Pet Toys & Enrichment")
+
+    def test_pin_board_uses_topic_routing_only_when_assignment_is_missing(self):
+        pin = {"board_name": "", "title": "paper plates"}
+        self.assertEqual(report.pin_board(pin), "Food & Drink Accessories")
+
+    def test_private_alias_does_not_count_as_public_board(self):
+        status, name = report.board_match_status(
+            "Gift Ideas for Women",
+            [{"name": "Gifts for Her", "privacy": "SECRET"}],
+        )
+        self.assertEqual(status, "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED")
+        self.assertEqual(name, "Gifts for Her")
+
+    def test_report_reads_all_pages_through_worker_pagination(self):
+        with (
+            patch.object(report.worker, "load_env"),
+            patch.object(report.worker, "get_pinterest_access_token", return_value="token"),
+            patch.object(report, "list_boards", return_value=[]),
+            patch.object(report.worker, "db_all", return_value=[]) as db_all,
+            patch("builtins.print"),
+        ):
+            result = report.main()
+
+        self.assertEqual(result, 0)
+        db_all.assert_called_once_with(
+            "pinterest_pins",
+            "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc",
+            max_rows=50000,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
