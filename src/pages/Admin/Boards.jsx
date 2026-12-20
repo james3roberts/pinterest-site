@@ -63,7 +63,7 @@ export default function Boards() {
         if (readyStatuses.has(row.status) && row.image_url) {
           ready[row.board_name] = (ready[row.board_name] || 0) + 1;
         }
-        if (row.status === "draft" && !row.image_url) {
+        if (["draft", "ready"].includes(row.status) && !row.image_url) {
           artwork[row.board_name] = (artwork[row.board_name] || 0) + 1;
         }
         const publishedAt = row.status === "manual_published" ? row.manual_published_at : row.published_at;
