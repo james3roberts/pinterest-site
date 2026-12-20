@@ -26,7 +26,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Validates Pin copy, HTTPS media/destination URLs, and published JRC guide destinations before a Pin can be marked ready.
 
 ## Broad market-discovery and publishing boundary
-Free discovery runs without Pinterest OAuth using Google Trends RSS and Google Autocomplete. Pinterest Trends can supplement those sources when its separate read-only connection is configured, including shopping-category and keyword signals where the account permits them. These are interest and demand signals, not confirmed purchases or sales. Historical direction is only inferred when repeat observations exist; approximate RSS traffic is not category search volume. Retailer product listings, ASINs, prices, ratings, product photos, and affiliate links are intentionally out of scope until JRC is approved for Amazon Associates and has a permitted product-data route.
+Free discovery runs without Pinterest OAuth using Google Trends RSS and Google Autocomplete. Pinterest Trends can supplement those sources when its separate read-only connection is configured, including shopping-category and keyword signals where the account permits them. These are interest and demand signals, not confirmed purchases or sales. Historical direction is only inferred when repeat observations exist; approximate RSS traffic is not category search volume. Retailer product listings, ASINs, prices, ratings, retailer product photos, and affiliate links are intentionally out of scope until JRC is approved for Amazon Associates and has a permitted product-data route.
 
 ## Scoring tests
 
