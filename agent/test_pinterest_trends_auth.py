@@ -48,6 +48,22 @@ class PinterestTrendsAuthTests(unittest.TestCase):
         self.assertEqual(result["access_token"], "pinc-test-token")
         self.assertGreater(result["access_token_expires_at"], 0)
 
+    def test_can_request_read_only_pin_analytics_scopes(self):
+        opener = Mock(return_value=FakeResponse({
+            "access_token": "pinc-analytics-token",
+            "expires_in": 2592000,
+            "scope": "boards:read pins:read",
+        }))
+        result = request_trends_token(
+            client_id="app-id",
+            client_secret="app-secret",
+            scopes="boards:read pins:read",
+            opener=opener,
+        )
+        body = parse_qs(opener.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(body["scope"], ["boards:read pins:read"])
+        self.assertEqual(result["access_token"], "pinc-analytics-token")
+
     def test_rejects_token_without_trends_scope(self):
         opener = Mock(return_value=FakeResponse({
             "access_token": "pinc-token",
