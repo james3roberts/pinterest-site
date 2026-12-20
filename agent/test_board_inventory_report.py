@@ -48,7 +48,7 @@ class BoardInventoryReportTests(unittest.TestCase):
         self.assertEqual(result, 0)
         db_all.assert_called_once_with(
             "pinterest_pins",
-            "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc",
+            "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc,id.asc",
             max_rows=50000,
         )
 
