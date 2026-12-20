@@ -36,8 +36,8 @@ def manual_fields(pin):
     keywords = pin.get("keywords") or []
     destination = str(pin.get("destination_url") or "").strip()
     board = assigned_board(pin)
-    source_terms = " ".join([title] + (keywords if isinstance(keywords, list) else []))
-    stop_words = {"about", "after", "before", "best", "buying", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"}
+    source_terms = " ".join(keywords if isinstance(keywords, list) and keywords else [title])
+    stop_words = {"about", "after", "avoid", "before", "best", "buying", "checklist", "choose", "choosing", "common", "everyday", "find", "for", "guide", "ideas", "into", "mistakes", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"}
     words = "".join(ch.lower() if ch.isalnum() or ch.isspace() or ch == "-" else " " for ch in source_terms).split()
     tags = []
     for word in words:

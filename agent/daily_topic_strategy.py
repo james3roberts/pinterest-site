@@ -15,6 +15,17 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
     value = re.sub(r"[^a-z0-9]+", " ", f"{topic or ''} {niche or ''}".casefold()).strip()
     rules = (
         # Specific product families must precede broad gift terminology.
+        # Pinterest shopping categories with strong current outbound-click momentum.
+        ("wallets & card cases", ("wallet", "wallets", "card case", "card cases", "card holder", "card holders")),
+        ("eyewear", ("glasses", "sunglasses", "eyewear")),
+        ("food storage", ("food storage", "food container", "food containers", "storage container", "storage containers")),
+        ("home fragrance", ("home fragrance", "home fragrances", "candles", "candle", "scented candles", "wax melts")),
+        ("keychains", ("keychain", "keychains", "key ring", "key rings")),
+        ("hair tools", ("hair tool", "hair tools", "curling iron", "hair dryer", "straightener", "styling brush")),
+        ("bags & luggage", ("luggage", "suitcase", "suitcases", "duffel bag", "duffel bags", "tote bag", "tote bags")),
+        ("headwear", ("headwear", "hat", "hats", "beanie", "beanies", "cap", "caps")),
+        ("jewelry & charms", ("jewelry", "jewellery", "charm", "charms", "pendant", "pendants", "watch", "watches")),
+        ("drinkware", ("coffee cup", "coffee cups", "tea cup", "tea cups", "mug", "mugs", "drinkware")),
         ("cycling accessories", ("cycling accessory", "cycling accessories", "bike accessory", "bike accessories")),
         ("kids toys", ("kids toy", "kids toys", "children toy", "children toys")),
         ("books & learning", ("book for learning", "books for learning", "stock market book", "stock market books")),
@@ -76,7 +87,8 @@ def _metric_value(node, key: str) -> float:
 
 def choose_active_topics(opportunities: list[dict], pins: list[dict],
                          analytics: list[dict], max_topics: int = 500,
-                         family_pin_limit: int | None = None) -> list[dict]:
+                         family_pin_limit: int | None = None,
+                         family_opportunities: list[dict] | None = None) -> list[dict]:
     """Choose topics using each Pin's latest cumulative analytics snapshot.
 
     Pinterest's Pin analytics endpoint returns a cumulative window (the worker
@@ -158,6 +170,21 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         low_engagement = impressions >= 1500 and saves == 0 and clicks == 0
         base = float(opportunity.get("score") or 0)
         bonus = min(25.0, clicks * 5.0) + min(15.0, saves * 1.5) + min(8.0, impressions / 500.0)
+        # Give Pinterest shopping-category click momentum a bounded, explicit
+        # preference so generic autocomplete scores do not crowd out platform signals.
+        pinterest_click_mom = explanation.get("pinterest_category_outbound_click_mom_pct")
+        pinterest_evidence_count = int(explanation.get("pinterest_outbound_click_evidence_count") or 0)
+        try:
+            pinterest_click_mom = float(pinterest_click_mom) if pinterest_click_mom is not None else None
+        except (TypeError, ValueError):
+            pinterest_click_mom = None
+        pinterest_adjustment = 0.0
+        if pinterest_evidence_count > 0 and pinterest_click_mom is not None:
+            pinterest_adjustment = (
+                min(30.0, 22.0 + max(0.0, pinterest_click_mom) * 0.25)
+                if pinterest_click_mom > 0 else
+                max(-10.0, pinterest_click_mom * 0.25)
+            )
         lifecycle_adjustment = -12.0 if market_stage == "fading" else -4.0 if market_stage == "cooling" else 3.0 if market_stage == "accelerating" else 0.0
         engagement_adjustment = -8.0 if low_engagement else 0.0
         target = 0 if market_stage == "fading" else 1 if low_engagement else 5 if clicks >= 3 or saves >= 12 else 3 if clicks >= 1 or saves >= 4 else 1
@@ -165,7 +192,9 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
             "id": topic_id, "topic": str(opportunity.get("opportunity_title") or ""),
             "niche": str(opportunity.get("niche") or ""),
             "status": str(opportunity.get("status") or "discovered"),
-            "base_score": base, "combined_score": base + bonus + lifecycle_adjustment + engagement_adjustment,
+            "base_score": base, "combined_score": base + bonus + pinterest_adjustment + lifecycle_adjustment + engagement_adjustment,
+            "pinterest_category_outbound_click_mom_pct": pinterest_click_mom,
+            "pinterest_market_adjustment": round(pinterest_adjustment, 2),
             "daily_target": target, "performance": stats,
             "engagement_status": "low_engagement_retest" if low_engagement else "normal",
             "market_stage": market_stage, "trend_direction": trend_direction,
@@ -178,10 +207,14 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
     # then rotates to the next market family instead of producing near-duplicates.
     if family_pin_limit is not None:
         limit = max(1, int(family_pin_limit))
+        # Count Pins against the complete opportunity history, not only active
+        # opportunities. Otherwise closing an old opportunity would erase its
+        # contribution to the lifetime product-family cap.
+        family_source = family_opportunities if family_opportunities is not None else opportunities
         opportunity_families = {
             str(row.get("id") or ""): normalize_market_family(
                 str(row.get("opportunity_title") or ""), str(row.get("niche") or "")
-            ) for row in opportunities
+            ) for row in family_source
         }
         family_counts: dict[str, int] = {}
         for pin in pins:

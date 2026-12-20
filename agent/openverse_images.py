@@ -31,8 +31,20 @@ def _tokens(value: str) -> set[str]:
     }
     words = {w for w in re.findall(r"[a-z0-9]+", str(value or "").lower())
              if len(w) > 2 and w not in ignored}
-    normalized = {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in words}
-    irregular = {"men": "man", "women": "woman", "children": "child", "people": "person"}
+    normalized = set()
+    for word in words:
+        if word.endswith("ies") and len(word) > 4:
+            normalized.add(word[:-3] + "y")
+        elif word.endswith(("ches", "shes", "sses", "xes", "zes")) and len(word) > 4:
+            normalized.add(word[:-2])
+        elif word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+            normalized.add(word[:-1])
+        else:
+            normalized.add(word)
+    irregular = {
+        "men": "man", "women": "woman", "children": "child", "people": "person",
+        "glasses": "eyeglass", "sunglasses": "sunglass",
+    }
     return {irregular.get(w, w) for w in normalized}
 
 
@@ -48,6 +60,11 @@ _PRODUCT_ANCHORS = {
     "headphone", "earbud", "camera", "bottle", "tumbler", "mug",
     "lunchbox", "cooler", "tent", "stroller", "carrier", "vacuum",
     "tool", "drill", "saw", "ladder", "grill", "pan", "pot",
+    "eyeglass", "sunglass", "container", "candle", "diffuser", "keychain",
+    "headwear", "hat", "beanie", "jewelry", "jewel", "charm", "pendant",
+    "cup", "drinkware", "filter", "solar", "sticker", "book", "light",
+    "cap", "dryer", "straightener", "curling", "iron", "seed", "compost", "bin",
+    "car", "phone", "bike", "bicycle",
 }
 
 
@@ -205,6 +222,30 @@ def find_openverse_photo(query: str, variant: int = 0, exclude_urls: list[str] |
         expansions.extend(("dog bed", "pet bed"))
     if "bag" in query_tokens or "backpack" in query_tokens:
         expansions.extend(("tote bag", "travel bag", "lunch bag"))
+    if "hair" in query_tokens or "tool" in query_tokens:
+        expansions.extend(("hair dryer", "hair straightener", "curling iron"))
+    if "eyewear" in query_tokens:
+        expansions.extend(("eyeglasses", "sunglasses"))
+    if "fragrance" in query_tokens:
+        expansions.extend(("scented candles", "home fragrance diffuser"))
+    if "food" in query_tokens and "storage" in query_tokens:
+        expansions.extend(("food storage containers", "glass food containers"))
+    if "water" in query_tokens and "filter" in query_tokens:
+        expansions.extend(("water filter pitcher", "faucet water filter"))
+    if "solar" in query_tokens and "light" in query_tokens:
+        expansions.extend(("solar garden lights", "solar pathway lights"))
+    if "sticker" in query_tokens:
+        expansions.extend(("vinyl stickers", "water bottle stickers"))
+    if "bathroom" in query_tokens and "organizer" in query_tokens:
+        expansions.extend(("bathroom storage organizer", "under sink organizer"))
+    if "book" in query_tokens:
+        expansions.extend(("workbook", "textbook"))
+    if "keychain" in query_tokens:
+        expansions.extend(("key ring", "keychain accessory"))
+    if "jewelry" in query_tokens or "charm" in query_tokens:
+        expansions.extend(("jewelry charms", "pendant necklace"))
+    if "headwear" in query_tokens:
+        expansions.extend(("baseball cap", "beanie hat"))
     candidates.extend(expansions)
 
     excluded = {str(value).strip() for value in (exclude_urls or []) if str(value).strip()}

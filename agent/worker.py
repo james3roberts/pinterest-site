@@ -236,8 +236,8 @@ from daily_pin_plan import build_daily_assignments, normalize_topic_family
 from daily_topic_strategy import choose_active_topics, normalize_market_family
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
-from pinterest_trends_auth import request_trends_token
-from openverse_images import find_openverse_photo
+from pinterest_trends_auth import PinterestTrendsAuthError, request_trends_token
+from openverse_images import OpenverseImageError, find_openverse_photo
 
 
 def collect_google_trends() -> list[dict]:
@@ -957,8 +957,21 @@ def process_topic_pin_drafts(task: dict) -> None:
                 "select=id,opportunity_title,niche,score,score_explanation,last_seen_at&status=in.(discovered,approved)",
                 max_rows=10000,
             )
+            historical_opportunities = db_all(
+                "agent_opportunities",
+                "select=id,opportunity_title,niche,status",
+                max_rows=10000,
+            )
+            # Keep the active query independent for scheduler compatibility,
+            # while merging the complete history for lifetime family counts.
+            all_opportunities_by_id = {
+                str(row.get("id") or ""): row
+                for row in historical_opportunities + active_opportunities
+                if row.get("id")
+            }
+            all_opportunities = list(all_opportunities_by_id.values())
             family_opportunities = [
-                row for row in active_opportunities
+                row for row in all_opportunities
                 if normalize_market_family(
                     str(row.get("opportunity_title") or ""), str(row.get("niche") or "")
                 ) == family
@@ -1006,6 +1019,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             family_ranked = choose_active_topics(
                 active_opportunities, family_pins, family_analytics,
                 max_topics=500, family_pin_limit=family_limit,
+                family_opportunities=all_opportunities,
             )
             family_owner = next((row for row in family_ranked
                                  if normalize_market_family(row.get("topic") or "", row.get("niche") or "") == family), None)
@@ -1500,7 +1514,7 @@ def render_pin_png(title: str, angle: str, variant: int, photo_bytes: bytes = b"
     return render_premium_pin(title, angle, variant, photo_bytes)
 
 
-def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo: bool = False) -> str:
+def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo: bool = False, require_photo: bool = False) -> str:
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not key:
@@ -1514,9 +1528,8 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
         opportunity_rows = db("agent_opportunities", "GET", None,
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
-    # External photo search is optional. If Openverse is rate-limited,
-    # unavailable, or returns no suitable licensed image, render the original
-    # topic-specific vector artwork locally instead of failing the Pin batch.
+    # Prefer licensed, product-relevant photos. Production can require a
+    # real photo so generic vector artwork never reaches the approval queue.
     photo_query = topic_name or pin.get("title") or ""
     photo = None
     if allow_photo:
@@ -1540,7 +1553,11 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
                 photo_query, variant=variant, exclude_urls=used_photo_urls
             )
         except Exception as exc:
-            print(f"[{now()}] Optional photo lookup unavailable for {photo_query!r}; using original artwork: {exc}")
+            print(f"[{now()}] Optional photo lookup unavailable for {photo_query!r}: {exc}")
+            if require_photo:
+                raise
+    if require_photo and not photo:
+        raise OpenverseImageError(f"No suitable licensed photo found for {photo_query!r}; refusing to create a generic illustration.")
     photo_bytes = (photo or {}).get("content") or b""
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo_bytes)
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
@@ -1633,7 +1650,11 @@ def process_pin_render(task: dict) -> None:
             pins = [row for row in all_owner_pins if not row.get("image_url")]
         rendered = 0
         for index, pin in enumerate(pins):
-            public_url = upload_pin_asset(owner_id, pin, variant_offset + index, allow_photo=False)
+            require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
+            public_url = upload_pin_asset(
+                owner_id, pin, variant_offset + index,
+                allow_photo=True, require_photo=require_photo,
+            )
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": public_url},
                 "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
@@ -1861,6 +1882,29 @@ def get_pinterest_analytics_access_token() -> str:
     return token
 
 
+def fetch_pinterest_pin_analytics(url: str, token: str) -> dict:
+    """Fetch Pin metrics, refreshing the app token once if Pinterest rejects it."""
+    def request(access_token: str):
+        req = urllib.request.Request(url, headers={
+            "Authorization": "Bearer " + access_token,
+            "Accept": "application/json",
+            "User-Agent": "JRC-Market-Hunter/0.1",
+        })
+        with urllib.request.urlopen(req, timeout=25) as response:
+            return json.loads(response.read() or b"{}")
+
+    try:
+        return request(token)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 401:
+            raise
+        # A token can be revoked before its locally recorded expiry. Force the
+        # normal app-token path to refresh, then retry this Pin exactly once.
+        os.environ["PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT"] = "0"
+        refreshed_token = get_pinterest_analytics_access_token()
+        return request(refreshed_token)
+
+
 def sync_pinterest_pin_analytics() -> dict:
     """Fetch a 90-day organic performance snapshot for recently published Pins."""
     token = get_pinterest_analytics_access_token()
@@ -1888,14 +1932,10 @@ def sync_pinterest_pin_analytics() -> dict:
             "metric_types": metric_types,
         })
         url = "https://api.pinterest.com/v5/pins/" + urllib.parse.quote(pinterest_pin_id, safe="") + "/analytics?" + query
-        req = urllib.request.Request(url, headers={
-            "Authorization": "Bearer " + token,
-            "Accept": "application/json",
-            "User-Agent": "JRC-Market-Hunter/0.1",
-        })
         try:
-            with urllib.request.urlopen(req, timeout=25) as response:
-                metrics = json.loads(response.read() or b"{}")
+            metrics = fetch_pinterest_pin_analytics(url, token)
+            # Carry a refreshed token forward for the remaining Pins in this batch.
+            token = os.getenv("PINTEREST_ANALYTICS_ACCESS_TOKEN", token).strip() or token
             db("pinterest_pin_analytics", "POST", {
                 "pin_id": pin["id"],
                 "pinterest_pin_id": pinterest_pin_id,
@@ -1905,6 +1945,10 @@ def sync_pinterest_pin_analytics() -> dict:
                 "fetched_at": now(),
             }, "on_conflict=pin_id,period_start,period_end")
             stored += 1
+        except PinterestTrendsAuthError:
+            # Token refresh failure is batch-wide; stop instead of retrying the
+            # same broken credential exchange once per Pin.
+            raise
         except Exception as exc:
             errors.append({"pin_id": pin["id"], "error": str(exc)[:400]})
     return {"pins_checked": len(pins), "snapshots_saved": stored, "errors": errors[:20]}
@@ -2217,6 +2261,11 @@ def ensure_daily_topic_pin_generation() -> dict:
         return {"topics_considered": len(opportunities), "tasks_queued": 0,
                 "reason": "The daily informational Pin capacity has been reached."}
 
+    all_opportunities = db_all(
+        "agent_opportunities",
+        "select=id,opportunity_title,niche,status",
+        max_rows=10000,
+    )
     pins = db_all(
         "pinterest_pins",
         "select=id,opportunity_id,status,pin_type,agent_generated&opportunity_id=not.is.null"
@@ -2231,6 +2280,7 @@ def ensure_daily_topic_pin_generation() -> dict:
     active = choose_active_topics(
         opportunities, pins, analytics, max_topics=500,
         family_pin_limit=topic_pin_limit(),
+        family_opportunities=all_opportunities,
     )
     topic_pin_counts: dict[str, int] = {}
     for pin in pins:

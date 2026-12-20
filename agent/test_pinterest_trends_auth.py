@@ -99,3 +99,24 @@ class PinterestTrendsAuthTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_http_error_includes_safe_provider_reason_without_request_secrets(self):
+        import io
+        import urllib.error
+
+        error_body = json.dumps({
+            "error": "invalid_scope",
+            "error_description": "The requested scope is not enabled for this app.",
+        }).encode("utf-8")
+        opener = Mock(side_effect=urllib.error.HTTPError(
+            TOKEN_URL, 400, "Bad Request", {}, io.BytesIO(error_body)
+        ))
+        with self.assertRaisesRegex(
+            PinterestTrendsAuthError,
+            "invalid_scope.*not enabled for this app",
+        ):
+            request_trends_token(
+                client_id="app-id", client_secret="app-secret",
+                scopes="boards:read pins:read", opener=opener,
+            )

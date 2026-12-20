@@ -54,6 +54,7 @@ BOARD_DESCRIPTIONS = {
     "Garden & Outdoor Living": "Garden tools, patio products, lawn care, and outdoor living essentials.",
     "Home Cleaning & Laundry": "Cleaning tools, laundry equipment, and practical household maintenance products.",
     "Food & Drink Accessories": "Coffee, drinkware, food storage, and practical accessories for everyday meals and beverages.",
+    "Fashion & Everyday Accessories": "Wallets, eyewear, headwear, keychains, and useful everyday accessories with practical fit and material comparisons.",
     "Everyday Finds": "Practical product discoveries for useful products that do not yet fit one of JRC's established market boards.",
 }
 
@@ -97,6 +98,7 @@ BOARD_ALIASES = {
     "Garden & Outdoor Living": ("garden tools", "patio products", "lawn care", "outdoor living"),
     "Home Cleaning & Laundry": ("cleaning supplies", "laundry products", "vacuum cleaners", "household cleaning"),
     "Food & Drink Accessories": ("coffee accessories", "drinkware", "food storage", "water bottles", "tumblers"),
+    "Fashion & Everyday Accessories": ("wallets", "card cases", "eyewear", "sunglasses", "headwear", "keychains", "everyday accessories"),
     "Everyday Finds": ("product guides", "product discoveries", "everyday finds"),
 }
 
@@ -115,9 +117,10 @@ def board_match_names(canonical_name: str) -> set[str]:
 def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...] | None = None) -> dict:
     """Return the exact board to use or create for a commercial market topic.
 
-    With no live account inventory, use only the three boards the owner has
-    confirmed. Supplying an inventory lets the report verify actual account
-    boards without changing the deterministic market-to-board recommendation.
+    With no live account inventory, only the three owner-confirmed boards are
+    treated as existing. Other topics map to stable board proposals rather than
+    being assumed to exist or creating one board per search phrase. Supplying
+    inventory lets reports verify actual account boards.
     """
     value = re.sub(r"\s+", " ", str(topic or "")).casefold()
     # Resolve specific product phrases before broad keywords such as
@@ -128,6 +131,27 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:food storage|food containers?|meal prep containers?|lunch containers?)\b", value):
         target = "Food & Drink Accessories"
         rationale = "Food-storage products serve meal, kitchen, and food-carrying use cases."
+    elif re.search(r"\b(?:travel|luggage|jewelry organizers?|jewellery organizers?|toiletry|packing cube)\b", value):
+        target = "Travel Organizers & Accessories"
+        rationale = "Travel-specific organizers belong with travel accessories rather than general fashion or home storage."
+    elif re.search(r"\b(?:wallets?|card cases?|card holders?|glasses|sunglasses|eyewear|headwear|hats?|beanies|keychains?|key rings?)\b", value):
+        target = "Fashion & Everyday Accessories"
+        rationale = "Small fashion and everyday-carry accessories are grouped together instead of creating a board for each product phrase."
+    elif re.search(r"\b(?:home fragrance|candles?|wax melts)\b", value):
+        target = "Affordable Home Upgrades & Decor"
+        rationale = "Home fragrance and candles are relevant home-lifestyle and decor content."
+    elif re.search(r"\b(?:hair tools?|curling irons?|hair dryers?|straighteners?|styling brushes?)\b", value):
+        target = "Beauty & Personal Care Finds"
+        rationale = "Hair styling tools belong with beauty and personal-care products."
+    elif re.search(r"\b(?:bags and luggage|luggage|suitcases?|duffel bags?|tote bags?|backpacks?|rucksacks?)\b", value):
+        target = "Travel Organizers & Accessories"
+        rationale = "Bags and luggage are grouped with travel accessories rather than assigned a new board per bag type."
+    elif re.search(r"\b(?:jewelry|jewellery|charms?|pendants?|watches?)\b", value):
+        target = "Fashion & Everyday Accessories"
+        rationale = "Jewelry and small accessories share one stable fashion board."
+    elif re.search(r"\b(?:coffee cups?|tea cups?|mugs?|drinkware)\b", value):
+        target = "Food & Drink Accessories"
+        rationale = "Cups and drinkware are grouped with everyday food and beverage accessories."
     elif re.search(r"\b(?:gift|gifts|present|stocking stuffer)\b", value):
         if re.search(r"\b(?:women|woman|mom|mother|wife|her)\b", value):
             target = "Gift Ideas for Women"
@@ -195,7 +219,7 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:guitar|piano|drum|microphone|amplifier|instrument|ukulele|violin|music gear|recording)\b", value):
         target = "Music & Instruments"
         rationale = "Musical instruments and recording accessories are a distinct hobby and equipment market."
-    elif re.search(r"\b(?:craft|hobby|sewing|crochet|knitting|beads|resin|scrapbook|embroidery|cricut|art supplies)\b", value):
+    elif re.search(r"\b(?:craft|hobby|sewing|crochet|knitting|beads|resin|scrapbook|embroidery|cricut|art supplies|stickers?)\b", value):
         target = "Crafts & Hobby Supplies"
         rationale = "Craft and hobby products serve a distinct creative-project audience."
     elif re.search(r"\b(?:winter glove|winter gloves|cold weather|thermal glove|heated glove)\b", value):
@@ -225,27 +249,24 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:sports|basketball|football|baseball|tennis|hunting|kayak|fitness|exercise|workout|gym)\b", value):
         target = "Sports & Recreation Gear"
         rationale = "Sports and recreation products have distinct activity-specific requirements."
-    elif re.search(r"\b(?:garden|gardening|lawn|patio|grill|mower|planter|greenhouse)\b", value):
+    elif re.search(r"\b(?:garden|gardening|lawn|patio|grill|mower|planter|greenhouse|solar lights?)\b", value):
         target = "Garden & Outdoor Living"
         rationale = "Garden and outdoor-living products form a separate home and recreation market."
     elif re.search(r"\b(?:cleaning|vacuum|mop|detergent|broom|washer|dryer|laundry|steamer|iron|trash bin|trash bags?|paper towels?|tissues?|toilet paper|sponges?|scrubbers?|dish soap|household consumables)\b", value):
         target = "Home Cleaning & Laundry"
         rationale = "Cleaning and laundry products are a focused household-maintenance market."
-    elif re.search(r"\b(?:tea|water bottle|tumbler|thermos|drinkware|food storage|paper plates?|paper napkins?|disposable tableware|coffee filters?)\b", value):
+    elif re.search(r"\b(?:tea|water bottle|water filters?|tumbler|thermos|drinkware|food storage|paper plates?|paper napkins?|disposable tableware|coffee filters?)\b", value):
         target = "Food & Drink Accessories"
         rationale = "Drinkware and food-storage accessories are a distinct everyday-use market."
     elif re.search(r"\b(?:lunch bag|lunch bags|cooler bag|cooler bags|food carrier)\b", value):
         target = "Insulated Lunch Bags & Coolers"
         rationale = "Lunch carriers and compact coolers are a focused product market, not general kitchen content."
-    elif re.search(r"\b(?:walking shoe|walking shoes|shoe|shoes|boot|boots|sneaker|sneakers|footwear)\b", value):
+    elif re.search(r"\b(?:walking shoe|walking shoes|shoe|shoes|boot|boots|sneaker|sneakers|footwear|sock|socks)\b", value):
         target = "Walking Shoes & Comfort Footwear"
         rationale = "Footwear is a distinct buying category; do not bury it in a generic style board."
     elif re.search(r"\b(?:kitchen|cookware|blender|air fryer|coffee maker|food storage|meal prep|mixer)\b", value):
         target = "Kitchen & Meal Prep Essentials"
         rationale = "The topic is a kitchen or meal-preparation product market."
-    elif re.search(r"\b(?:travel|luggage|jewelry organizer|toiletry|packing cube)\b", value):
-        target = "Travel Organizers & Accessories"
-        rationale = "The opportunity serves a travel-organization audience."
     elif re.search(r"\b(?:headphone|headphones|earbud|earbuds|phone|laptop|keyboard|monitor|gaming|tech)\b", value):
         target = "Everyday Tech & Accessories"
         rationale = "The topic is an everyday technology or accessory market."
@@ -256,11 +277,8 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
         target = "Outdoor & Fitness Gear"
         rationale = "The topic serves an outdoor or fitness shopping audience."
     else:
-        cleaned = re.sub(r"^(?:best|top|cheap|affordable)\s+", "", str(topic or "").strip(), flags=re.I)
-        cleaned = re.sub(r"\s+", " ", cleaned).strip(" -:|")
-        target = (cleaned[:42].rstrip().title() + " Finds") if cleaned else "Everyday Finds"
-        target = re.sub(r"\s+", " ", target).strip()
-        rationale = "No existing JRC board is a clear fit; propose a dedicated board rather than forcing an unrelated assignment."
+        target = "Everyday Finds"
+        rationale = "No established board is a clear fit; hold the topic in one stable catch-all board instead of creating a separate board for every search phrase."
 
     known = list(KNOWN_EXISTING_BOARDS if existing_boards is None else existing_boards)
     known_normalized = {normalize_board_name(name) for name in known}

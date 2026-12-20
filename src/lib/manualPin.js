@@ -37,13 +37,16 @@ export function canManuallyPublishPin(pin = {}) {
   return isHttpsUrl(destination);
 }
 
+export function canRecordManualPublishPin(pin = {}) {
+  return String(pin.status || "").toLowerCase() === "ready" && canManuallyPublishPin(pin);
+}
+
 export function buildManualPinFields({ title, description, keywords = [], destinationUrl, boardName, informational = false }) {
   const destination = String(destinationUrl || "").trim();
-  const sourceTerms = [
-    String(title || ""),
-    ...(Array.isArray(keywords) ? keywords : []),
-  ].join(" ");
-  const stopWords = new Set(["about", "after", "before", "best", "buying", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
+  // Hashtags should describe the product market, not generic headline words.
+  const sourceTerms = (Array.isArray(keywords) && keywords.length
+    ? keywords : [String(title || "")]).join(" ");
+  const stopWords = new Set(["about", "after", "avoid", "before", "best", "buying", "checklist", "choose", "choosing", "common", "everyday", "find", "for", "guide", "ideas", "into", "mistakes", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
   const tags = [...new Set(sourceTerms.toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)

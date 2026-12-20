@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "./manualPin.js";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, isInformationalPin } from "./manualPin.js";
 
 test("commercial Pins require a destination before manual upload", () => {
   const pin = { pin_type: "commercial", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
@@ -93,3 +93,27 @@ test("Pinterest Pin URL parser accepts only canonical Pinterest Pin URLs", () =>
 });
 
 // Regression coverage for the editable manual-upload copy package.
+
+
+test("manual hashtags use product keywords rather than generic headline words", () => {
+  const fields = buildManualPinFields({
+    title: "Common socks for men Buying Mistakes to Avoid",
+    keywords: ["socks for men", "tips", "shopping guide"],
+    informational: true,
+  });
+  assert.equal(fields.hashtags, "#socks #men");
+  assert.doesNotMatch(fields.hashtags, /common|mistakes|avoid|shopping|guide|tips/);
+});
+
+
+test("manual publishing can only be recorded after the Pin is approved", () => {
+  const base = {
+    title: "A useful reference",
+    description: "Compare the details before choosing.",
+    image_url: "https://example.com/pin.png",
+    pin_type: "informational",
+  };
+  assert.equal(canRecordManualPublishPin({ ...base, status: "draft" }), false);
+  assert.equal(canRecordManualPublishPin({ ...base, status: "ready" }), true);
+  assert.equal(canRecordManualPublishPin({ ...base, status: "manual_published" }), false);
+});
