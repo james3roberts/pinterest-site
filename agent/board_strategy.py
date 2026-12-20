@@ -208,7 +208,7 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:garden|gardening|lawn|patio|grill|mower|planter|greenhouse)\b", value):
         target = "Garden & Outdoor Living"
         rationale = "Garden and outdoor-living products form a separate home and recreation market."
-    elif re.search(r"\b(?:cleaning|vacuum|mop|detergent|broom|washer|dryer|laundry|steamer|iron|trash bin)\b", value):
+    elif re.search(r"\b(?:cleaning|vacuum|mop|detergent|broom|washer|dryer|laundry|steamer|iron|trash bin|trash bags?|paper towels?|tissues?|toilet paper|sponges?|scrubbers?|dish soap|household consumables)\b", value):
         target = "Home Cleaning & Laundry"
         rationale = "Cleaning and laundry products are a focused household-maintenance market."
     elif re.search(r"\b(?:tea|water bottle|tumbler|thermos|drinkware|food storage)\b", value):
@@ -229,7 +229,7 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:headphone|headphones|earbud|earbuds|phone|laptop|keyboard|monitor|gaming|tech)\b", value):
         target = "Everyday Tech & Accessories"
         rationale = "The topic is an everyday technology or accessory market."
-    elif re.search(r"\b(?:skincare|skin care|makeup|serum|shampoo|beauty|hair care)\b", value):
+    elif re.search(r"\b(?:skincare|skin care|makeup|serum|shampoo|beauty|hair care|deodorant|toothpaste|toothbrush|razors?|shaving|floss|mouthwash|soap|body wash|hygiene|toiletries|hairbrush|comb|cotton swabs|wipes)\b", value):
         target = "Beauty & Personal Care Finds"
         rationale = "The topic is a beauty or personal-care market."
     elif re.search(r"\b(?:fitness|exercise|hiking|camping|outdoor|running|bike|bikes)\b", value):
