@@ -1861,6 +1861,29 @@ def get_pinterest_analytics_access_token() -> str:
     return token
 
 
+def fetch_pinterest_pin_analytics(url: str, token: str) -> dict:
+    """Fetch Pin metrics, refreshing the app token once if Pinterest rejects it."""
+    def request(access_token: str):
+        req = urllib.request.Request(url, headers={
+            "Authorization": "Bearer " + access_token,
+            "Accept": "application/json",
+            "User-Agent": "JRC-Market-Hunter/0.1",
+        })
+        with urllib.request.urlopen(req, timeout=25) as response:
+            return json.loads(response.read() or b"{}")
+
+    try:
+        return request(token)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 401:
+            raise
+        # A token can be revoked before its locally recorded expiry. Force the
+        # normal app-token path to refresh, then retry this Pin exactly once.
+        os.environ["PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT"] = "0"
+        refreshed_token = get_pinterest_analytics_access_token()
+        return request(refreshed_token)
+
+
 def sync_pinterest_pin_analytics() -> dict:
     """Fetch a 90-day organic performance snapshot for recently published Pins."""
     token = get_pinterest_analytics_access_token()
@@ -1888,14 +1911,8 @@ def sync_pinterest_pin_analytics() -> dict:
             "metric_types": metric_types,
         })
         url = "https://api.pinterest.com/v5/pins/" + urllib.parse.quote(pinterest_pin_id, safe="") + "/analytics?" + query
-        req = urllib.request.Request(url, headers={
-            "Authorization": "Bearer " + token,
-            "Accept": "application/json",
-            "User-Agent": "JRC-Market-Hunter/0.1",
-        })
         try:
-            with urllib.request.urlopen(req, timeout=25) as response:
-                metrics = json.loads(response.read() or b"{}")
+            metrics = fetch_pinterest_pin_analytics(url, token)
             db("pinterest_pin_analytics", "POST", {
                 "pin_id": pin["id"],
                 "pinterest_pin_id": pinterest_pin_id,
