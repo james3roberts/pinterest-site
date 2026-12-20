@@ -136,5 +136,44 @@ class PinterestTrendsTokenTests(unittest.TestCase):
             self.assertTrue(worker.pinterest_keyword_trends_enabled({}))
 
 
+    def test_pin_analytics_scheduler_queues_with_client_credentials_only(self):
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_tasks" and method == "POST":
+                writes.append(payload)
+            return []
+
+        with patch.dict(os.environ, {
+            "PINTEREST_ACCESS_TOKEN": "",
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN": "",
+            "PINTEREST_REFRESH_TOKEN": "",
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+        }, clear=False), patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_scheduled_pin_analytics_sync()
+
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(writes[0]["task_type"], "pin_analytics_sync")
+        self.assertEqual(writes[0]["input"]["requested_from"], "automatic_daily_schedule")
+
+    def test_pin_analytics_scheduler_does_not_queue_without_any_credentials(self):
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_tasks" and method == "POST":
+                writes.append(payload)
+            return []
+
+        with patch.dict(os.environ, {
+            "PINTEREST_ACCESS_TOKEN": "",
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN": "",
+            "PINTEREST_REFRESH_TOKEN": "",
+            "PINTEREST_CLIENT_ID": "",
+            "PINTEREST_CLIENT_SECRET": "",
+        }, clear=False), patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_scheduled_pin_analytics_sync()
+
+        self.assertEqual(writes, [])
+
+
 if __name__ == "__main__":
     unittest.main()
