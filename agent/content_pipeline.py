@@ -280,6 +280,53 @@ def daily_title_templates(checks: tuple[str, ...]) -> list[tuple[str, str, str]]
             ("Space check", "{term}: Size, Storage, and Maintenance", "Compare {c}, {d}, and {e} before choosing."),
         ],
     }
+    specialized.update({
+        "fit and available widths": [
+            ("Fit first", "{term}: Fit, Width, and Comfort Checklist", "Compare {a}, {b}, and {c}; check sizing and intended use before choosing."),
+            ("Surface match", "Choosing {term} for Your Routes and Routine", "Consider {a}, {c}, and {e} for the surfaces and distances you expect."),
+            ("Support check", "{term}: Support, Traction, and Materials", "Review {b}, {c}, and {d} across the options you are researching."),
+        ],
+        "device compatibility": [
+            ("Compatibility first", "{term}: Check Compatibility Before Buying", "Start with {a}, then compare {b}, {c}, and {e}. Verify compatibility with your exact device."),
+            ("Setup check", "What to Check Before Setting Up {term}", "Compare {b}, {c}, and {d}; check setup requirements and supported connections."),
+            ("Everyday use", "Choosing {term} for Your Everyday Setup", "Review {a}, {c}, and {d} against the devices and routines you already use."),
+        ],
+        "dimensions and available space": [
+            ("Space check", "{term}: Measure Before You Buy", "Compare {a}, {b}, and {e}; measure the available space before choosing."),
+            ("Material check", "Choosing {term}: Size, Materials, and Care", "Review {a}, {b}, and {d} for your room and maintenance needs."),
+            ("Storage fit", "{term}: Will It Fit Your Space?", "Check {a}, {c}, and {e} against your storage and everyday-use needs."),
+        ],
+        "intended task and workload": [
+            ("Task match", "{term}: Match the Tool to the Job", "Start with {a}, then compare {b}, {c}, and {d} for the work you actually need to do."),
+            ("Compatibility check", "What to Check Before Buying {term}", "Review {a}, {b}, and {e}; confirm power and accessory compatibility."),
+            ("Workload check", "{term}: Capacity, Weight, and Accessories", "Compare {a}, {c}, and {d} against your expected workload."),
+        ],
+        "sport and activity suitability": [
+            ("Activity match", "{term}: Choose Gear for Your Activity", "Compare {a}, {b}, and {c} for your sport, skill level, and playing conditions."),
+            ("Fit check", "What to Compare Before Buying {term}", "Review {a}, {b}, and {d}; fit and intended use should guide your shortlist."),
+            ("Use-case check", "{term}: Match the Gear to How You Play", "Compare {a}, {c}, and {e} for practice, recreation, or competition."),
+        ],
+        "project and material compatibility": [
+            ("Project fit", "{term}: Match Supplies to Your Project", "Start with {a}, then compare {b}, {c}, and {d} for your materials and intended result."),
+            ("Supply check", "What to Check Before Buying {term}", "Review {a}, {b}, and {e}; quantity and material compatibility matter."),
+            ("Storage check", "{term}: Project Fit, Quantity, and Cleanup", "Compare {a}, {c}, and {d} before building your supply list."),
+        ],
+        "capacity and portion needs": [
+            ("Capacity check", "{term}: Capacity, Portions, and Storage", "Compare {a}, {b}, and {e} for the way you prepare, serve, or store food."),
+            ("Cleanup check", "Choosing {term}: What to Compare First", "Review {b}, {c}, and {d}, including food-contact and cleaning details."),
+            ("Everyday fit", "{term}: Find the Right Size for Your Routine", "Start with {a}, then compare {c} and {e} for everyday use."),
+        ],
+        "packed weight and dimensions": [
+            ("Packability check", "{term}: Weight and Packed Size to Compare", "Compare {a}, {b}, and {c}; check packed dimensions against your available space."),
+            ("Weather check", "Choosing {term} for Your Conditions", "Review {b}, {c}, and {d} for the weather and setup you expect."),
+            ("Setup check", "{term}: Setup, Pack-Down, and Storage", "Compare {a}, {c}, and {e} before deciding what to bring."),
+        ],
+        "age and size suitability": [
+            ("Fit and age check", "{term}: Age, Size, and Fit to Verify", "Start with {a}, then compare {b}, {c}, and {d}. Check current manufacturer guidance."),
+            ("Safety check", "What to Verify Before Choosing {term}", "Review {a}, {b}, and {c}; confirm current safety information for the exact item."),
+            ("Care check", "{term}: Materials, Fit, and Cleaning", "Compare {a}, {d}, and {e}, and verify the manufacturer's care instructions."),
+        ],
+    });
     return specialized.get(first, [
         ("Quick reference", "Before You Choose {term}: 3 Things to Think About", "Save this quick reference for {term}. Compare {a}, {b}, and {c} before deciding."),
         ("Planning checklist", "A Simple {term} Checklist to Save for Later", "Use this {term} checklist: define what matters, compare {a}, and check {b}."),
