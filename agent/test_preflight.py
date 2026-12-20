@@ -46,6 +46,24 @@ class StoragePreflightTests(unittest.TestCase):
         self.assertIn("publish_access_tier TEXT NOT NULL DEFAULT 'trial'", sql)
         self.assertIn("task_type, status, input, requested_by, approved_by, approved_at", sql)
 
+
+    def test_preflight_requires_current_board_and_capacity_migrations(self):
+        required = set(preflight.REQUIRED_MIGRATIONS)
+        self.assertIn("202612190001_expand_informational_pin_capacity.sql", required)
+        self.assertIn("202612190002_agent_board_registry.sql", required)
+        self.assertIn("202612190003_affiliate_link_staging.sql", required)
+        self.assertIn("202612190004_enable_jrc_finds_realtime.sql", required)
+        self.assertIn(
+            "board_name,slug,description,daily_target,is_active,created_at,updated_at",
+            preflight.REQUIRED_COLUMNS["agent_board_settings"],
+        )
+
+    def test_consolidated_setup_contains_every_required_agent_migration(self):
+        setup = Path(__file__).resolve().parents[1] / "supabase" / "setup_all.sql"
+        sql = setup.read_text(encoding="utf-8")
+        for migration in preflight.REQUIRED_MIGRATIONS:
+            self.assertIn(migration, sql)
+
     def test_storage_bucket_check_uses_read_only_get(self):
         response = MagicMock()
         response.status = 200
