@@ -66,6 +66,16 @@ class StoragePreflightTests(unittest.TestCase):
         for migration in preflight.REQUIRED_MIGRATIONS:
             self.assertIn(migration, sql)
 
+
+    def test_consolidated_setup_preserves_migration_order_and_base_prerequisite(self):
+        root = Path(__file__).resolve().parents[1]
+        setup = (root / "supabase" / "setup_all.sql").read_text(encoding="utf-8")
+        base = root / "supabase" / "migrations" / "202611010001_initial_schema.sql"
+        self.assertTrue(base.is_file())
+        positions = [setup.index(migration) for migration in preflight.REQUIRED_MIGRATIONS]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("202611010001_initial_schema.sql", setup.splitlines()[3])
+
     def test_storage_bucket_check_uses_read_only_get(self):
         response = MagicMock()
         response.status = 200
