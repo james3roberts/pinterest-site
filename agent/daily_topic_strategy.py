@@ -43,6 +43,7 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
         ("handbags", ("handbag", "handbags", "purse", "purses", "crossbody")),
         ("headphones", ("headphone", "headphones", "earbud", "earbuds")),
         ("phone accessories", ("phone case", "phone cases", "phone accessory", "phone accessories", "phone charger")),
+        ("pet travel carriers", ("pet travel carrier", "pet travel carriers", "pet carrier", "pet carriers", "cat carrier", "dog carrier")),
         ("pet toys", ("pet toy", "pet toys", "dog toy", "dog toys", "cat toy", "cat toys")),
     )
     for family, phrases in rules:
