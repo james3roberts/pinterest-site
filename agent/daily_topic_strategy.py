@@ -87,7 +87,8 @@ def _metric_value(node, key: str) -> float:
 
 def choose_active_topics(opportunities: list[dict], pins: list[dict],
                          analytics: list[dict], max_topics: int = 500,
-                         family_pin_limit: int | None = None) -> list[dict]:
+                         family_pin_limit: int | None = None,
+                         family_opportunities: list[dict] | None = None) -> list[dict]:
     """Choose topics using each Pin's latest cumulative analytics snapshot.
 
     Pinterest's Pin analytics endpoint returns a cumulative window (the worker
@@ -206,10 +207,14 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
     # then rotates to the next market family instead of producing near-duplicates.
     if family_pin_limit is not None:
         limit = max(1, int(family_pin_limit))
+        # Count Pins against the complete opportunity history, not only active
+        # opportunities. Otherwise closing an old opportunity would erase its
+        # contribution to the lifetime product-family cap.
+        family_source = family_opportunities if family_opportunities is not None else opportunities
         opportunity_families = {
             str(row.get("id") or ""): normalize_market_family(
                 str(row.get("opportunity_title") or ""), str(row.get("niche") or "")
-            ) for row in opportunities
+            ) for row in family_source
         }
         family_counts: dict[str, int] = {}
         for pin in pins:
