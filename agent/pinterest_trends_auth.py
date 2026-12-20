@@ -14,7 +14,19 @@ REQUIRED_SCOPE = "user_accounts:read"
 
 
 class PinterestTrendsAuthError(RuntimeError):
-    """Safe-to-display error from the Pinterest Trends token endpoint."""
+    """Safe-to-display error from the Pinterest token endpoint."""
+
+
+def _safe_pinterest_error_detail(raw: bytes) -> str:
+    """Extract only provider error identifiers/messages; never echo request data."""
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    detail = payload.get("error_description") or payload.get("message") or payload.get("error")
+    return " ".join(str(detail or "").split())[:300]
 
 
 def request_trends_token(
@@ -50,8 +62,10 @@ def request_trends_token(
             status = getattr(response, "status", 200)
             raw = response.read()
     except urllib.error.HTTPError as exc:
+        detail = _safe_pinterest_error_detail(exc.read(4096))
+        suffix = f": {detail}" if detail else ""
         raise PinterestTrendsAuthError(
-            f"Pinterest Trends token request failed (HTTP {exc.code}). Check the app ID, secret, and Trial access."
+            f"Pinterest token request failed (HTTP {exc.code}){suffix}. Check the app credentials, requested scopes, and app access tier."
         ) from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise PinterestTrendsAuthError(
