@@ -49,6 +49,10 @@ def collect_status(db_call) -> dict:
             1 for pin in drafts
             if not is_informational(pin) and not pin.get("destination_url")
         ),
+        "missing_commercial_destination_titles": [
+            str(pin.get("title") or "Untitled")
+            for pin in drafts if not is_informational(pin) and not pin.get("destination_url")
+        ],
     }
 
 
@@ -68,6 +72,10 @@ def main() -> int:
         "approved for manual upload: {approved_ready_count} | missing images: {missing_image_count} | "
         "commercial drafts missing destinations: {missing_commercial_destination_count}".format(**report)
     )
+    if report["missing_commercial_destination_titles"]:
+        print("Commercial drafts blocked from approval (missing destination):")
+        for title in report["missing_commercial_destination_titles"][:10]:
+            print("  - " + title.replace("\\n", " ")[:120])
     if report["pins_truncated"]:
         print("WARNING: Pin inventory reached the 10,000-row safety limit; counts may be incomplete.")
     if report["tasks"]:
