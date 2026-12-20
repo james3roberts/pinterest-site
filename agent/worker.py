@@ -2049,6 +2049,7 @@ def ensure_daily_topic_pin_generation() -> dict:
                     "started_at": None,
                     "completed_at": None,
                 }, "id=eq." + urllib.parse.quote(str(previous["id"]), safe="") + "&status=eq.completed")
+                queued += 1
             continue
         db("agent_tasks", "POST", {
             "task_type": "topic_pin_drafts",
