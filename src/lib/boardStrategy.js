@@ -2,12 +2,17 @@ const normalizeBoardName = (value = "") => String(value).toLowerCase().replace(/
 
 export function boardForTopic(topic = "") {
   const value = String(topic || "").replace(/\s+/g, " ").toLowerCase();
+  if (/\b(?:construction paper|printer paper|copy paper|notebook paper|cardstock|printer labels)\b/.test(value)) return "Office & School Essentials";
+  if (/\b(?:food storage|food containers?|meal prep containers?|lunch containers?)\b/.test(value)) return "Food & Drink Accessories";
   if (/\b(?:gift|gifts|present|stocking stuffer)\b/.test(value)) {
     if (/\b(?:women|woman|mom|mother|wife|her)\b/.test(value)) return "Gift Ideas for Women";
     if (/\b(?:men|man|dad|father|husband|him)\b/.test(value)) return "Gift Ideas for Men";
     if (/\b(?:kids|children|child|teen)\b/.test(value)) return "Gift Ideas for Kids";
     return "Gift Ideas";
   }
+  if (/\b(?:car phone mounts?|car chargers?|car seat covers?|trunk organizers?|car trunk organizers?|car organizers?|vehicle storage|dashcams?|dash cams?|floor mats?|car mats?|car bike racks?|motorcycle accessories|auto accessories)\b/.test(value)) return "Automotive & Car Accessories";
+  if (/\b(?:packing cubes?|luggage organizers?|travel toiletry bags?|travel organizers?|suitcase organizers?|passport holders?|travel accessories)\b/.test(value)) return "Travel Organizers & Accessories";
+  if (/\b(?:cycling accessories|bicycle accessories|bike accessories|cycling gear|bike storage|bicycle storage|bike racks?|bicycle racks?|bike lights?|bicycle lights?|bike helmets?|bicycle helmets?)\b/.test(value)) return "Cycling Accessories";
   if (/\b(?:work glove|work gloves|workwear|construction|jobsite|drill|saw|safety vest|toolbox|hand tools?|power tools?|cordless tools?|impact driver)\b/.test(value)) return "Construction Gear That Works";
   if (/\b(?:small space|closet|pantry|storage|organization|organizing|shelf|space saving)\b/.test(value)) return "Small Space Home Organization";
   if (/\b(?:home upgrade|home decor|decor|room makeover|renter friendly|lighting|bedding|furniture)\b/.test(value)) return "Affordable Home Upgrades & Decor";
