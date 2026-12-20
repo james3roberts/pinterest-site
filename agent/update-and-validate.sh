@@ -5,8 +5,8 @@ REPO_DIR="$HOME/JRC/pinterest-site"
 cd "$REPO_DIR"
 
 BRANCH="$(git branch --show-current)"
-if [[ "$BRANCH" != "agent-foundation" ]]; then
-  echo "STOP: expected branch agent-foundation, found '$BRANCH'. No files were changed."
+if [[ -z "$BRANCH" || "$BRANCH" == "main" || "$BRANCH" == "master" ]]; then
+  echo "STOP: run this validation script from a non-production development branch. No files were changed."
   exit 1
 fi
 
