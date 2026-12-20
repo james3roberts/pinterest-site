@@ -319,7 +319,7 @@ export default function PinReview() {
     }).eq("id", pin.id).in("status", ["draft", "ready"]);
     if (updateError) setError("Could not record the manual upload: " + updateError.message);
     else {
-      setNotice("Manual upload recorded. This is tracked separately from API-published Pins; Pinterest analytics sync will not mistake it for an API-published Pin.");
+      setNotice("Manual upload recorded. Analytics sync will use the Pinterest Pin ID you provided to fetch this Pin's metrics; manual uploads remain labeled separately from API-published Pins.");
       await load();
     }
     setBusy("");
