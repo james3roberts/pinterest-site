@@ -2059,6 +2059,34 @@ def ensure_scheduled_pin_analytics_sync() -> None:
         print(f"[{now()}] Queued daily Pinterest Pin analytics refresh")
 
 
+def ensure_scheduled_market_scan() -> None:
+    """Queue recurring free-source market discovery even without Pinterest API access."""
+    hours = max(1, min(168, int(os.getenv("AUTO_FREE_SCAN_INTERVAL_HOURS", "24"))))
+    since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    recent = db(
+        "agent_research_runs", "GET", None,
+        "select=id&run_type=eq.market_scan&status=eq.completed&created_at=gte."
+        + urllib.parse.quote(since, safe=":") + "&limit=1",
+    )
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    recent_failure = db(
+        "agent_research_runs", "GET", None,
+        "select=id&run_type=eq.market_scan&status=eq.failed&created_at=gte."
+        + urllib.parse.quote(retry_after, safe=":") + "&limit=1",
+    )
+    pending = db(
+        "agent_tasks", "GET", None,
+        "select=id&task_type=eq.market_scan&status=in.(pending,in_progress)&limit=1",
+    )
+    if not recent and not recent_failure and not pending:
+        db("agent_tasks", "POST", {
+            "task_type": "market_scan",
+            "status": "pending",
+            "input": {"requested_from": "automatic_free_market_discovery", "region": "US"},
+        })
+        print(f"[{now()}] Queued scheduled free-source market discovery")
+
+
 def ensure_scheduled_pinterest_trends_scan() -> None:
     """Queue one official Pinterest shopping-discovery scan per configured interval."""
     has_trends_token = bool(os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip())
@@ -2354,6 +2382,7 @@ def main() -> None:
                 # A failure in one optional scheduler must not suppress the
                 # remaining schedulers (especially informational Pin production).
                 schedule_steps = (
+                    ensure_scheduled_market_scan,
                     ensure_scheduled_pinterest_trends_scan,
                     ensure_scheduled_pin_analytics_sync,
                     ensure_daily_topic_pin_generation,
