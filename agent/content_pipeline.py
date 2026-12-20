@@ -312,32 +312,6 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
             break
     if clean_main.casefold() not in {item.casefold() for item in terms}:
         terms.append(clean_main)
-    templates = [
-        ("Quick reference", "Before You Choose {term}: 3 Things to Think About",
-         "Save this quick reference for {term}. Compare {a}, {b}, and {c} before deciding."),
-        ("Planning checklist", "A Simple {term} Checklist to Save for Later",
-         "Use this {term} checklist: define what matters, compare {a}, and check {b}. Save it for your next research session."),
-        ("Questions to ask", "Questions to Ask Yourself About {term}",
-         "Before narrowing down {term}, ask how you will use it, whether {a} matters most, and what trade-offs you can accept."),
-        ("Feature comparison", "What to Compare When Shopping for {term}",
-         "Compare {a}, {b}, and {c} when researching {term}. Check the exact details for each option rather than relying on generic rankings."),
-        ("Everyday use", "How to Choose {term} for Everyday Use",
-         "Start with your everyday needs. For {term}, consider {a}, {c}, and {d} before you settle on an option."),
-        ("Common mistakes", "Common {term} Buying Mistakes to Avoid",
-         "Avoid rushing your {term} decision. Check {a}, read the care or use details, and compare the total value before choosing."),
-        ("Important features", "Which {term} Features Matter Most?",
-         "The most useful {term} features depend on your needs. Start by comparing {a}, {b}, and {d}; then check the details on each listing."),
-        ("Comparison guide", "A Quick Guide to Comparing {term}",
-         "Use this quick {term} comparison guide to review {a}, {b}, and {c}. Keep your priorities consistent across every option."),
-        ("Before buying", "What to Know Before You Buy {term}",
-         "Before buying {term}, check {a}, {b}, and {e}. Confirm measurements, specifications, and seller policies on the live listing."),
-        ("Details to check", "The {term} Details Worth Checking First",
-         "A better {term} decision starts with the details. Review {a}, {c}, and {e} before comparing prices."),
-        ("Narrow options", "How to Narrow Down Your {term} Options",
-         "Make a shortlist for {term} by deciding which features matter, then compare {b}, {c}, and {d} across your options."),
-        ("Practical guide", "A Practical Guide to Finding the Right {term}",
-         "Use your own needs as the guide. For {term}, compare {a}, {d}, and {e}, and verify the exact details before choosing."),
-    ]
     pool = []
     board = board_for_topic(clean_main)
     for term in terms:
