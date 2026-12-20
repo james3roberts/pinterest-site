@@ -65,7 +65,7 @@ class ContentPipelineTests(unittest.TestCase):
         paper = category_checks("paper towels")
         household = category_checks("trash bags and sponges")
         self.assertIn("fluoride and active-ingredient details on the label", oral)
-        self.assertIn("replacement-head compatibility", oral)
+        self.assertIn("brush or replacement-head compatibility", oral)
         self.assertIn("ingredient and fragrance preferences", hygiene)
         self.assertIn("cost per sheet and package quantity", paper)
         self.assertIn("dimensions and capacity for the intended use", household)
