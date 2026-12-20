@@ -65,7 +65,29 @@ export default function Agent() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    let refreshTimer;
+    const scheduleRefresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => load(), 500);
+    };
+    const channel = supabase.channel("jrc-finds-market-radar")
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_opportunities",
+      }, scheduleRefresh)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_research_runs",
+      }, scheduleRefresh)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_research_items",
+      }, scheduleRefresh)
+      .subscribe();
+    return () => {
+      window.clearTimeout(refreshTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [load]);
 
   async function queueMarketDiscovery() {
     setWorking(true);
