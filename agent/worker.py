@@ -1912,7 +1912,7 @@ def ensure_daily_topic_pin_generation() -> dict:
     lookback = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
     opportunities = db(
         "agent_opportunities", "GET", None,
-        "select=id,opportunity_title,niche,status,score"
+        "select=id,opportunity_title,niche,status,score,score_explanation,last_seen_at"
         "&status=in.(discovered,approved)&order=score.desc&limit=1000",
     ) or []
     if not opportunities:
@@ -1944,6 +1944,10 @@ def ensure_daily_topic_pin_generation() -> dict:
     active = choose_active_topics(opportunities, pins, analytics, max_topics=200)
     queued = 0
     for topic in active:
+        if topic.get("market_stage") == "fading":
+            # Keep the market visible in research, but stop creating fresh Pins
+            # until new evidence shows the decline has reversed.
+            continue
         opportunity_id = str(topic["id"])
         encoded_id = urllib.parse.quote(opportunity_id, safe="")
         if topic["status"] == "discovered":
