@@ -102,6 +102,21 @@ class OpenverseImageSearchTests(unittest.TestCase):
             with self.assertRaises(openverse_images.OpenverseImageError):
                 openverse_images.find_openverse_photo("dog beds", variant=1)
 
+    def test_previously_used_source_is_excluded_before_photo_selection(self):
+        photo = io.BytesIO()
+        Image.new("RGB", (40, 30), (20, 40, 60)).save(photo, format="JPEG")
+        rows = [
+            {"image_url": "https://cdn.example.test/used.jpg", "source_url": "https://example.test/used", "title": "Used"},
+            {"image_url": "https://cdn.example.test/new.jpg", "source_url": "https://example.test/new", "title": "New"},
+        ]
+        with patch.object(openverse_images, "_search", return_value=rows):
+            with patch.object(openverse_images.urllib.request, "urlopen",
+                              return_value=FakeResponse(photo.getvalue())):
+                selected = openverse_images.find_openverse_photo(
+                    "dog beds", variant=0, exclude_urls=["https://example.test/used"]
+                )
+        self.assertEqual(selected["title"], "New")
+
     def test_product_anchor_must_appear_in_image_title(self):
         self.assertFalse(
             openverse_images._has_product_anchor_in_title(
