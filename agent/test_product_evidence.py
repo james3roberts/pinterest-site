@@ -68,16 +68,20 @@ class VerifiedAffiliateDestinationTests(unittest.TestCase):
 
 class AutomaticScoutEvidenceTests(unittest.TestCase):
     def test_trend_sources_can_trigger_automatic_scout_at_threshold(self):
-        self.assertTrue(should_auto_scout(35, "Google Trends RSS"))
-        self.assertTrue(should_auto_scout(62.5, "Pinterest Trends API"))
+        self.assertTrue(should_auto_scout(35, "Google Trends RSS", enabled=True))
+        self.assertTrue(should_auto_scout(62.5, "Pinterest Trends API", enabled=True))
 
     def test_autocomplete_is_discovery_only_not_an_automatic_scout_trigger(self):
-        self.assertFalse(should_auto_scout(90, "Google Autocomplete Suggestions"))
+        self.assertFalse(should_auto_scout(90, "Google Autocomplete Suggestions", enabled=True))
 
     def test_unknown_sources_and_low_scores_require_manual_review(self):
-        self.assertFalse(should_auto_scout(80, "Unreviewed New Source"))
-        self.assertFalse(should_auto_scout(34.9, "Google Trends RSS"))
-        self.assertFalse(should_auto_scout("not-a-score", "Google Trends RSS"))
+        self.assertFalse(should_auto_scout(80, "Unreviewed New Source", enabled=True))
+        self.assertFalse(should_auto_scout(34.9, "Google Trends RSS", enabled=True))
+        self.assertFalse(should_auto_scout("not-a-score", "Google Trends RSS", enabled=True))
+
+    def test_product_scouting_is_disabled_by_default_until_amazon_stage(self):
+        self.assertFalse(should_auto_scout(100, "Google Trends RSS"))
+        self.assertFalse(should_auto_scout(100, "Pinterest Trends API"))
 
 
 if __name__ == "__main__":
