@@ -70,7 +70,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertTrue(all(row["image_url"] is None for row in inserted))
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
         self.assertEqual(upload.call_count, 2)
-        self.assertFalse(upload.call_args.kwargs["allow_photo"])
+        self.assertTrue(upload.call_args.kwargs["allow_photo"])
         self.assertEqual(len(image_updates), 2)
         self.assertEqual(task_updates[-1]["status"], "completed")
         self.assertEqual(task_updates[-1]["result"]["pin_drafts_present"], 2)
@@ -209,7 +209,9 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             "SUPABASE_SECRET_KEY": "sb_secret_test",
         }, clear=False), \
              patch.object(worker, "db", side_effect=[
-                 [{"product_title": "dog beds"}], [], [{"id": "media-1"}],
+                 [{"product_title": "dog beds"}],
+                 [{"alt_text": "Photo: Used by Creator (CC0; license); source https://example.test/used"}],
+                 [], [{"id": "media-1"}],
              ]), \
              patch.object(worker, "find_openverse_photo", return_value={
                  "content": b"photo", "title": "Dog on pet bed", "creator": "Creator",
@@ -224,7 +226,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             )
 
         self.assertTrue(result.endswith("/candidate-1/pin-1.png"))
-        photo_search.assert_called_once_with("dog beds", variant=3)
+        photo_search.assert_called_once_with("dog beds", variant=3, exclude_urls=["https://example.test/used"])
 
     def test_unapproved_opportunity_does_not_create_pins(self):
         writes = []
