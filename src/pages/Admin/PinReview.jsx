@@ -608,6 +608,7 @@ export default function PinReview() {
           <label className="mt-3 block text-sm font-semibold text-stone-700">Main reason
             <select value={rejectCategory} onChange={(event) => setRejectCategory(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3">
               <option>Graphic or layout is not good enough</option>
+              <option>Photo is awkward, obscured, or unrelated</option>
               <option>Text is hard to read or poorly arranged</option>
               <option>Title or description is weak</option>
               <option>Wrong product or topic</option>
