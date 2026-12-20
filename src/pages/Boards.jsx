@@ -55,16 +55,22 @@ export default function Boards() {
       setLoading(false);
     }
     load();
+    let refreshTimer;
+    const scheduleRefresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(load, 350);
+    };
     const channel = supabase.channel("jrc-finds-board-page-" + (slug || "directory"))
       .on("postgres_changes", {
         event: "*", schema: "public", table: "agent_board_settings",
-      }, load)
+      }, scheduleRefresh)
       .on("postgres_changes", {
         event: "*", schema: "public", table: "pinterest_pins",
-      }, () => { if (slug) load(); })
+      }, () => { if (slug) scheduleRefresh(); })
       .subscribe();
     return () => {
       active = false;
+      window.clearTimeout(refreshTimer);
       supabase.removeChannel(channel);
     };
   }, [slug]);
