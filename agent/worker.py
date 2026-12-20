@@ -2382,6 +2382,18 @@ def ensure_scheduled_pinterest_trends_scan() -> None:
     recent = db("agent_research_runs", "GET", None,
         "select=id&run_type=eq.pinterest_trends_scan&status=eq.completed&created_at=gte."
         + urllib.parse.quote(since, safe=":") + "&limit=1")
+    latest_completed = db("agent_research_runs", "GET", None,
+        "select=id,metrics&run_type=eq.pinterest_trends_scan&status=eq.completed"
+        "&order=created_at.desc&limit=1") or []
+    latest_metrics = (latest_completed[0].get("metrics") or {}) if latest_completed else {}
+    keyword_error_needs_compatible_rescan = (
+        any(item.get("source") == "Pinterest trending keywords"
+            for item in (latest_metrics.get("source_errors") or []) if isinstance(item, dict))
+        and not latest_metrics.get("source_skips")
+    )
+    if keyword_error_needs_compatible_rescan:
+        # Re-run once with the new opt-in policy instead of waiting a full day.
+        recent = []
     retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
     recent_failure = db("agent_research_runs", "GET", None,
         "select=id&run_type=eq.pinterest_trends_scan&status=eq.failed&created_at=gte."
