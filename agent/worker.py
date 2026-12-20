@@ -1992,7 +1992,7 @@ def ensure_daily_topic_pin_generation() -> dict:
         "select=pin_id,metrics,period_end&period_end=gte." + lookback + "&order=pin_id.asc,period_end.asc",
         max_rows=10000,
     )
-    active = choose_active_topics(opportunities, pins, analytics, max_topics=200)
+    active = choose_active_topics(opportunities, pins, analytics, max_topics=500)
     queued = 0
     for topic in active:
         if topic.get("market_stage") == "fading":
