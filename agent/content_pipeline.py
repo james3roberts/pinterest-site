@@ -7,6 +7,13 @@ from difflib import SequenceMatcher
 from board_strategy import board_for_topic
 
 CATEGORY_CHECKS = {
+    "wallets": ("card capacity and slot layout", "overall dimensions and pocket fit", "material and edge construction", "closure and access style", "wear, care, and everyday carry needs"),
+    "eyewear": ("frame fit and face measurements", "lens material and stated protection rating", "lens tint and intended light conditions", "hinge and frame construction", "case, cleaning, and care requirements"),
+    "food_storage": ("container capacity and dimensions", "lid fit and sealing design", "food-contact material details", "microwave, freezer, and dishwasher guidance", "set quantity and cost per container"),
+    "home_fragrance": ("fragrance format and ingredients", "room size and scent strength preferences", "wax, wick, and container details", "burn-time or use-life claims on the label", "care and fire-safety instructions"),
+    "keychains": ("attachment style and hardware", "material and finish", "size, weight, and pocket fit", "personalization and engraving options", "durability and care"),
+    "hair_tools": ("heat settings and control range", "barrel or plate size and styling needs", "voltage, plug, and cord compatibility", "attachments and cleaning requirements", "heat-safety features and warranty"),
+    "headwear": ("head measurement and adjustability", "material, lining, and warmth", "brim shape and coverage", "care and cleaning instructions", "season and intended activity"),
     "bags": ("capacity and dimensions", "compartment layout", "materials and insulation", "cleaning and care", "carrying comfort"),
     "footwear": ("fit and available widths", "cushioning and support", "traction for the intended surface", "materials and breathability", "care and expected use"),
     "pets": ("pet size and sleeping style", "support and shape", "cover removal and cleaning", "materials and durability", "available sizes"),
@@ -84,12 +91,36 @@ def is_usable_daily_pin_draft(draft: dict) -> bool:
         return False
     if not is_usable_market_term(title) or not is_usable_market_term(description):
         return False
+    market_term = str(angle).split(" — ", 1)[-1]
+    market_words = set(re.findall(r"[a-z0-9]+", market_term.casefold()))
+    market_words -= {"the", "for", "and", "with", "from", "your", "best", "cheap", "under"}
+    title_words = set(re.findall(r"[a-z0-9]+", title.casefold()))
+    description_words = set(re.findall(r"[a-z0-9]+", description.casefold()))
+    if market_words and (
+        not market_words.intersection(title_words)
+        or not market_words.intersection(description_words)
+    ):
+        return False
     if title.casefold() in description.casefold():
         return False
     return True
 
 def category_checks(topic: str) -> tuple[str, ...]:
     value = topic.casefold()
+    if any(term in value for term in ("wallet", "wallets", "card case", "card holder")):
+        return CATEGORY_CHECKS["wallets"]
+    if any(term in value for term in ("glasses", "sunglasses", "eyewear")):
+        return CATEGORY_CHECKS["eyewear"]
+    if any(term in value for term in ("food storage", "food container", "storage container")):
+        return CATEGORY_CHECKS["food_storage"]
+    if any(term in value for term in ("home fragrance", "candles", "candle", "wax melts")):
+        return CATEGORY_CHECKS["home_fragrance"]
+    if any(term in value for term in ("keychain", "key ring")):
+        return CATEGORY_CHECKS["keychains"]
+    if any(term in value for term in ("hair tool", "hair tools", "curling iron", "hair dryer", "straightener", "styling brush")):
+        return CATEGORY_CHECKS["hair_tools"]
+    if any(term in value for term in ("headwear", "hat", "hats", "beanie", "cap")):
+        return CATEGORY_CHECKS["headwear"]
     if any(term in value for term in ("toothpaste", "toothbrush", "toothbrushes", "floss", "mouthwash", "oral care", "dental care")):
         return CATEGORY_CHECKS["oral_care"]
     if any(term in value for term in ("deodorant", "razor", "razors", "shaver", "shavers", "shaving", "toiletries", "hygiene", "body wash", "soap", "cotton swab", "cotton pad", "wipes", "hairbrush", "comb")):
@@ -358,6 +389,43 @@ def daily_title_templates(checks: tuple[str, ...]) -> list[tuple[str, str, str]]
             ("Care check", "{term}: Materials, Fit, and Cleaning", "Compare {a}, {d}, and {e}, and verify the manufacturer's care instructions."),
         ],
     });
+    specialized.update({
+        "card capacity and slot layout": [
+            ("Carry fit", "{term}: Card Slots, Size, and Everyday Carry", "Compare {a}, {b}, and {c}; check how the wallet fits the cards and cash you actually carry."),
+            ("Material check", "What to Compare When Choosing {term}", "Review {c}, {d}, and {e}; check stitching, edges, closures, and everyday wear."),
+            ("Slim profile", "{term}: Compare Capacity Without Extra Bulk", "Check {a}, {b}, and {d} against your pocket space and daily carry needs."),
+        ],
+        "frame fit and face measurements": [
+            ("Fit first", "{term}: Frame Fit and Lens Details to Check", "Compare {a}, {b}, and {c}; check the frame measurements against a pair that already fits."),
+            ("Lens check", "Choosing {term}: Lens, Tint, and Use", "Review {b}, {c}, and {d}; verify any protection rating on the exact product label."),
+            ("Build check", "{term}: Hinges, Materials, and Everyday Care", "Compare {a}, {d}, and {e} before choosing a frame for regular use."),
+        ],
+        "container capacity and dimensions": [
+            ("Size check", "{term}: Capacity, Lid Fit, and Storage", "Compare {a}, {b}, and {c}; measure your shelf or fridge space before choosing."),
+            ("Material check", "What to Check Before Buying {term}", "Review {b}, {c}, and {d}; verify the manufacturer's temperature and cleaning guidance."),
+            ("Set value", "{term}: Compare Set Size and Cost per Container", "Check {a}, {d}, and {e}; compare the usable sizes rather than the piece count alone."),
+        ],
+        "fragrance format and ingredients": [
+            ("Scent fit", "{term}: Format, Scent Strength, and Room Size", "Compare {a}, {b}, and {c}; match the format and scent strength to the room and your preferences."),
+            ("Label check", "What to Check on {term} Labels", "Review {a}, {c}, and {e}; follow the exact product's use and safety instructions."),
+            ("Value check", "{term}: Compare Size and Use Life", "Compare {b}, {c}, and {d}; check stated burn-time or use-life details on the label."),
+        ],
+        "attachment style and hardware": [
+            ("Hardware check", "{term}: Attachment, Size, and Durability", "Compare {a}, {b}, and {c}; check that the attachment suits the keys, bag, or item you will use."),
+            ("Personalization", "Choosing {term}: Finish and Personalization", "Review {b}, {c}, and {d}; check engraving or personalization limits before ordering."),
+            ("Everyday carry", "{term}: What to Compare for Daily Use", "Check {a}, {c}, and {e} for comfort, wear, and practical everyday use."),
+        ],
+        "heat settings and control range": [
+            ("Heat controls", "{term}: Heat Settings, Attachments, and Fit", "Compare {a}, {b}, and {c}; choose controls and attachments that match the styling tasks you do."),
+            ("Compatibility", "What to Check Before Buying {term}", "Review {b}, {c}, and {d}; verify voltage and plug compatibility for your location."),
+            ("Safety and care", "{term}: Cleaning, Heat Safety, and Warranty", "Check {a}, {d}, and {e}; read the manufacturer's heat-safety and care guidance."),
+        ],
+        "head measurement and adjustability": [
+            ("Fit first", "{term}: Size, Adjustability, and Material", "Compare {a}, {b}, and {c}; use the size guide and adjustment range before choosing."),
+            ("Seasonal use", "Choosing {term} for Your Weather and Routine", "Review {b}, {c}, and {e} for the conditions and activity you have in mind."),
+            ("Care check", "{term}: Materials, Fit, and Care", "Check {a}, {c}, and {d}; follow the care instructions for the exact material."),
+        ],
+    })
     return specialized.get(first, [
         ("Quick reference", "Before You Choose {term}: 3 Things to Think About", "Save this quick reference for {term}. Compare {a}, {b}, and {c} before deciding."),
         ("Planning checklist", "A Simple {term} Checklist to Save for Later", "Use this {term} checklist: define what matters, compare {a}, and check {b}."),
