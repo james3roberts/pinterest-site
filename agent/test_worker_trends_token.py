@@ -221,7 +221,7 @@ class PinterestTrendsTokenTests(unittest.TestCase):
             "source_skips": [],
         }}]
         def fake_db(table, method="GET", payload=None, query=""):
-            if table == "agent_research_runs" and "select=id&run_type=eq.pinterest_trends_scan" in query:
+            if table == "agent_research_runs" and "select=id&run_type=eq.pinterest_trends_scan" in query and "status=eq.completed" in query:
                 return [{"id": "recent-run"}]
             if table == "agent_research_runs" and "select=id,metrics" in query:
                 return latest
