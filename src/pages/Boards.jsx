@@ -55,7 +55,18 @@ export default function Boards() {
       setLoading(false);
     }
     load();
-    return () => { active = false; };
+    const channel = supabase.channel("jrc-finds-board-page-" + (slug || "directory"))
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_board_settings",
+      }, load)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "pinterest_pins",
+      }, () => { if (slug) load(); })
+      .subscribe();
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
   }, [slug]);
 
   if (loading) {
