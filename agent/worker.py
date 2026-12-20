@@ -939,6 +939,18 @@ def process_topic_pin_drafts(task: dict) -> None:
         family = normalize_market_family(
             str(opportunity.get("opportunity_title") or ""), str(opportunity.get("niche") or "")
         )
+        if not family:
+            result = {
+                "opportunity_id": opportunity_id, "topic": opportunity["opportunity_title"],
+                "pin_drafts_created": 0, "pin_drafts_present": 0,
+                "skipped": True, "skip_reason": "unclassified_product_family",
+                "product_family": None,
+            }
+            db("agent_tasks", "PATCH", {
+                "status": "completed", "result": result, "completed_at": now(), "error_message": None,
+            }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
+            log(task["id"], "pinterest_topic_batch_skipped_unclassified_family", result)
+            return
         if family:
             active_opportunities = db_all(
                 "agent_opportunities",
