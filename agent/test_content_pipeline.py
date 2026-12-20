@@ -59,6 +59,20 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertIn("paddle weight and grip", category_checks("pickleball paddles"))
 
 
+    def test_daily_topic_batch_supports_ten_distinct_drafts(self):
+        drafts = build_daily_topic_pin_drafts(
+            "walking shoes",
+            related_searches=[
+                "wide walking shoes", "waterproof walking shoes", "walking shoes for travel"
+            ],
+            max_drafts=10,
+            production_date="2026-12-20",
+        )
+        self.assertEqual(len(drafts), 10)
+        self.assertEqual(len({row["title"] for row in drafts}), 10)
+        self.assertTrue(all(row["pin_type"] == "informational" for row in drafts))
+        self.assertTrue(all(row["destination_url"] is None for row in drafts))
+
     def test_pin_rejection_feedback_shortens_copy_and_prioritizes_stronger_titles(self):
         feedback = [
             {"reason_category": "Text is hard to read or poorly arranged"},
