@@ -86,6 +86,30 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertIn("cost per sheet", " ".join(printer))
         self.assertNotEqual(tableware, category_checks("office notebooks"))
 
+
+    def test_daily_headlines_match_the_actual_consumer_market(self):
+        oral = build_daily_topic_pin_drafts(
+            "toothpaste", max_drafts=4, production_date="2026-12-20"
+        )
+        filters = build_daily_topic_pin_drafts(
+            "coffee filters", max_drafts=3, production_date="2026-12-20"
+        )
+        printer = build_daily_topic_pin_drafts(
+            "printer paper", max_drafts=3, production_date="2026-12-20"
+        )
+        self.assertTrue(any("label" in row["title"].lower() for row in oral))
+        self.assertTrue(any("brewer" in row["title"].lower() or "coffee maker" in row["title"].lower() for row in filters))
+        self.assertTrue(any("printer compatibility" in row["title"].lower() for row in printer))
+
+    def test_daily_headlines_remain_within_pinterest_copy_limits(self):
+        for topic in ("paper towels", "dog beds", "car dashcam", "garden tools"):
+            drafts = build_daily_topic_pin_drafts(
+                topic, max_drafts=10, production_date="2026-12-20"
+            )
+            self.assertTrue(all(len(row["title"]) <= 100 for row in drafts))
+            self.assertTrue(all(len(row["description"]) <= 500 for row in drafts))
+            self.assertEqual(len({row["title"] for row in drafts}), len(drafts))
+
     def test_daily_topic_batch_supports_ten_distinct_drafts(self):
         drafts = build_daily_topic_pin_drafts(
             "walking shoes",
