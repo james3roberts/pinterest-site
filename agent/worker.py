@@ -821,12 +821,13 @@ def remaining_board_daily_pin_budget(board_name: str, daily_target: int) -> int:
     from zoneinfo import ZoneInfo
     local_now = datetime.now(ZoneInfo(os.getenv("JRC_TIMEZONE", "America/Denver")))
     day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
-    rows = db(
-        "pinterest_pins", "GET", None,
+    rows = db_all(
+        "pinterest_pins",
         "select=id,status,published_at,manual_published_at&board_name=eq."
         + urllib.parse.quote(str(board_name), safe="")
-        + "&pin_type=eq.informational&limit=5000",
-    ) or []
+        + "&pin_type=eq.informational",
+        max_rows=10000,
+    )
     published_today = 0
     ready_inventory = 0
     ready_statuses = {"draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown"}
@@ -1933,11 +1934,12 @@ def ensure_daily_topic_pin_generation() -> dict:
     production_date = local_now.date().isoformat()
     day_start_utc = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
     lookback = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
-    opportunities = db(
-        "agent_opportunities", "GET", None,
+    opportunities = db_all(
+        "agent_opportunities",
         "select=id,opportunity_title,niche,status,score,score_explanation,last_seen_at"
-        "&status=in.(discovered,approved)&order=score.desc&limit=1000",
-    ) or []
+        "&status=in.(discovered,approved)&order=score.desc",
+        max_rows=10000,
+    )
     if not opportunities:
         print(f"[{now()}] Informational scheduler: no active market opportunities found")
         return {"topics_considered": 0, "tasks_queued": 0}
@@ -1955,15 +1957,17 @@ def ensure_daily_topic_pin_generation() -> dict:
         return {"topics_considered": len(opportunities), "tasks_queued": 0,
                 "reason": "The daily informational Pin capacity has been reached."}
 
-    pins = db(
-        "pinterest_pins", "GET", None,
+    pins = db_all(
+        "pinterest_pins",
         "select=id,opportunity_id,status,pin_type&opportunity_id=not.is.null"
-        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)&limit=5000",
-    ) or []
-    analytics = db(
-        "pinterest_pin_analytics", "GET", None,
-        "select=pin_id,metrics,period_end&period_end=gte." + lookback + "&limit=5000",
-    ) or []
+        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)",
+        max_rows=10000,
+    )
+    analytics = db_all(
+        "pinterest_pin_analytics",
+        "select=pin_id,metrics,period_end&period_end=gte." + lookback,
+        max_rows=10000,
+    )
     active = choose_active_topics(opportunities, pins, analytics, max_topics=200)
     queued = 0
     for topic in active:
