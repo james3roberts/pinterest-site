@@ -1500,7 +1500,7 @@ def render_pin_png(title: str, angle: str, variant: int, photo_bytes: bytes = b"
     return render_premium_pin(title, angle, variant, photo_bytes)
 
 
-def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo: bool = False) -> str:
+def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo: bool = False, require_photo: bool = False) -> str:
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not key:
@@ -1514,9 +1514,8 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
         opportunity_rows = db("agent_opportunities", "GET", None,
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
-    # External photo search is optional. If Openverse is rate-limited,
-    # unavailable, or returns no suitable licensed image, render the original
-    # topic-specific vector artwork locally instead of failing the Pin batch.
+    # Prefer licensed, product-relevant photos. Production can require a
+    # real photo so generic vector artwork never reaches the approval queue.
     photo_query = topic_name or pin.get("title") or ""
     photo = None
     if allow_photo:
@@ -1540,7 +1539,11 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
                 photo_query, variant=variant, exclude_urls=used_photo_urls
             )
         except Exception as exc:
-            print(f"[{now()}] Optional photo lookup unavailable for {photo_query!r}; using original artwork: {exc}")
+            print(f"[{now()}] Optional photo lookup unavailable for {photo_query!r}: {exc}")
+            if require_photo:
+                raise
+    if require_photo and not photo:
+        raise OpenverseImageError(f"No suitable licensed photo found for {photo_query!r}; refusing to create a generic illustration.")
     photo_bytes = (photo or {}).get("content") or b""
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo_bytes)
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
@@ -1633,7 +1636,11 @@ def process_pin_render(task: dict) -> None:
             pins = [row for row in all_owner_pins if not row.get("image_url")]
         rendered = 0
         for index, pin in enumerate(pins):
-            public_url = upload_pin_asset(owner_id, pin, variant_offset + index, allow_photo=False)
+            require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
+            public_url = upload_pin_asset(
+                owner_id, pin, variant_offset + index,
+                allow_photo=True, require_photo=require_photo,
+            )
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": public_url},
                 "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
