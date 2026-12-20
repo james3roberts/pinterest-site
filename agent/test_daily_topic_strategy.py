@@ -281,3 +281,32 @@ class PinterestMomentumMarketFamilyTests(unittest.TestCase):
         for topic, expected in cases.items():
             with self.subTest(topic=topic):
                 self.assertEqual(normalize_market_family(topic), expected)
+
+
+class PinterestMomentumPriorityTests(unittest.TestCase):
+    def test_positive_pinterest_outbound_click_signal_can_outrank_higher_generic_score(self):
+        opportunities = [
+            {"id": "autocomplete", "opportunity_title": "Best dog beds washable",
+             "niche": "Pets", "status": "approved", "score": 56.8},
+            {"id": "pinterest", "opportunity_title": "Best wallets and card cases",
+             "niche": "Fashion & Accessories", "status": "approved", "score": 33.2,
+             "score_explanation": {
+                 "pinterest_category_outbound_click_mom_pct": 28.0,
+                 "pinterest_outbound_click_evidence_count": 1,
+             }},
+        ]
+        result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
+        self.assertEqual(result[0]["id"], "pinterest")
+        self.assertGreater(result[0]["pinterest_market_adjustment"], 0)
+
+    def test_negative_pinterest_click_momentum_does_not_receive_positive_bonus(self):
+        opportunities = [{
+            "id": "declining-clicks", "opportunity_title": "Sunglasses",
+            "niche": "Fashion", "status": "approved", "score": 40,
+            "score_explanation": {
+                "pinterest_category_outbound_click_mom_pct": -24.0,
+                "pinterest_outbound_click_evidence_count": 1,
+            },
+        }]
+        result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
+        self.assertLess(result[0]["pinterest_market_adjustment"], 0)
