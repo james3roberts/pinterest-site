@@ -72,6 +72,15 @@ SEED_QUERIES = (
     "best inexpensive replacement parts and accessories",
     "best affordable hobby supplies", "best budget party supplies",
     "best everyday carry accessories", "best small organization products",
+    # Everyday replenishment markets: low-cost items people replace regularly.
+    "best oral care products", "best toothpaste and toothbrushes",
+    "best personal hygiene products", "best toiletries under $15",
+    "best deodorants", "best shaving accessories", "best hair brushes and combs",
+    "best bathroom essentials", "best shower and bath accessories",
+    "best household consumables", "best paper towels and tissues",
+    "best trash bags and liners", "best dishwashing supplies",
+    "best sponges and scrubbers", "best laundry supplies under $20",
+    "best food wraps and storage bags", "best disposable household supplies",
 )
 
 OUTLIER_SEED_QUERIES = frozenset({
