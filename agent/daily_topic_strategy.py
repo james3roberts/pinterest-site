@@ -15,6 +15,15 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
     value = re.sub(r"[^a-z0-9]+", " ", f"{topic or ''} {niche or ''}".casefold()).strip()
     rules = (
         # Specific product families must precede broad gift terminology.
+        # Pinterest shopping categories with strong current outbound-click momentum.
+        ("wallets & card cases", ("wallet", "wallets", "card case", "card cases", "card holder", "card holders")),
+        ("eyewear", ("glasses", "sunglasses", "eyewear")),
+        ("food storage", ("food storage", "food container", "food containers", "storage container", "storage containers")),
+        ("home fragrance", ("home fragrance", "home fragrances", "candles", "candle", "scented candles", "wax melts")),
+        ("keychains", ("keychain", "keychains", "key ring", "key rings")),
+        ("hair tools", ("hair tool", "hair tools", "curling iron", "hair dryer", "straightener", "styling brush")),
+        ("bags & luggage", ("luggage", "suitcase", "suitcases", "duffel bag", "duffel bags", "tote bag", "tote bags")),
+        ("headwear", ("headwear", "hat", "hats", "beanie", "beanies", "cap", "caps")),
         ("cycling accessories", ("cycling accessory", "cycling accessories", "bike accessory", "bike accessories")),
         ("kids toys", ("kids toy", "kids toys", "children toy", "children toys")),
         ("books & learning", ("book for learning", "books for learning", "stock market book", "stock market books")),
