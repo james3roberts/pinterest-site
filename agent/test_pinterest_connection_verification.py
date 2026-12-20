@@ -5,7 +5,7 @@ import verify_pinterest_connection as verify
 
 
 class PinterestConnectionVerificationTests(unittest.TestCase):
-    def test_collects_all_three_category_rankings_details_and_keywords(self):
+    def test_collects_category_rankings_details_featured_topics_and_keywords(self):
         categories = {
             "ENGAGEMENT": [{"product_category": "DOG_BEDS"}],
             "OUTBOUND_CLICK": [{"product_category": "DOG_BEDS"}, {"product_category": "WOMENS_SHOES"}],
@@ -20,6 +20,9 @@ class PinterestConnectionVerificationTests(unittest.TestCase):
             patch.object(verify, "fetch_trending_product_categories",
                          side_effect=lambda region, engagement_type: categories[engagement_type]),
             patch.object(verify, "fetch_product_category_details", return_value=details) as detail_call,
+            patch.object(verify, "fetch_featured_topics",
+                         return_value=[{"title": "Winter outfits"}]),
+            patch.object(verify, "fetch_featured_topics", return_value=[]),
             patch.object(verify, "fetch_trending_keywords",
                          return_value={"trends": [{"keyword": "gift ideas"}]}),
         ):
@@ -30,6 +33,9 @@ class PinterestConnectionVerificationTests(unittest.TestCase):
         self.assertEqual(report["related_searches"], ["orthopedic dog bed", "washable dog bed"])
         self.assertEqual(report["keyword_count"], 1)
         self.assertEqual(report["top_keywords"], ["gift ideas"])
+        self.assertEqual(report["featured_topic_count"], 1)
+        self.assertEqual(report["top_featured_topics"], ["Winter outfits"])
+        self.assertIn("featured topics", report["successful_checks"])
         self.assertEqual(detail_call.call_args.args[0], ["DOG_BEDS", "WOMENS_SHOES"])
 
     def test_partial_endpoint_failure_does_not_discard_successful_results(self):
@@ -51,6 +57,8 @@ class PinterestConnectionVerificationTests(unittest.TestCase):
             patch.object(verify, "get_pinterest_trends_access_token", return_value="test-token"),
             patch.object(verify, "fetch_trending_product_categories",
                          side_effect=RuntimeError("403 denied")),
+            patch.object(verify, "fetch_featured_topics",
+                         side_effect=RuntimeError("401 expired")),
             patch.object(verify, "fetch_trending_keywords",
                          side_effect=RuntimeError("401 expired")),
         ):
