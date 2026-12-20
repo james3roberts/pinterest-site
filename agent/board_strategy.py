@@ -142,6 +142,12 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:bags and luggage|luggage|suitcases?|duffel bags?|tote bags?)\b", value):
         target = "Travel Organizers & Accessories"
         rationale = "Bags and luggage are grouped with travel accessories rather than assigned a new board per bag type."
+    elif re.search(r"\b(?:jewelry|jewellery|charms?|pendants?|watches?)\b", value):
+        target = "Fashion & Everyday Accessories"
+        rationale = "Jewelry and small accessories share one stable fashion board."
+    elif re.search(r"\b(?:coffee cups?|tea cups?|mugs?|drinkware)\b", value):
+        target = "Food & Drink Accessories"
+        rationale = "Cups and drinkware are grouped with everyday food and beverage accessories."
     elif re.search(r"\b(?:gift|gifts|present|stocking stuffer)\b", value):
         if re.search(r"\b(?:women|woman|mom|mother|wife|her)\b", value):
             target = "Gift Ideas for Women"
