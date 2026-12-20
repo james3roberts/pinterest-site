@@ -125,6 +125,25 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         self.assertEqual({item["id"] for item in result}, {"shoes", "seniors", "wide"})
 
 
+    def test_high_impression_market_without_saves_gets_a_retest_instead_of_exclusion(self):
+        opportunities = [{
+            "id": "quiet-market", "opportunity_title": "Reusable food storage bags",
+            "niche": "Kitchen", "status": "approved", "score": 70,
+        }]
+        pins = [{"id": "pin-quiet", "opportunity_id": "quiet-market"}]
+        analytics = [{
+            "pin_id": "pin-quiet", "period_end": "2026-12-19",
+            "metrics": {"IMPRESSION": 1800, "SAVE": 0, "OUTBOUND_CLICK": 0},
+        }]
+
+        result = choose_active_topics(opportunities, pins, analytics)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["id"], "quiet-market")
+        self.assertEqual(result[0]["daily_target"], 1)
+        self.assertEqual(result[0]["engagement_status"], "low_engagement_retest")
+        self.assertLess(result[0]["combined_score"], result[0]["base_score"] + 8)
+
     def test_declining_market_is_classified_as_fading(self):
         opportunities = [{
             "id": "fading", "opportunity_title": "Old product trend",
