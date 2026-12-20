@@ -14,6 +14,7 @@ import sys
 
 from worker import get_pinterest_trends_access_token, load_env
 from pinterest_trends import (
+    fetch_featured_topics,
     fetch_product_category_details,
     fetch_trending_keywords,
     fetch_trending_product_categories,
@@ -30,6 +31,8 @@ def collect_live_report() -> dict:
         "details_count": 0,
         "related_searches": [],
         "keyword_count": 0,
+        "featured_topic_count": 0,
+        "top_featured_topics": [],
         "successful_checks": [],
         "errors": [],
     }
@@ -77,6 +80,21 @@ def collect_live_report() -> dict:
                 "source": "shopping category details",
                 "error": str(exc)[:500],
             })
+
+    try:
+        featured = fetch_featured_topics(region="US", interest="ALL")
+        report["featured_topic_count"] = len(featured)
+        report["top_featured_topics"] = [
+            str(row.get("title") or "").strip()
+            for row in featured[:5]
+            if isinstance(row, dict) and row.get("title")
+        ]
+        report["successful_checks"].append("featured topics")
+    except Exception as exc:
+        report["errors"].append({
+            "source": "featured topics",
+            "error": str(exc)[:500],
+        })
 
     try:
         keywords = fetch_trending_keywords(
@@ -135,6 +153,9 @@ def main() -> int:
     print(f"Category detail records: {report['details_count']}")
     if report["related_searches"]:
         print("Related searches: " + ", ".join(report["related_searches"][:10]))
+    print(f"Featured topics: {report['featured_topic_count']}")
+    if report["top_featured_topics"]:
+        print("Top featured topics: " + ", ".join(report["top_featured_topics"]))
     print(f"Growing keyword trends: {report['keyword_count']}")
     if report.get("top_keywords"):
         print("Top growing keywords: " + ", ".join(report["top_keywords"][:10]))
