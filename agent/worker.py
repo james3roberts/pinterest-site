@@ -1006,12 +1006,17 @@ def remaining_daily_commercial_pin_budget() -> int:
 
 
 def remaining_informational_pin_budget() -> int:
-    """Return the remaining daily allowance for useful, linkless save-first Pins."""
+    """Return the remaining daily allowance for useful, linkless save-first Pins.
+
+    The default is intentionally large enough to serve multiple independent
+    boards. Operators can lower it for resource control; the hard safety ceiling
+    prevents a bad environment value from creating an unbounded daily batch.
+    """
     try:
-        configured_limit = int(os.getenv("INFO_PIN_DAILY_LIMIT", "10"))
+        configured_limit = int(os.getenv("INFO_PIN_DAILY_LIMIT", "40"))
     except (TypeError, ValueError):
-        configured_limit = 10
-    return max(0, min(10, configured_limit) - _daily_pin_created_count("informational"))
+        configured_limit = 40
+    return max(0, min(100, configured_limit) - _daily_pin_created_count("informational"))
 
 
 
