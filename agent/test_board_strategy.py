@@ -59,6 +59,21 @@ class BoardStrategyTests(unittest.TestCase):
                 self.assertEqual(board_plan_for_topic(topic)["action"], "CREATE PUBLIC BOARD")
 
 
+
+    def test_specific_paper_and_food_storage_terms_prevent_broad_keyword_misrouting(self):
+        cases = {
+            "construction paper": "Office & School Essentials",
+            "printer paper for construction plans": "Office & School Essentials",
+            "copy paper": "Office & School Essentials",
+            "food storage containers": "Food & Drink Accessories",
+            "meal prep containers": "Food & Drink Accessories",
+            "lunch containers": "Food & Drink Accessories",
+        }
+        for topic, expected in cases.items():
+            with self.subTest(topic=topic):
+                self.assertEqual(board_for_topic(topic), expected)
+
+
     def test_pet_and_outdoor_sports_submarkets_get_separate_boards(self):
         cases = {
             "dog toys": "Pet Toys & Enrichment",
