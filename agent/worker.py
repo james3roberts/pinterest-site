@@ -848,7 +848,7 @@ def process_topic_pin_drafts(task: dict) -> None:
         board_setting = ensure_board_setting(board_name)
         board_daily_target = max(0, min(10, int(board_setting.get("daily_target") or 0)))
         requested_value = options.get("daily_target")
-        requested_target = max(0, min(5, int(requested_value if requested_value is not None else board_daily_target)))
+        requested_target = max(0, min(10, int(requested_value if requested_value is not None else board_daily_target)))
         board_remaining = remaining_board_daily_pin_budget(board_name, board_daily_target)
         daily_target = min(
             requested_target,
