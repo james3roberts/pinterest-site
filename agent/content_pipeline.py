@@ -14,6 +14,7 @@ CATEGORY_CHECKS = {
     "keychains": ("attachment style and hardware", "material and finish", "size, weight, and pocket fit", "personalization and engraving options", "durability and care"),
     "hair_tools": ("heat settings and control range", "barrel or plate size and styling needs", "voltage, plug, and cord compatibility", "attachments and cleaning requirements", "heat-safety features and warranty"),
     "headwear": ("head measurement and adjustability", "material, lining, and warmth", "brim shape and coverage", "care and cleaning instructions", "season and intended activity"),
+    "jewelry": ("metal type and material details", "size, length, and fit", "clasp and fastening style", "finish, plating, and care", "allergy and sensitivity information from the seller"),
     "bags": ("capacity and dimensions", "compartment layout", "materials and insulation", "cleaning and care", "carrying comfort"),
     "footwear": ("fit and available widths", "cushioning and support", "traction for the intended surface", "materials and breathability", "care and expected use"),
     "pets": ("pet size and sleeping style", "support and shape", "cover removal and cleaning", "materials and durability", "available sizes"),
@@ -121,6 +122,8 @@ def category_checks(topic: str) -> tuple[str, ...]:
         return CATEGORY_CHECKS["hair_tools"]
     if any(term in value for term in ("headwear", "hat", "hats", "beanie", "cap")):
         return CATEGORY_CHECKS["headwear"]
+    if any(term in value for term in ("jewelry", "jewellery", "charms", "charm", "pendant", "watch", "watches")):
+        return CATEGORY_CHECKS["jewelry"]
     if any(term in value for term in ("toothpaste", "toothbrush", "toothbrushes", "floss", "mouthwash", "oral care", "dental care")):
         return CATEGORY_CHECKS["oral_care"]
     if any(term in value for term in ("deodorant", "razor", "razors", "shaver", "shavers", "shaving", "toiletries", "hygiene", "body wash", "soap", "cotton swab", "cotton pad", "wipes", "hairbrush", "comb")):
