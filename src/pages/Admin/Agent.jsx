@@ -159,9 +159,9 @@ export default function Agent() {
       <div className="mx-auto max-w-7xl space-y-6 px-5 py-8">
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl border border-stone-200 bg-white p-5"><p className="text-sm text-stone-500">Recent signals shown</p><p className="mt-1 text-3xl font-bold">{researchItems.length}</p></div>
-          <div className="rounded-xl border border-stone-200 bg-white p-5"><p className="text-sm text-stone-500">Opportunities tracked</p><p className="mt-1 text-3xl font-bold">{opportunities.length}</p></div>
-          <div className="rounded-xl border border-stone-200 bg-white p-5"><p className="text-sm text-stone-500">Awaiting your review</p><p className="mt-1 text-3xl font-bold">{discovered}</p></div>
-          <div className="rounded-xl border border-stone-200 bg-white p-5"><p className="text-sm text-stone-500">Approved opportunities</p><p className="mt-1 text-3xl font-bold">{approved}</p></div>
+          <div className="rounded-xl border border-stone-200 bg-white p-5"><p className="text-sm text-stone-500">Opportunities shown</p><p className="mt-1 text-3xl font-bold">{opportunities.length}</p></div>
+          <div className="rounded-xl border border-stone-200 bg-white p-5"><p className="text-sm text-stone-500">Awaiting review (shown)</p><p className="mt-1 text-3xl font-bold">{discovered}</p></div>
+          <div className="rounded-xl border border-stone-200 bg-white p-5"><p className="text-sm text-stone-500">Approved (shown)</p><p className="mt-1 text-3xl font-bold">{approved}</p></div>
         </section>
 
         <section className="flex flex-col justify-between gap-4 rounded-xl border border-orange-200 bg-white p-5 sm:flex-row sm:items-center">
