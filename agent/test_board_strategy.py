@@ -74,6 +74,24 @@ class BoardStrategyTests(unittest.TestCase):
                 self.assertEqual(board_for_topic(topic), expected)
 
 
+
+    def test_vehicle_and_travel_products_are_not_captured_by_general_storage_rules(self):
+        cases = {
+            "car trunk organizer": "Automotive & Car Accessories",
+            "car phone mount": "Automotive & Car Accessories",
+            "vehicle storage accessories": "Automotive & Car Accessories",
+            "car seat covers": "Automotive & Car Accessories",
+            "bike storage rack": "Automotive & Car Accessories",
+            "packing cubes": "Travel Organizers & Accessories",
+            "travel toiletry bag organizer": "Travel Organizers & Accessories",
+            "suitcase organizers": "Travel Organizers & Accessories",
+            "bike lights": "Cycling Accessories",
+        }
+        for topic, expected in cases.items():
+            with self.subTest(topic=topic):
+                self.assertEqual(board_for_topic(topic), expected)
+
+
     def test_pet_and_outdoor_sports_submarkets_get_separate_boards(self):
         cases = {
             "dog toys": "Pet Toys & Enrichment",
