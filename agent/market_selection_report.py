@@ -58,9 +58,17 @@ def collect_report(db_all, db_call, family_limit: int) -> dict:
         "select=id,status,created_at,summary,metrics&run_type=eq.pinterest_trends_scan"
         "&order=created_at.desc&limit=1",
     ) or []
+    pinterest_items = []
+    if latest_scan:
+        pinterest_items = db_all(
+            "agent_research_items",
+            "select=source_name,headline,summary,metadata,opportunity_id&run_id=eq."
+            + str(latest_scan.get("id") or ""),
+            max_rows=2000,
+        )
     tasks = db_call(
         "agent_tasks", "GET", None,
-        "select=id,task_type,status,created_at,error_message,result"
+        "select=id,task_type,status,created_at,error_message,result,input"
         "&task_type=in.(pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync)"
         "&order=created_at.desc&limit=40",
     ) or []
@@ -72,6 +80,7 @@ def collect_report(db_all, db_call, family_limit: int) -> dict:
         "family_counts": family_counts,
         "active": active,
         "latest_scan": latest_scan[0] if latest_scan else None,
+        "pinterest_items": pinterest_items,
         "tasks": tasks,
         "family_limit": family_limit,
     }
@@ -150,10 +159,80 @@ def main() -> int:
     else:
         print("  No Pinterest Trends scan is recorded.")
 
+    print("\nPINTEREST MARKET SIGNALS — LATEST SCAN")
+    pinterest_items = report.get("pinterest_items") or []
+    category_items = [
+        item for item in pinterest_items
+        if (item.get("metadata") or {}).get("record_type") == "pinterest_shopping_category"
+    ]
+    related_items = [
+        item for item in pinterest_items
+        if str((item.get("metadata") or {}).get("record_type") or "").startswith("pinterest_")
+        and item not in category_items
+    ]
+    active_rank = {str(topic.get("id")): index for index, topic in enumerate(report["active"], 1)}
+    print(
+        f"  Pinterest shopping categories stored: {len(category_items)} | "
+        f"Pinterest related/featured/keyword records: {len(related_items)}"
+    )
+    if category_items:
+        def category_click(item):
+            metadata = item.get("metadata") or {}
+            metrics = metadata.get("metrics") or {}
+            outbound = metrics.get("OUTBOUND_CLICK") or {}
+            value = outbound.get("pct_change_mom")
+            if not isinstance(value, (int, float)):
+                value = ((metadata.get("metrics_highlights") or {}).get("outbound_clicks") or {}).get("pct_change_mom")
+            return value if isinstance(value, (int, float)) else float("-inf")
+        print("  Top Pinterest categories by outbound-click momentum:")
+        for item in sorted(category_items, key=category_click, reverse=True)[:15]:
+            metadata = item.get("metadata") or {}
+            metrics = metadata.get("metrics") or {}
+            outbound = metrics.get("OUTBOUND_CLICK") or {}
+            growth = category_click(item)
+            engagement = (metrics.get("ENGAGEMENT") or {}).get("pct_change_mom")
+            saves = (metrics.get("SAVE") or {}).get("pct_change_mom")
+            growth_label = f"{growth:+.1f}%" if growth != float("-inf") else "not supplied"
+            print(
+                f"    - {item.get('headline')}: outbound clicks {growth_label}; "
+                f"engagement={engagement if isinstance(engagement, (int, float)) else 'n/a'}; "
+                f"saves={saves if isinstance(saves, (int, float)) else 'n/a'}"
+            )
+    pinterest_opportunities = []
+    for opportunity in report["opportunities"]:
+        evidence = opportunity.get("evidence") or []
+        pinterest_evidence = [
+            row for row in evidence
+            if isinstance(row, dict) and str(row.get("source") or "").startswith("Pinterest")
+        ]
+        if pinterest_evidence:
+            pinterest_opportunities.append((opportunity, pinterest_evidence))
+    pinterest_opportunities.sort(
+        key=lambda pair: float((pair[0].get("score_explanation") or {}).get("pinterest_outbound_click_score") or 0),
+        reverse=True,
+    )
+    print(f"  Pinterest-evidenced active opportunities: {len(pinterest_opportunities)}")
+    if pinterest_opportunities:
+        print("  Pinterest-evidenced opportunities (highest category-click score first):")
+        for opportunity, evidence in pinterest_opportunities[:15]:
+            explanation = opportunity.get("score_explanation") or {}
+            rank = active_rank.get(str(opportunity.get("id")))
+            rank_label = f"rotation rank #{rank}" if rank else "not in current production rotation"
+            print(
+                f"    - {opportunity.get('opportunity_title')} | score={opportunity.get('score')} | "
+                f"category outbound-click MoM={explanation.get('pinterest_category_outbound_click_mom_pct', 'n/a')}% | "
+                f"click bonus={explanation.get('pinterest_outbound_click_score', 0)} | {rank_label}"
+            )
+    else:
+        print("  No currently active opportunity retains Pinterest evidence. Check scan-to-opportunity matching.")
+
     print("\nRECENT PIPELINE TASKS")
     for task in report["tasks"][:20]:
         result = task.get("result") if isinstance(task.get("result"), dict) else {}
         line = f"  - {task.get('task_type')}: {task.get('status')}"
+        task_input = task.get("input") if isinstance(task.get("input"), dict) else {}
+        if task.get("task_type") == "pinterest_trends_scan":
+            line += f" | requested keywords={task_input.get('include_keywords', 'default/operator setting')}"
         if task.get("task_type") == "product_scout" and result:
             line += (
                 f" | commercial ready={result.get('commercial_drafts_ready', 0)}"
