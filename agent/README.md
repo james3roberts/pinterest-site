@@ -6,7 +6,7 @@ The local Python worker is free to run. It uses the Python standard library plus
 - Maintains a rolling 30-day Pin plan at five commercial and two informational Pins per day, assigning a date, slot type, and position without approving or publishing anything.
 - Prioritizes explicitly approved Pin-publishing tasks as soon as valid Pinterest credentials are configured; publishing remains single-threaded and each Pin is confirmed before the next write.
 - Polls Supabase for Pinterest shopping-discovery scans, product-topic drafting, Pin-render tasks, and explicitly approved Pinterest publishing tasks; queues an official Pinterest discovery scan every 24 hours while the worker is online and OAuth is configured.
-- Uses Pinterest's official Trends API as the primary and only scheduled discovery source: growing Shopping Product Categories ranked separately by engagement, outbound clicks, and saves; category demographics, related searches, historical trend lines, and forecasts where available; plus growing Pinterest keywords.
+- Uses Google Trends RSS and Google Autocomplete for scheduled discovery without requiring Pinterest OAuth. When the read-only Pinterest Trends connection is configured, it supplements those sources with growing Shopping Product Categories ranked separately by engagement, outbound clicks, and saves; category demographics, related searches, historical trend lines, forecasts where available; and growing Pinterest keywords.
 - Retains all raw signals while applying a commercial-intent scorer with separate buyer-intent, product-fit, affiliate-fit, evidence-quality, and content-potential dimensions.
 - Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
 - Leaves affiliate-fit unknown until a real affiliate route is verified. Pinterest platform interest signals are never treated as proof of purchases, sales, or commission eligibility.
@@ -38,7 +38,7 @@ python3 -m unittest discover -s agent -p 'test_*.py' -v
 The tests cover product-intent qualification, category-only false positives, sports/broadcast exclusions, gift intent, and the rule that affiliate fit remains unverified until checked.
 
 ## Setup
-1. In Supabase SQL Editor, run the entire `supabase/setup_all.sql` file once. It contains migrations 001–012 in the correct order. This assumes the existing base schema migration `202611010001_initial_schema.sql` is already applied. Do not run the consolidated file and the twelve individual migrations both; the individual files remain the source-of-truth history.
+1. In Supabase SQL Editor, run the entire `supabase/setup_all.sql` file once. It includes the current agent migrations through `202612190004` in order. This assumes the existing base schema migration `202611010001_initial_schema.sql` is already applied. Do not run the consolidated file and the individual agent migrations both; the individual files remain the source-of-truth history.
 2. From the repository root, copy `agent/.env.example` to `agent/.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
@@ -95,7 +95,7 @@ Automated CI uses mocked database responses; it proves application logic and fro
 
 ## One-command Ubuntu update after migrations
 
-After applying all required SQL migrations listed in the Setup section above (currently migrations 001–012) in Supabase, return to the repository on the `agent-foundation` branch and run:
+After applying the base schema and current agent migrations listed in the Setup section above, switch to the intended development branch and run:
 
 ```bash
 bash agent/update-and-validate.sh
