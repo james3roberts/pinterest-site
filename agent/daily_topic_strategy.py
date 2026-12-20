@@ -24,6 +24,8 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
         ("hair tools", ("hair tool", "hair tools", "curling iron", "hair dryer", "straightener", "styling brush")),
         ("bags & luggage", ("luggage", "suitcase", "suitcases", "duffel bag", "duffel bags", "tote bag", "tote bags")),
         ("headwear", ("headwear", "hat", "hats", "beanie", "beanies", "cap", "caps")),
+        ("jewelry & charms", ("jewelry", "jewellery", "charm", "charms", "pendant", "pendants", "watch", "watches")),
+        ("drinkware", ("coffee cup", "coffee cups", "tea cup", "tea cups", "mug", "mugs", "drinkware")),
         ("cycling accessories", ("cycling accessory", "cycling accessories", "bike accessory", "bike accessories")),
         ("kids toys", ("kids toy", "kids toys", "children toy", "children toys")),
         ("books & learning", ("book for learning", "books for learning", "stock market book", "stock market books")),
