@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from research_sources import SEED_QUERIES, collect_google_suggestions, parse_google_suggest
+from research_sources import SEED_QUERIES, collect_google_suggestions, parse_google_approx_traffic, parse_google_suggest
 
 
 class BroadResearchSourceTests(unittest.TestCase):
@@ -26,6 +26,13 @@ class BroadResearchSourceTests(unittest.TestCase):
         self.assertIn("best useful products under $5", lowered)
         self.assertIn("best small add-on purchases", lowered)
         self.assertIn("best low cost replacement parts", lowered)
+
+    def test_google_trends_approximate_traffic_is_parsed_safely(self):
+        self.assertEqual(parse_google_approx_traffic("500+"), 500)
+        self.assertEqual(parse_google_approx_traffic("20K+"), 20_000)
+        self.assertEqual(parse_google_approx_traffic("1.5M+"), 1_500_000)
+        self.assertEqual(parse_google_approx_traffic("1,000"), 1_000)
+        self.assertIsNone(parse_google_approx_traffic("unknown"))
 
     def test_google_suggestions_are_normalized_and_deduplicated(self):
         payload = ["best dog beds", [
