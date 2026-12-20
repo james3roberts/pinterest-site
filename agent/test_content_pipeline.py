@@ -59,6 +59,19 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertIn("paddle weight and grip", category_checks("pickleball paddles"))
 
 
+    def test_everyday_replenishment_markets_receive_specific_research_checks(self):
+        oral = category_checks("toothpaste and toothbrushes")
+        hygiene = category_checks("deodorant and shaving accessories")
+        paper = category_checks("paper towels")
+        household = category_checks("trash bags and sponges")
+        self.assertIn("fluoride and active-ingredient details on the label", oral)
+        self.assertIn("replacement-head compatibility", oral)
+        self.assertIn("ingredient and fragrance preferences", hygiene)
+        self.assertIn("cost per sheet and package quantity", paper)
+        self.assertIn("dimensions and capacity for the intended use", household)
+        self.assertNotEqual(oral, category_checks("walking shoes"))
+        self.assertNotEqual(paper, household)
+
     def test_daily_topic_batch_supports_ten_distinct_drafts(self):
         drafts = build_daily_topic_pin_drafts(
             "walking shoes",
