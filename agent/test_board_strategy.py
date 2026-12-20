@@ -68,6 +68,10 @@ class BoardStrategyTests(unittest.TestCase):
             "food storage containers": "Food & Drink Accessories",
             "charms and pendants": "Fashion & Everyday Accessories",
             "coffee and tea cups": "Food & Drink Accessories",
+            "socks for men": "Walking Shoes & Comfort Footwear",
+            "water filters": "Food & Drink Accessories",
+            "solar lights outdoor": "Garden & Outdoor Living",
+            "stickers": "Crafts & Hobby Supplies",
             "meal prep containers": "Food & Drink Accessories",
             "lunch containers": "Food & Drink Accessories",
         }
