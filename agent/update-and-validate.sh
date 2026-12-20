@@ -13,8 +13,8 @@ fi
 echo "Current local changes (this script will not delete or overwrite them):"
 git status --short
 echo
-echo "Updating agent-foundation..."
-git pull --ff-only origin agent-foundation
+echo "Updating development branch $BRANCH..."
+git pull --ff-only origin "$BRANCH"
 
 PYTHON="$REPO_DIR/.venv/bin/python"
 if [[ ! -x "$PYTHON" ]]; then
