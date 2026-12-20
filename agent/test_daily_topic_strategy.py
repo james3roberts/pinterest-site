@@ -233,6 +233,26 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
         self.assertEqual([row["id"] for row in result], ["known"])
 
+
+    def test_family_lifetime_cap_includes_pins_from_closed_opportunities(self):
+        active = [{
+            "id": "current", "opportunity_title": "Socks for men",
+            "niche": "Footwear", "status": "approved", "score": 90,
+        }]
+        historical = [
+            {"id": "current", "opportunity_title": "Socks for men", "niche": "Footwear"},
+            {"id": "closed", "opportunity_title": "Socks for plantar fasciitis", "niche": "Footwear"},
+        ]
+        pins = [
+            {"id": f"p-{i}", "opportunity_id": "closed"}
+            for i in range(25)
+        ]
+        result = choose_active_topics(
+            active, pins, [], family_pin_limit=25,
+            family_opportunities=historical,
+        )
+        self.assertEqual(result, [])
+
     def test_market_family_variants_collapse_as_expected(self):
         cases = [
             ("best gifts for women under $50", "Toys & Gifts", "gift ideas"),
