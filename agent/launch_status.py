@@ -28,7 +28,12 @@ def collect_status(db_call) -> dict:
     drafts = [pin for pin in pins if pin.get("status") == "draft"]
     approved_ready = [pin for pin in pins if pin.get("status") == "ready"]
     def is_informational(pin: dict) -> bool:
-        return str(pin.get("daily_slot") or pin.get("pin_type") or "commercial").casefold() == "informational"
+        # pin_type is the authoritative content type. daily_slot is a scheduling
+        # position on newer records and must not override an explicit pin_type.
+        pin_type = str(pin.get("pin_type") or "").casefold()
+        if pin_type in {"informational", "commercial"}:
+            return pin_type == "informational"
+        return str(pin.get("daily_slot") or "commercial").casefold() == "informational"
 
     complete = [
         pin for pin in drafts
