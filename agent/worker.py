@@ -1941,6 +1941,11 @@ def should_replenish_completed_topic_task(task: dict) -> bool:
     if not isinstance(result, dict) or "pin_drafts_created" not in result:
         return True
     try:
+        # A zero target means the scheduler had no capacity at that moment,
+        # not that the market ran out of distinct creative angles. Allow a
+        # later scheduler pass to top it up if capacity becomes available.
+        if int(result.get("daily_target") or 0) <= 0:
+            return True
         return int(result.get("pin_drafts_created") or 0) > 0
     except (TypeError, ValueError):
         return False
