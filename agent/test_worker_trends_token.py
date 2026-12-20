@@ -214,5 +214,33 @@ class PinterestTrendsTokenTests(unittest.TestCase):
         self.assertTrue(writes[0]["input"]["include_keywords"])
 
 
+    def test_trends_scheduler_retries_recent_scan_after_keyword_endpoint_error(self):
+        writes = []
+        latest = [{"id": "latest-run", "metrics": {
+            "source_errors": [{"source": "Pinterest trending keywords", "error": "HTTP 401"}],
+            "source_skips": [],
+        }}]
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_research_runs" and "select=id&run_type=eq.pinterest_trends_scan" in query:
+                return [{"id": "recent-run"}]
+            if table == "agent_research_runs" and "select=id,metrics" in query:
+                return latest
+            if table == "agent_tasks" and method == "POST":
+                writes.append(payload)
+            return []
+
+        with patch.dict(os.environ, {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": "",
+            "PINTEREST_ACCESS_TOKEN": "",
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+            "PINTEREST_TRENDS_KEYWORDS_ENABLED": "",
+        }, clear=False), patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_scheduled_pinterest_trends_scan()
+
+        self.assertEqual(len(writes), 1)
+        self.assertFalse(writes[0]["input"]["include_keywords"])
+
+
 if __name__ == "__main__":
     unittest.main()
