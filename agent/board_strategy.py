@@ -136,6 +136,9 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:small space|closet|pantry|storage|organization|organizing|shelf|space saving)\b", value):
         target = "Small Space Home Organization"
         rationale = "This directly matches the existing small-space organization board."
+    elif re.search(r"\b(?:trash bags?|paper towels?|tissues?|toilet paper|sponges?|scrubbers?|dish soap|household consumables)\b", value):
+        target = "Home Cleaning & Laundry"
+        rationale = "Everyday household consumables belong with cleaning and replenishment essentials."
     elif re.search(r"\b(?:home upgrade|home decor|decor|room makeover|renter friendly|lighting|bedding|furniture)\b", value):
         target = "Affordable Home Upgrades & Decor"
         rationale = "This directly matches the existing affordable home-upgrades and decor board."
