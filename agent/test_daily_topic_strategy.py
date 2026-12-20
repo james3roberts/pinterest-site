@@ -188,5 +188,34 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in result], ["fresh"])
 
 
+    def test_automatic_rotation_groups_sock_audience_and_condition_variants(self):
+        opportunities = [
+            {"id": "men", "opportunity_title": "Common socks for men", "niche": "Footwear", "status": "approved", "score": 100},
+            {"id": "plantar", "opportunity_title": "Socks for plantar fasciitis", "niche": "Footwear", "status": "approved", "score": 99},
+            {"id": "sweaty", "opportunity_title": "Socks for sweaty feet", "niche": "Footwear", "status": "approved", "score": 98},
+            {"id": "dog", "opportunity_title": "Orthopedic dog beds", "niche": "Pets", "status": "approved", "score": 90},
+        ]
+        result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
+        self.assertEqual([row["id"] for row in result], ["men", "dog"])
+
+    def test_automatic_rotation_counts_existing_pins_across_all_family_variants(self):
+        opportunities = [
+            {"id": "men", "opportunity_title": "Socks for men", "niche": "Footwear", "status": "approved", "score": 100},
+            {"id": "plantar", "opportunity_title": "Socks for plantar fasciitis", "niche": "Footwear", "status": "approved", "score": 99},
+            {"id": "dog", "opportunity_title": "Orthopedic dog beds", "niche": "Pets", "status": "approved", "score": 90},
+        ]
+        pins = [{"id": f"p-{i}", "opportunity_id": "men" if i < 13 else "plantar"} for i in range(25)]
+        result = choose_active_topics(opportunities, pins, [], family_pin_limit=25)
+        self.assertEqual([row["id"] for row in result], ["dog"])
+
+    def test_family_rotation_leaves_unknown_markets_independent(self):
+        opportunities = [
+            {"id": "a", "opportunity_title": "Unique market alpha", "niche": "Other", "status": "approved", "score": 100},
+            {"id": "b", "opportunity_title": "Unique market beta", "niche": "Other", "status": "approved", "score": 99},
+        ]
+        result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
+        self.assertEqual([row["id"] for row in result], ["a", "b"])
+
+
 if __name__ == "__main__":
     unittest.main()
