@@ -64,6 +64,8 @@ class ScanRecoveryTests(unittest.TestCase):
             calls.append((table, method, payload, query))
             if table == "agent_opportunities" and method == "GET":
                 return []
+            if table == "agent_opportunities" and method == "POST":
+                return [{"id": "opportunity-created"}]
             if table == "agent_research_items" and method == "GET":
                 return [{"id": "signal-existing"}]
             return []
