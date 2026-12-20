@@ -71,20 +71,13 @@ export default function Agent() {
     setWorking(true);
     setNotice("");
     setError("");
-    const { error: insertError } = await supabase.from("agent_tasks").insert([
-      {
-        task_type: "market_scan",
-        status: "pending",
-        input: { source: "free_market_discovery", region: "US", requested_from: "market_hunter_dashboard" },
-      },
-      {
-        task_type: "pinterest_trends_scan",
-        status: "pending",
-        input: { source: "pinterest_official_api", region: "US", trend_type: "growing", limit: 50, include_keywords: true, include_featured_topics: true, featured_interest: "ALL" },
-      },
-    ]);
+    const { error: insertError } = await supabase.from("agent_tasks").insert({
+      task_type: "market_scan",
+      status: "pending",
+      input: { source: "free_market_discovery", region: "US", requested_from: "market_hunter_dashboard" },
+    });
     if (insertError) setError("Market discovery could not be queued: " + insertError.message);
-    else setNotice("Both discovery passes queued: broad free-source market research and Pinterest shopping/trend signals. Each source is recorded separately so one source failure does not hide the other.");
+    else setNotice("Broad free-source market research queued. Official Pinterest shopping trends are added automatically when Pinterest API access is configured; this scan does not depend on that access.");
     setWorking(false);
   }
 
