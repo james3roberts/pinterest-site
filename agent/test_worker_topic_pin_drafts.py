@@ -216,6 +216,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
              patch.object(worker, "find_openverse_photo", return_value={
                  "content": b"photo", "title": "Dog on pet bed", "creator": "Creator",
                  "license": "CC0", "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                 "image_url": "https://cdn.example.test/dog-bed.jpg",
                  "source_url": "https://example.test/photo",
              }) as photo_search, \
              patch.object(worker, "render_pin_png", return_value=b"png"), \
