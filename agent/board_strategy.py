@@ -166,7 +166,7 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:baby|babies|stroller|car seat|carseat|diaper|crib|toddler|child|children|kids|toy|toys|high chair)\b", value):
         target = "Baby & Kids Essentials"
         rationale = "Baby and children's products have distinct age, fit, and use-case considerations."
-    elif re.search(r"\b(?:office|school|stationery|notebook|printer|paper|pencil|calculator|desk supplies)\b", value):
+    elif re.search(r"\b(?:office|school|stationery|notebook|printer paper|copy paper|construction paper|pencil|calculator|desk supplies)\b", value):
         target = "Office & School Essentials"
         rationale = "Office and school products serve a focused work and study audience."
     elif re.search(r"\b(?:automotive|auto|vehicle|car|dashcam|tire|tyre|motorcycle|scooter|ebike|car accessory)\b", value):
@@ -214,7 +214,7 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:cleaning|vacuum|mop|detergent|broom|washer|dryer|laundry|steamer|iron|trash bin|trash bags?|paper towels?|tissues?|toilet paper|sponges?|scrubbers?|dish soap|household consumables)\b", value):
         target = "Home Cleaning & Laundry"
         rationale = "Cleaning and laundry products are a focused household-maintenance market."
-    elif re.search(r"\b(?:tea|water bottle|tumbler|thermos|drinkware|food storage)\b", value):
+    elif re.search(r"\b(?:tea|water bottle|tumbler|thermos|drinkware|food storage|paper plates?|paper napkins?|disposable tableware|coffee filters?)\b", value):
         target = "Food & Drink Accessories"
         rationale = "Drinkware and food-storage accessories are a distinct everyday-use market."
     elif re.search(r"\b(?:lunch bag|lunch bags|cooler bag|cooler bags|food carrier)\b", value):
