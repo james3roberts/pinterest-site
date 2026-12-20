@@ -120,7 +120,15 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     boards without changing the deterministic market-to-board recommendation.
     """
     value = re.sub(r"\s+", " ", str(topic or "")).casefold()
-    if re.search(r"\b(?:gift|gifts|present|stocking stuffer)\b", value):
+    # Resolve specific product phrases before broad keywords such as
+    # "construction" and "storage" can capture unrelated products.
+    if re.search(r"\b(?:construction paper|printer paper|copy paper|notebook paper|cardstock|printer labels)\b", value):
+        target = "Office & School Essentials"
+        rationale = "Paper and printing supplies belong with office and school products, not construction tools."
+    elif re.search(r"\b(?:food storage|food containers?|meal prep containers?|lunch containers?)\b", value):
+        target = "Food & Drink Accessories"
+        rationale = "Food-storage products serve meal, kitchen, and food-carrying use cases."
+    elif re.search(r"\b(?:gift|gifts|present|stocking stuffer)\b", value):
         if re.search(r"\b(?:women|woman|mom|mother|wife|her)\b", value):
             target = "Gift Ideas for Women"
         elif re.search(r"\b(?:men|man|dad|father|husband|him)\b", value):
