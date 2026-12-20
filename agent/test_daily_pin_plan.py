@@ -139,5 +139,12 @@ class DailyPinPlanTests(unittest.TestCase):
                          [("bag-new", "2026-12-06"), ("shoe-new", "2026-12-07")])
 
 
+    def test_socks_audience_and_condition_variants_share_one_calendar_family(self):
+        from daily_pin_plan import normalize_topic_family
+        self.assertEqual(normalize_topic_family("Common socks for men"), "socks")
+        self.assertEqual(normalize_topic_family("Socks for plantar fasciitis"), "socks")
+        self.assertEqual(normalize_topic_family("Socks for sweaty feet"), "socks")
+
+
 if __name__ == "__main__":
     unittest.main()
