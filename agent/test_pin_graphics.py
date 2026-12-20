@@ -28,6 +28,26 @@ class PremiumPinGraphicsTests(unittest.TestCase):
                 raw = render_pin_png(topic, "Buying checklist", 1)
                 self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
 
+    def test_broad_consumer_markets_receive_original_category_artwork(self):
+        topics = (
+            "Garden tools and planters",
+            "Car accessories and dashcams",
+            "Baby strollers and travel gear",
+            "Office desk accessories",
+            "Basketball and fitness equipment",
+            "Craft and sewing supplies",
+            "Cleaning tools and laundry",
+            "Guitar and music accessories",
+            "Camping tents and hiking gear",
+            "Beauty and skincare products",
+        )
+        for topic in topics:
+            with self.subTest(topic=topic):
+                raw = render_pin_png(topic, "Quick reference", 2)
+                image = Image.open(io.BytesIO(raw))
+                self.assertEqual(image.size, (1000, 1500))
+                self.assertGreater(len(raw), 1_000)
+
     def test_invalid_photo_bytes_fall_back_to_original_art(self):
         raw = render_pin_png("Dog beds", "Buying checklist", 0, b"not an image")
         self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
