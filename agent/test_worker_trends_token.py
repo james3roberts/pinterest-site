@@ -175,5 +175,44 @@ class PinterestTrendsTokenTests(unittest.TestCase):
         self.assertEqual(writes, [])
 
 
+    def test_scheduled_trends_scan_disables_restricted_keywords_by_default(self):
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_tasks" and method == "POST":
+                writes.append(payload)
+            return []
+
+        with patch.dict(os.environ, {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": "",
+            "PINTEREST_ACCESS_TOKEN": "",
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+            "PINTEREST_TRENDS_KEYWORDS_ENABLED": "",
+        }, clear=False), patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_scheduled_pinterest_trends_scan()
+
+        self.assertEqual(len(writes), 1)
+        self.assertFalse(writes[0]["input"]["include_keywords"])
+
+    def test_scheduled_trends_scan_can_opt_in_to_keywords_with_environment_flag(self):
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_tasks" and method == "POST":
+                writes.append(payload)
+            return []
+
+        with patch.dict(os.environ, {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": "",
+            "PINTEREST_ACCESS_TOKEN": "",
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+            "PINTEREST_TRENDS_KEYWORDS_ENABLED": "true",
+        }, clear=False), patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_scheduled_pinterest_trends_scan()
+
+        self.assertEqual(len(writes), 1)
+        self.assertTrue(writes[0]["input"]["include_keywords"])
+
+
 if __name__ == "__main__":
     unittest.main()
