@@ -10,11 +10,24 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
 
     Audience and use-case modifiers (for example, men's socks and socks for
     plantar fasciitis) intentionally collapse to the same product family.
-    Unknown markets remain ungrouped rather than being guessed into a family.
+    Unknown markets return an empty key and are excluded from automatic production until classified.
     """
     value = re.sub(r"[^a-z0-9]+", " ", f"{topic or ''} {niche or ''}".casefold()).strip()
     rules = (
-        ("gift ideas", ("gift idea", "gift ideas", "gift guide", "gift guides")),
+        # Specific product families must precede broad gift terminology.
+        ("cycling accessories", ("cycling accessory", "cycling accessories", "bike accessory", "bike accessories")),
+        ("winter gloves", ("winter glove", "winter gloves")),
+        ("water filters", ("water filter", "water filters")),
+        ("stickers", ("sticker", "stickers")),
+        ("hair-brush cleaning", ("hair brush", "hair brushes", "hairbrush", "hairbrushes", "comb cleaning", "cleaning hair brushes")),
+        ("workwear jackets", ("workwear jacket", "workwear jackets")),
+        ("travel accessories", ("travel accessory", "travel accessories")),
+        ("solar lights", ("solar light", "solar lights")),
+        ("cookware", ("cookware", "glass top stove", "glass-top stove")),
+        ("bathroom organizers", ("bathroom organizer", "bathroom organizers", "under sink organizer", "under-sink organizer")),
+        ("wall decor", ("wall decoration", "wall decorations", "wall decor")),
+        ("garden tools", ("garden tool", "garden tools")),
+        ("gift ideas", ("gift", "gifts", "gift idea", "gift ideas", "gift guide", "gift guides")),
         ("compost bins", ("compost bin", "compost bins")),
         ("garden seeds", ("garden seed", "garden seeds")),
         ("car accessories", ("car accessory", "car accessories", "auto accessories")),
