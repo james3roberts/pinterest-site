@@ -53,11 +53,19 @@ def collect_report(db_all, db_call, family_limit: int) -> dict:
     active = choose_active_topics(
         opportunities, pins, analytics, max_topics=500, family_pin_limit=family_limit
     )
-    latest_scan = db_call(
+    latest_scan_rows = db_call(
         "agent_research_runs", "GET", None,
         "select=id,status,created_at,summary,metrics&run_type=eq.pinterest_trends_scan"
         "&order=created_at.desc&limit=1",
     ) or []
+    # The Supabase REST helper returns row collections as lists, including
+    # single-row queries. Normalize the result before reading its fields.
+    if isinstance(latest_scan_rows, list):
+        latest_scan = latest_scan_rows[0] if latest_scan_rows else None
+    elif isinstance(latest_scan_rows, dict):
+        latest_scan = latest_scan_rows
+    else:
+        latest_scan = None
     pinterest_items = []
     if latest_scan:
         pinterest_items = db_all(
@@ -79,7 +87,7 @@ def collect_report(db_all, db_call, family_limit: int) -> dict:
         "pin_counts": pin_counts,
         "family_counts": family_counts,
         "active": active,
-        "latest_scan": latest_scan[0] if latest_scan else None,
+        "latest_scan": latest_scan,
         "pinterest_items": pinterest_items,
         "tasks": tasks,
         "family_limit": family_limit,
