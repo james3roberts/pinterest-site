@@ -58,12 +58,13 @@ def main() -> int:
         print("Using the three owner-confirmed boards for planning only; live account status is not verified.")
         boards = [{"name": name, "privacy": "PUBLIC"} for name in KNOWN_EXISTING_BOARDS]
 
-    pins = worker.db(
+    # Use the worker's bounded pagination helper so the report does not silently
+    # omit approved Pins or drafts after Supabase's first 1,000-row page.
+    pins = worker.db_all(
         "pinterest_pins",
-        "GET",
-        None,
-        "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc&limit=1000",
-    ) or []
+        "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc",
+        max_rows=50000,
+    )
 
     print("\n=== EXISTING PINTEREST BOARDS ===")
     if live_verified:
