@@ -104,18 +104,21 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
             "impressions": 0.0, "saves": 0.0, "outbound_clicks": 0.0, "pin_clicks": 0.0,
         })
         impressions, saves, clicks = stats["impressions"], stats["saves"], stats["outbound_clicks"]
-        if impressions >= 1500 and saves == 0 and clicks == 0:
-            continue
+        # Weak engagement is a reason to test a different creative angle, not
+        # proof that the whole market has no value. Keep one low-cost test slot.
+        low_engagement = impressions >= 1500 and saves == 0 and clicks == 0
         base = float(opportunity.get("score") or 0)
         bonus = min(25.0, clicks * 5.0) + min(15.0, saves * 1.5) + min(8.0, impressions / 500.0)
         lifecycle_adjustment = -12.0 if market_stage == "fading" else -4.0 if market_stage == "cooling" else 3.0 if market_stage == "accelerating" else 0.0
-        target = 0 if market_stage == "fading" else 5 if clicks >= 3 or saves >= 12 else 3 if clicks >= 1 or saves >= 4 else 1
+        engagement_adjustment = -8.0 if low_engagement else 0.0
+        target = 0 if market_stage == "fading" else 1 if low_engagement else 5 if clicks >= 3 or saves >= 12 else 3 if clicks >= 1 or saves >= 4 else 1
         ranked.append({
             "id": topic_id, "topic": str(opportunity.get("opportunity_title") or ""),
             "niche": str(opportunity.get("niche") or ""),
             "status": str(opportunity.get("status") or "discovered"),
-            "base_score": base, "combined_score": base + bonus + lifecycle_adjustment,
+            "base_score": base, "combined_score": base + bonus + lifecycle_adjustment + engagement_adjustment,
             "daily_target": target, "performance": stats,
+            "engagement_status": "low_engagement_retest" if low_engagement else "normal",
             "market_stage": market_stage, "trend_direction": trend_direction,
             "trend_acceleration": acceleration, "last_seen_age_days": round(age_days, 1) if age_days is not None else None,
         })
