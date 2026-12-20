@@ -210,8 +210,8 @@ def db_all(table: str, query: str = "", *, page_size: int = 1000,
     """
     page_size = max(1, min(1000, int(page_size)))
     max_rows = max(page_size, min(50000, int(max_rows)))
-    base_query = re.sub(r"(^|&)limit=\\d+", "", str(query or ""))
-    base_query = re.sub(r"(^|&)offset=\\d+", "", base_query).strip("&")
+    base_query = re.sub(r"(^|&)limit=\d+", "", str(query or ""))
+    base_query = re.sub(r"(^|&)offset=\d+", "", base_query).strip("&")
     rows: list[dict] = []
     for offset in range(0, max_rows, page_size):
         parts = [base_query] if base_query else []
