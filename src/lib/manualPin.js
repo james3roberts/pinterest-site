@@ -37,6 +37,10 @@ export function canManuallyPublishPin(pin = {}) {
   return isHttpsUrl(destination);
 }
 
+export function canRecordManualPublishPin(pin = {}) {
+  return String(pin.status || "").toLowerCase() === "ready" && canManuallyPublishPin(pin);
+}
+
 export function buildManualPinFields({ title, description, keywords = [], destinationUrl, boardName, informational = false }) {
   const destination = String(destinationUrl || "").trim();
   // Hashtags should describe the product market, not generic headline words.
