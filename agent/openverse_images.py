@@ -175,8 +175,8 @@ def _search(query: str) -> list[dict]:
     return _CACHE[key]
 
 
-def find_openverse_photo(query: str, variant: int = 0) -> dict:
-    """Return a validated CC0/public-domain photo, never sourced from Wikimedia."""
+def find_openverse_photo(query: str, variant: int = 0, exclude_urls: list[str] | None = None) -> dict:
+    """Return a validated, unused CC0/public-domain photo, never sourced from Wikimedia."""
     cleaned = re.sub(r"\s+", " ", str(query or "").strip())
     # Search the complete topic, then its meaningful words in original order.
     # Do not truncate to two words: that can discard the actual product type.
@@ -207,27 +207,30 @@ def find_openverse_photo(query: str, variant: int = 0) -> dict:
         expansions.extend(("tote bag", "travel bag", "lunch bag"))
     candidates.extend(expansions)
 
+    excluded = {str(value).strip() for value in (exclude_urls or []) if str(value).strip()}
     results = []
     seen_urls = set()
     for candidate in dict.fromkeys(x for x in candidates if x):
         for item in _search(candidate):
             image_url = str(item.get("image_url") or "")
-            if image_url and image_url not in seen_urls:
+            source_url = str(item.get("source_url") or "")
+            if image_url and image_url not in seen_urls and image_url not in excluded and source_url not in excluded:
                 seen_urls.add(image_url)
                 results.append(item)
     if not results or variant < 0:
         raise OpenverseImageError(
             f"Only {len(results)} suitable non-Wikimedia Openverse photos matched '{query}'."
         )
-    # Never repeat a source photograph within a topic batch. If the provider
-    # has fewer distinct relevant photos than requested variants, let the caller
-    # fall back to original topic artwork rather than reusing an awkward image.
-    if variant >= len(results):
+    # A caller with a used-photo inventory gets the first remaining result;
+    # otherwise variant indexes the stable search result set. Never wrap and
+    # silently reuse a source photograph for another Pin.
+    selection_index = 0 if excluded else variant
+    if selection_index >= len(results):
         raise OpenverseImageError(
             f"Only {len(results)} distinct suitable photos matched '{query}'; "
             "refusing to reuse a photograph for another Pin."
         )
-    item = results[variant]
+    item = results[selection_index]
     request = urllib.request.Request(
         item["image_url"],
         headers={"User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project)"},
