@@ -215,7 +215,7 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:guitar|piano|drum|microphone|amplifier|instrument|ukulele|violin|music gear|recording)\b", value):
         target = "Music & Instruments"
         rationale = "Musical instruments and recording accessories are a distinct hobby and equipment market."
-    elif re.search(r"\b(?:craft|hobby|sewing|crochet|knitting|beads|resin|scrapbook|embroidery|cricut|art supplies)\b", value):
+    elif re.search(r"\b(?:craft|hobby|sewing|crochet|knitting|beads|resin|scrapbook|embroidery|cricut|art supplies|stickers?)\b", value):
         target = "Crafts & Hobby Supplies"
         rationale = "Craft and hobby products serve a distinct creative-project audience."
     elif re.search(r"\b(?:winter glove|winter gloves|cold weather|thermal glove|heated glove)\b", value):
@@ -245,19 +245,19 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:sports|basketball|football|baseball|tennis|hunting|kayak|fitness|exercise|workout|gym)\b", value):
         target = "Sports & Recreation Gear"
         rationale = "Sports and recreation products have distinct activity-specific requirements."
-    elif re.search(r"\b(?:garden|gardening|lawn|patio|grill|mower|planter|greenhouse)\b", value):
+    elif re.search(r"\b(?:garden|gardening|lawn|patio|grill|mower|planter|greenhouse|solar lights?)\b", value):
         target = "Garden & Outdoor Living"
         rationale = "Garden and outdoor-living products form a separate home and recreation market."
     elif re.search(r"\b(?:cleaning|vacuum|mop|detergent|broom|washer|dryer|laundry|steamer|iron|trash bin|trash bags?|paper towels?|tissues?|toilet paper|sponges?|scrubbers?|dish soap|household consumables)\b", value):
         target = "Home Cleaning & Laundry"
         rationale = "Cleaning and laundry products are a focused household-maintenance market."
-    elif re.search(r"\b(?:tea|water bottle|tumbler|thermos|drinkware|food storage|paper plates?|paper napkins?|disposable tableware|coffee filters?)\b", value):
+    elif re.search(r"\b(?:tea|water bottle|water filters?|tumbler|thermos|drinkware|food storage|paper plates?|paper napkins?|disposable tableware|coffee filters?)\b", value):
         target = "Food & Drink Accessories"
         rationale = "Drinkware and food-storage accessories are a distinct everyday-use market."
     elif re.search(r"\b(?:lunch bag|lunch bags|cooler bag|cooler bags|food carrier)\b", value):
         target = "Insulated Lunch Bags & Coolers"
         rationale = "Lunch carriers and compact coolers are a focused product market, not general kitchen content."
-    elif re.search(r"\b(?:walking shoe|walking shoes|shoe|shoes|boot|boots|sneaker|sneakers|footwear)\b", value):
+    elif re.search(r"\b(?:walking shoe|walking shoes|shoe|shoes|boot|boots|sneaker|sneakers|footwear|sock|socks)\b", value):
         target = "Walking Shoes & Comfort Footwear"
         rationale = "Footwear is a distinct buying category; do not bury it in a generic style board."
     elif re.search(r"\b(?:kitchen|cookware|blender|air fryer|coffee maker|food storage|meal prep|mixer)\b", value):
