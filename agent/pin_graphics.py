@@ -265,6 +265,36 @@ def _cleaning_art(draw, p):
     draw.rounded_rectangle((665, 660, 760, 730), radius=20, fill=accent)
 
 
+def _personal_care_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    # Editorial still-life: a toothpaste tube, toothbrush, and grooming bottle.
+    draw.rounded_rectangle((300, 690, 485, 960), radius=32, fill=soft, outline=ink, width=10)
+    draw.polygon([(300, 690), (485, 690), (465, 625), (320, 625)], fill=accent, outline=ink)
+    draw.rounded_rectangle((350, 590, 435, 635), radius=12, fill=ink)
+    draw.rounded_rectangle((520, 770, 760, 825), radius=24, fill=accent, outline=ink, width=8)
+    draw.line((560, 785, 560, 810), fill=p["panel"], width=8)
+    draw.line((600, 785, 600, 810), fill=p["panel"], width=8)
+    draw.line((640, 785, 640, 810), fill=p["panel"], width=8)
+    draw.line((760, 798, 820, 798), fill=ink, width=14)
+    draw.rounded_rectangle((585, 620, 735, 760), radius=24, fill=p["panel"], outline=ink, width=8)
+    draw.rectangle((625, 580, 695, 625), fill=ink)
+
+
+def _household_essentials_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    # Editorial still-life: paper roll, folded towel, sponge, and storage bag.
+    draw.rounded_rectangle((285, 700, 475, 940), radius=28, fill=p["panel"], outline=ink, width=10)
+    draw.ellipse((325, 675, 435, 745), fill=soft, outline=ink, width=8)
+    draw.ellipse((355, 695, 405, 725), fill=p["paper"], outline=ink, width=6)
+    draw.rounded_rectangle((520, 790, 785, 930), radius=24, fill=accent, outline=ink, width=8)
+    for y in (830, 870):
+        draw.line((555, y, 750, y), fill=soft, width=8)
+    draw.rounded_rectangle((540, 610, 700, 745), radius=28, fill=soft, outline=ink, width=8)
+    draw.line((570, 650, 670, 650), fill=ink, width=7)
+    draw.line((570, 685, 670, 685), fill=ink, width=7)
+    draw.polygon([(735, 635), (820, 660), (800, 760), (715, 735)], fill=p["panel"], outline=ink)
+
+
 def _music_art(draw, p):
     ink, accent, soft = p["ink"], p["accent"], p["soft"]
     draw.ellipse((330, 745, 610, 990), fill=accent, outline=ink, width=12)
@@ -320,6 +350,10 @@ def _illustration(draw, title: str, p, variant: int):
         fn = _music_art
     elif any(w in value for w in ("camping", "tent", "sleeping bag", "hiking", "fishing", "kayak")):
         fn = _camping_art
+    elif any(w in value for w in ("toothpaste", "toothbrush", "oral care", "dental care", "deodorant", "razor", "shaving", "toiletries", "personal hygiene", "body wash", "mouthwash", "floss")):
+        fn = _personal_care_art
+    elif any(w in value for w in ("paper towel", "paper towels", "toilet paper", "tissues", "trash bag", "trash bags", "garbage bag", "sponge", "sponges", "dish soap", "household consumables")):
+        fn = _household_essentials_art
     elif any(w in value for w in ("beauty", "skincare", "makeup", "hair care", "shampoo", "serum", "cosmetic")):
         fn = _beauty_art
     elif any(w in value for w in ("bag", "backpack", "luggage", "organizer", "travel")):
