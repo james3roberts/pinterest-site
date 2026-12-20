@@ -65,6 +65,8 @@ def main() -> int:
         "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc",
         max_rows=50000,
     )
+    if len(pins) >= 50000:
+        print("WARNING: report reached its 50,000-Pin safety limit; additional rows may exist. Narrow the report or raise the limit before treating this inventory as complete.")
 
     print("\n=== EXISTING PINTEREST BOARDS ===")
     if live_verified:
