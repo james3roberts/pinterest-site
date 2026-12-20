@@ -226,3 +226,34 @@ class DailyPinQualityGateTests(unittest.TestCase):
         drafts = build_daily_topic_pin_drafts("walking shoes", max_drafts=5, production_date="2026-12-20")
         self.assertTrue(drafts)
         self.assertTrue(all(is_usable_daily_pin_draft(row) for row in drafts))
+
+
+class PinterestCategoryCopyQualityTests(unittest.TestCase):
+    def test_new_pinterest_categories_get_category_specific_buying_checks(self):
+        cases = {
+            "wallets and card cases": "card capacity and slot layout",
+            "glasses and sunglasses": "lens material and stated protection rating",
+            "food storage containers": "food-contact material details",
+            "home fragrance candles": "fragrance format and ingredients",
+            "keychains": "attachment style and hardware",
+            "hair tools": "heat settings and control range",
+            "baseball hats": "head measurement and adjustability",
+        }
+        for topic, expected in cases.items():
+            with self.subTest(topic=topic):
+                self.assertIn(expected, category_checks(topic))
+
+    def test_new_category_daily_drafts_include_market_specific_details(self):
+        for topic, phrase in [
+            ("wallets and card cases", "card slots"),
+            ("sunglasses", "frame fit"),
+            ("food storage containers", "lid fit"),
+            ("home fragrance candles", "scent strength"),
+            ("hair tools", "heat settings"),
+        ]:
+            with self.subTest(topic=topic):
+                drafts = build_daily_topic_pin_drafts(topic, max_drafts=5, production_date="2026-12-20")
+                self.assertTrue(drafts)
+                self.assertTrue(any(phrase in (row["title"] + " " + row["description"]).lower() for row in drafts))
+                self.assertTrue(all(20 <= len(row["title"]) <= 100 for row in drafts))
+                self.assertTrue(all(70 <= len(row["description"]) <= 500 for row in drafts))
