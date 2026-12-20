@@ -37,6 +37,46 @@ class LaunchStatusTests(unittest.TestCase):
         self.assertIn("limit=1000", pin_query)
         self.assertIn("daily_slot", pin_query)
 
+    def test_pin_inventory_paginates_past_one_thousand_rows(self):
+        calls = []
+        first_page = [
+            {"id": str(index), "status": "draft", "pin_type": "informational",
+             "title": "Info", "description": "Useful", "image_url": "https://cdn.test/p.png"}
+            for index in range(1000)
+        ]
+        second_page = [
+            {"id": "1001", "status": "draft", "pin_type": "informational",
+             "title": "Info", "description": "Useful", "image_url": "https://cdn.test/p.png"}
+        ]
+
+        def db(table, method="GET", payload=None, query=""):
+            calls.append((table, query))
+            if table == "agent_tasks":
+                return []
+            if "offset=0" in query:
+                return first_page
+            if "offset=1000" in query:
+                return second_page
+            return []
+
+        report = collect_status(db)
+        pin_queries = [query for table, query in calls if table == "pinterest_pins"]
+        self.assertEqual(len(pin_queries), 2)
+        self.assertIn("offset=0", pin_queries[0])
+        self.assertIn("offset=1000", pin_queries[1])
+        self.assertEqual(report["draft_count"], 1001)
+        self.assertFalse(report["pins_truncated"])
+
+    def test_pin_inventory_reports_safety_cap(self):
+        def db(table, method="GET", payload=None, query=""):
+            if table == "agent_tasks":
+                return []
+            return [{"id": str(index), "status": "published"} for index in range(1000)]
+
+        report = collect_status(db)
+        self.assertEqual(len(report["pins"]), 10000)
+        self.assertTrue(report["pins_truncated"])
+
     def test_empty_database_is_a_valid_status(self):
         report = collect_status(lambda *args: [])
         self.assertEqual(report["draft_count"], 0)
