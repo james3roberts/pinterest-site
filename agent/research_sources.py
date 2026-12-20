@@ -7,6 +7,7 @@ or proof of purchase intent. Keep this source labelled accordingly.
 from __future__ import annotations
 
 import json
+import re
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -103,6 +104,18 @@ OUTLIER_SEED_QUERIES = frozenset({
     "best backpack for commuting",
     "best winter work gloves",
 })
+
+
+def parse_google_approx_traffic(value: object) -> int | None:
+    """Parse Google Trends RSS approximate traffic labels such as 20K+."""
+    if value is None:
+        return None
+    normalized = str(value).strip().replace(",", "")
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([KMB]?)\s*\+?", normalized, re.I)
+    if not match:
+        return None
+    multiplier = {"": 1, "K": 1_000, "M": 1_000_000, "B": 1_000_000_000}
+    return int(float(match.group(1)) * multiplier[match.group(2).upper()])
 
 
 def parse_google_suggest(payload: object, seed: str) -> list[str]:
