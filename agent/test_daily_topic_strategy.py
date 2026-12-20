@@ -104,14 +104,16 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in result], ["men", "women", "organizers"])
 
 
-    def test_default_rotation_includes_well_over_one_hundred_discovered_markets(self):
+    def test_default_rotation_includes_up_to_five_hundred_discovered_markets(self):
         opportunities = [
             {"id": f"topic-{index}", "opportunity_title": f"Consumer product market {index}",
-             "niche": "Everyday Finds", "status": "discovered", "score": 100 - index / 10}
-            for index in range(25)
+             "niche": "Everyday Finds", "status": "discovered", "score": 100 - index / 1000}
+            for index in range(600)
         ]
         result = choose_active_topics(opportunities, [], [])
-        self.assertEqual(len(result), 25)
+        self.assertEqual(len(result), 500)
+        self.assertEqual(result[0]["id"], "topic-0")
+        self.assertEqual(result[-1]["id"], "topic-499")
 
     def test_keeps_distinct_audience_and_use_case_variants_for_calendar_spacing(self):
         opportunities = [
