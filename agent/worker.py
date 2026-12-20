@@ -677,16 +677,20 @@ def recover_stale_tasks() -> None:
 
 
 def pinterest_keyword_trends_enabled(options: dict | None = None) -> bool:
-    """Keep the restricted keyword endpoint opt-in until this app's access is confirmed."""
+    """Require a local operator opt-in; stale queued task flags cannot enable the restricted endpoint."""
     options = options or {}
+    enabled = os.getenv("PINTEREST_TRENDS_KEYWORDS_ENABLED", "").strip().casefold() in {
+        "1", "true", "yes", "on"
+    }
+    if not enabled:
+        return False
+    # An explicit per-task false can narrow the operator setting, never override it.
     if "include_keywords" in options:
         value = options.get("include_keywords")
         if isinstance(value, str):
             return value.strip().casefold() in {"1", "true", "yes", "on"}
         return bool(value)
-    return os.getenv("PINTEREST_TRENDS_KEYWORDS_ENABLED", "").strip().casefold() in {
-        "1", "true", "yes", "on"
-    }
+    return True
 
 
 def process_pinterest_trends_scan(task: dict) -> None:
