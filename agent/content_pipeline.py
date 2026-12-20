@@ -217,6 +217,85 @@ def build_informational_pin_drafts(product_title: str, max_drafts: int = 2) -> l
     } for angle, title, description in rows[:limit]]
 
 
+def daily_title_templates(checks: tuple[str, ...]) -> list[tuple[str, str, str]]:
+    """Choose headline angles that fit the actual buying decision for this market."""
+    first = checks[0]
+    specialized = {
+        "fluoride and active-ingredient details on the label": [
+            ("Label check", "{term}: What to Check on the Label", "Save this label checklist for {term}. Compare {a}, {b}, and {c} before choosing."),
+            ("Routine fit", "Choosing {term} for Your Daily Routine", "Match {term} to your routine by checking {a}, {c}, and {d}. Verify the exact product label."),
+            ("Replacement fit", "{term}: Ingredients, Fit, and Cost per Use", "Compare {a}, {b}, and {e} across the options you are considering."),
+            ("Needs first", "How to Narrow Down {term} Options", "Start with your needs, then compare {a}, {b}, and {c}."),
+        ],
+        "ingredient and fragrance preferences": [
+            ("Ingredient check", "{term}: Ingredients and Fragrance to Compare", "Compare {a}, {b}, and {c} before choosing a personal-care option."),
+            ("Routine fit", "Finding {term} That Fits Your Routine", "Consider {a}, {c}, and {d}; check the exact ingredients and directions."),
+            ("Value check", "{term}: Compare Package Size and Cost per Use", "Look beyond shelf price. Compare {a}, {d}, and {e}."),
+            ("Sensitivity check", "What to Check Before Buying {term}", "Review {a}, {b}, and {c}, especially if you have specific preferences or sensitivities."),
+        ],
+        "sheet count and sheet size": [
+            ("Size and value", "{term}: Compare Sheet Size, Ply, and Cost", "Compare {a}, {b}, and {e}; package counts and sheet dimensions can change the value."),
+            ("Household fit", "Choosing {term} for Your Household", "Check {a}, {c}, and {d} against your storage space and everyday use."),
+            ("Package check", "{term}: What the Package Details Tell You", "Review {a}, {b}, and {e} before comparing package prices."),
+            ("Practical comparison", "How to Compare {term} Beyond the Price Tag", "Compare {a}, {c}, and {e} across packages of different sizes."),
+        ],
+        "plate and napkin size": [
+            ("Party planning", "{term}: Sizes and Quantities to Check", "Plan around {a}, {b}, and {c}; check package quantity before buying."),
+            ("Material check", "Choosing {term}: Material, Use, and Cleanup", "Compare {b}, {c}, and {e}, including disposal guidance for your area."),
+            ("Quantity check", "{term}: How to Compare Pack Sizes", "Check {a}, {c}, and {e} so the pack fits your event and storage space."),
+        ],
+        "basket or brewer size compatibility": [
+            ("Brewer fit", "{term}: Match the Filter to Your Coffee Maker", "Start with {a} and {b}, then compare {c} and {d}."),
+            ("Brew preferences", "Choosing {term} for Your Brewing Style", "Compare {b}, {c}, and {d}; filter shape and material can affect fit and preference."),
+            ("Cost check", "{term}: Compare Filter Count and Cost", "Check {a}, {d}, and {e} before comparing pack prices."),
+        ],
+        "paper size and printer compatibility": [
+            ("Printer fit", "{term}: Paper Size and Printer Compatibility", "Check {a}, {b}, and {c} against your printer and print jobs."),
+            ("Print quality", "Choosing {term} for the Job", "Compare {b}, {c}, and {d} for the type of documents you print."),
+            ("Cost check", "{term}: Compare Sheet Count and Cost", "Review {a}, {b}, and {e}; compare cost per sheet, not just package price."),
+        ],
+        "fit and available widths": [
+            ("Fit first", "{term}: Fit, Width, and Comfort Checklist", "Compare {a}, {b}, and {c}; fit and intended use should guide the shortlist."),
+            ("Surface match", "Choosing {term} for Your Routes and Routine", "Consider {a}, {c}, and {e} for the surfaces and distances you expect."),
+            ("Material check", "{term}: What to Compare Beyond Appearance", "Review {b}, {c}, and {d} before choosing."),
+        ],
+        "capacity and dimensions": [
+            ("Size check", "{term}: Capacity and Dimensions to Compare", "Compare {a}, {b}, and {c}; check measurements against your actual space and needs."),
+            ("Everyday fit", "Choosing {term} for Everyday Use", "Start with {a}, then compare {c} and {d} for your routine."),
+            ("Storage check", "{term}: Will It Fit Your Space and Routine?", "Check {a}, {d}, and {e} before deciding."),
+        ],
+        "pet size and sleeping style": [
+            ("Pet fit", "{term}: Size and Sleeping Style Checklist", "Match {term} to your pet by comparing {a}, {b}, and {c}."),
+            ("Cleaning check", "What to Check Before Choosing {term}", "Review {a}, {c}, and {d}, especially cover removal and cleaning."),
+            ("Durability check", "{term}: Materials, Support, and Care", "Compare {b}, {d}, and {e} across the options you are researching."),
+        ],
+        "vehicle make, model, and year fitment": [
+            ("Fitment first", "{term}: Check Vehicle Fitment Before Buying", "Confirm {a}, then compare {b}, {c}, and {d}."),
+            ("Installation check", "Before Installing {term}: What to Verify", "Review {a}, {b}, and {e}; confirm compatibility with your exact vehicle."),
+            ("Safety and use", "{term}: Compatibility and Visibility Checklist", "Compare {a}, {c}, and {d}; do not assume a universal fit."),
+        ],
+        "plant or outdoor use-case fit": [
+            ("Growing needs", "{term}: Match Supplies to Your Outdoor Project", "Start with {a}, then compare {b}, {c}, and {e} for your space and conditions."),
+            ("Seasonal check", "What to Check Before Buying {term}", "Review {b}, {c}, and {d}; seasonal conditions and storage matter."),
+            ("Space check", "{term}: Size, Storage, and Maintenance", "Compare {c}, {d}, and {e} before choosing."),
+        ],
+    }
+    return specialized.get(first, [
+        ("Quick reference", "Before You Choose {term}: 3 Things to Think About", "Save this quick reference for {term}. Compare {a}, {b}, and {c} before deciding."),
+        ("Planning checklist", "A Simple {term} Checklist to Save for Later", "Use this {term} checklist: define what matters, compare {a}, and check {b}."),
+        ("Questions to ask", "Questions to Ask Yourself About {term}", "Before narrowing down {term}, ask how you will use it, whether {a} matters most, and what trade-offs you can accept."),
+        ("Feature comparison", "What to Compare When Shopping for {term}", "Compare {a}, {b}, and {c} when researching {term}. Check the exact details for each option."),
+        ("Everyday use", "How to Choose {term} for Everyday Use", "Start with your everyday needs. For {term}, consider {a}, {c}, and {d} before you settle on an option."),
+        ("Common mistakes", "Common {term} Buying Mistakes to Avoid", "Avoid rushing your {term} decision. Check {a}, read the care or use details, and compare the total value."),
+        ("Important features", "Which {term} Features Matter Most?", "The most useful {term} features depend on your needs. Start by comparing {a}, {b}, and {d}."),
+        ("Comparison guide", "A Quick Guide to Comparing {term}", "Use this quick {term} comparison guide to review {a}, {b}, and {c}."),
+        ("Before buying", "What to Know Before You Buy {term}", "Before buying {term}, check {a}, {b}, and {e}. Confirm exact specifications before choosing."),
+        ("Details to check", "The {term} Details Worth Checking First", "A better {term} decision starts with the details. Review {a}, {c}, and {e}."),
+        ("Narrow options", "How to Narrow Down Your {term} Options", "Make a shortlist for {term}, then compare {b}, {c}, and {d}."),
+        ("Practical guide", "A Practical Guide to Finding the Right {term}", "Use your own needs as the guide. For {term}, compare {a}, {d}, and {e}."),
+    ])
+
+
 def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None = None,
                                  max_drafts: int = 3, production_date: str | None = None,
                                  exclude_titles: set[str] | None = None,
@@ -264,7 +343,8 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
     for term in terms:
         checks = category_checks(term)
         values = list(checks) + list(checks[:1])
-        for angle, title_template, description_template in templates:
+        term_templates = daily_title_templates(checks)
+        for angle, title_template, description_template in term_templates:
             title = title_template.format(term=term)
             description = description_template.format(
                 term=term, a=values[0], b=values[1], c=values[2], d=values[3], e=values[4]
