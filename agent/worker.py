@@ -690,11 +690,12 @@ def pinterest_keyword_trends_enabled(options: dict | None = None) -> bool:
 
 
 def process_pinterest_trends_scan(task: dict) -> None:
-    """Collect Pinterest shopping categories, category details, and keyword trends."""
-    run = get_or_create_research_run(task, "pinterest_trends_scan", 6)
+    """Collect Pinterest shopping categories, featured topics, and optional keywords."""
+    options = task.get("input") or {}
+    sources_attempted = 5 + int(pinterest_keyword_trends_enabled(options))
+    run = get_or_create_research_run(task, "pinterest_trends_scan", sources_attempted)
     try:
         get_pinterest_trends_access_token()
-        options = task.get("input") or {}
         region = str(options.get("region") or "US").upper()
         source_errors = []
         source_skips = []
@@ -799,7 +800,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
                 "category_metrics_requested": ["ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"],
                 "source_errors": source_errors,
                 "source_skips": source_skips,
-                "sources_attempted": 6,
+                "sources_attempted": sources_attempted,
             },
         }, f"id=eq.{run['id']}")
         db("agent_tasks", "PATCH", {
