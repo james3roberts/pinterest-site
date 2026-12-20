@@ -2,12 +2,16 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 
+const BOARD_PIN_PAGE_SIZE = 24;
+
 export default function Boards() {
   const { slug } = useParams();
   const [boards, setBoards] = useState([]);
   const [board, setBoard] = useState(null);
   const [pins, setPins] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMorePins, setHasMorePins] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -15,6 +19,7 @@ export default function Boards() {
     async function load() {
       setLoading(true);
       setError("");
+      setHasMorePins(false);
       if (!slug) {
         const { data, error: queryError } = await supabase
           .from("agent_board_settings")
@@ -48,10 +53,14 @@ export default function Boards() {
         .eq("pin_type", "informational")
         .in("status", ["published", "manual_published"])
         .order("created_at", { ascending: false })
-        .limit(100);
+        .order("id", { ascending: true })
+        .range(0, BOARD_PIN_PAGE_SIZE - 1);
       if (!active) return;
       if (pinError) setError("Published Pins could not be loaded right now.");
-      else setPins(pinData || []);
+      else {
+        setPins(pinData || []);
+        setHasMorePins((pinData || []).length === BOARD_PIN_PAGE_SIZE);
+      }
       setLoading(false);
     }
     load();
@@ -74,6 +83,31 @@ export default function Boards() {
       supabase.removeChannel(channel);
     };
   }, [slug]);
+
+  async function loadMorePins() {
+    if (!board || loadingMore || !hasMorePins) return;
+    setLoadingMore(true);
+    const offset = pins.length;
+    const { data, error: queryError } = await supabase
+      .from("pinterest_pins")
+      .select("id,title,description,image_url,pinterest_url,manual_pinterest_url,created_at")
+      .eq("board_name", board.board_name)
+      .eq("pin_type", "informational")
+      .in("status", ["published", "manual_published"])
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(offset, offset + BOARD_PIN_PAGE_SIZE - 1);
+    if (queryError) {
+      setError("More published Pins could not be loaded right now.");
+    } else {
+      setPins((current) => {
+        const known = new Set(current.map((pin) => pin.id));
+        return [...current, ...(data || []).filter((pin) => !known.has(pin.id))];
+      });
+      setHasMorePins((data || []).length === BOARD_PIN_PAGE_SIZE);
+    }
+    setLoadingMore(false);
+  }
 
   if (loading) {
     return <p className="mx-auto max-w-6xl px-6 py-20 text-stone-500">Loading boards…</p>;
@@ -123,6 +157,18 @@ export default function Boards() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+      {hasMorePins && (
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            onClick={loadMorePins}
+            disabled={loadingMore}
+            className="rounded-lg border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-50 disabled:cursor-wait disabled:opacity-60"
+          >
+            {loadingMore ? "Loading more…" : "Load more Pins"}
+          </button>
         </div>
       )}
     </main>
