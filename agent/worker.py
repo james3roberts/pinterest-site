@@ -945,6 +945,8 @@ def process_topic_pin_drafts(task: dict) -> None:
             + urllib.parse.quote(opportunity_id, safe="")
             + "&agent_generated=eq.true&pin_type=eq.informational&order=created_at.asc",
         ) or []
+        topic_remaining = remaining_topic_pin_capacity(len(existing))
+        daily_target = min(daily_target, topic_remaining)
         known = {str(row.get("title") or "").strip().casefold() for row in existing}
         feedback_rows = db(
             "agent_decision_feedback", "GET", None,
@@ -1020,6 +1022,9 @@ def process_topic_pin_drafts(task: dict) -> None:
             "topic": opportunity["opportunity_title"],
             "production_date": production_date,
             "daily_target": daily_target,
+            "topic_pin_limit": topic_pin_limit(),
+            "topic_pin_count_before_batch": len(existing),
+            "topic_pin_capacity_remaining_before_batch": topic_remaining,
             "copy_source": "market-specific informational/save-first copy",
             "pin_drafts_created": len(created),
             "pin_drafts_present": len(existing) + len(created),
@@ -1041,6 +1046,24 @@ def process_topic_pin_drafts(task: dict) -> None:
         }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
         log(task["id"], "pinterest_topic_pin_drafts_failed", {"error": message})
         print(f"[{now()}] Pinterest topic Pin drafting failed: {message}")
+
+
+def topic_pin_limit() -> int:
+    """Return the per-topic lifetime Pin cap (25 by default, hard ceiling 100)."""
+    try:
+        configured_limit = int(os.getenv("JRC_TOPIC_PIN_LIMIT", "25"))
+    except (TypeError, ValueError):
+        configured_limit = 25
+    return max(0, min(100, configured_limit))
+
+
+def remaining_topic_pin_capacity(existing_count: int) -> int:
+    """Return how many more generated informational Pins a topic may receive."""
+    try:
+        count = max(0, int(existing_count))
+    except (TypeError, ValueError):
+        count = 0
+    return max(0, topic_pin_limit() - count)
 
 
 def _daily_pin_created_count(pin_type: str) -> int:
@@ -2024,8 +2047,8 @@ def ensure_daily_topic_pin_generation() -> dict:
 
     pins = db_all(
         "pinterest_pins",
-        "select=id,opportunity_id,status,pin_type&opportunity_id=not.is.null"
-        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)&order=id.asc",
+        "select=id,opportunity_id,status,pin_type,agent_generated&opportunity_id=not.is.null"
+        "&agent_generated=eq.true&pin_type=eq.informational&order=id.asc",
         max_rows=10000,
     )
     analytics = db_all(
@@ -2034,6 +2057,11 @@ def ensure_daily_topic_pin_generation() -> dict:
         max_rows=10000,
     )
     active = choose_active_topics(opportunities, pins, analytics, max_topics=500)
+    topic_pin_counts: dict[str, int] = {}
+    for pin in pins:
+        topic_id = str(pin.get("opportunity_id") or "")
+        if topic_id:
+            topic_pin_counts[topic_id] = topic_pin_counts.get(topic_id, 0) + 1
     queued = 0
     for topic in active:
         if topic.get("market_stage") == "fading":
@@ -2041,6 +2069,11 @@ def ensure_daily_topic_pin_generation() -> dict:
             # until new evidence shows the decline has reversed.
             continue
         opportunity_id = str(topic["id"])
+        topic_count = topic_pin_counts.get(opportunity_id, 0)
+        topic_remaining = remaining_topic_pin_capacity(topic_count)
+        if topic_remaining <= 0:
+            # Move to the next ranked market instead of flooding one topic.
+            continue
         encoded_id = urllib.parse.quote(opportunity_id, safe="")
         if topic["status"] == "discovered":
             db(
@@ -2053,8 +2086,8 @@ def ensure_daily_topic_pin_generation() -> dict:
         board_setting = ensure_board_setting(board_name)
         board_daily_target = max(0, min(10, int(board_setting.get("daily_target") or 0)))
         board_remaining = remaining_board_daily_pin_budget(board_name, board_daily_target)
-        target = min(10, board_remaining, informational_budget)
-        remaining_target = min(informational_budget, target)
+        target = min(10, board_remaining, informational_budget, topic_remaining)
+        remaining_target = min(informational_budget, topic_remaining, target)
         if remaining_target == 0:
             continue
         existing_tasks = db(
@@ -2104,6 +2137,8 @@ def ensure_daily_topic_pin_generation() -> dict:
                 "opportunity_id": opportunity_id,
                 "production_date": production_date,
                 "daily_target": remaining_target,
+                "topic_pin_limit": topic_pin_limit(),
+                "topic_pin_count_before_queue": topic_count,
                 "performance": topic["performance"],
                 "retry_count": 0,
                 "requested_from": "automatic_daily_topic_production",
