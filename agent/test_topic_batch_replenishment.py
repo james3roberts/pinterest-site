@@ -21,6 +21,12 @@ class CompletedTopicBatchReplenishmentTests(unittest.TestCase):
             "status": "completed",
         }))
 
+    def test_retries_when_previous_batch_had_no_daily_capacity(self):
+        self.assertTrue(worker.should_replenish_completed_topic_task({
+            "status": "completed",
+            "result": {"daily_target": 0, "pin_drafts_created": 0},
+        }))
+
     def test_malformed_created_count_fails_closed(self):
         self.assertFalse(worker.should_replenish_completed_topic_task({
             "status": "completed",
