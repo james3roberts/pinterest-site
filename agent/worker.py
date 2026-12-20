@@ -1913,7 +1913,7 @@ def ensure_daily_topic_pin_generation() -> dict:
     opportunities = db(
         "agent_opportunities", "GET", None,
         "select=id,opportunity_title,niche,status,score"
-        "&status=in.(discovered,approved)&order=score.desc&limit=100",
+        "&status=in.(discovered,approved)&order=score.desc&limit=1000",
     ) or []
     if not opportunities:
         print(f"[{now()}] Informational scheduler: no active market opportunities found")
