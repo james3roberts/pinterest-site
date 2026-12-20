@@ -130,10 +130,13 @@ class PinterestTrendsTokenTests(unittest.TestCase):
         with patch.dict(os.environ, {"PINTEREST_TRENDS_KEYWORDS_ENABLED": ""}, clear=False):
             self.assertFalse(worker.pinterest_keyword_trends_enabled({}))
             self.assertFalse(worker.pinterest_keyword_trends_enabled({"include_keywords": False}))
-            self.assertTrue(worker.pinterest_keyword_trends_enabled({"include_keywords": True}))
-            self.assertTrue(worker.pinterest_keyword_trends_enabled({"include_keywords": "yes"}))
+            # A stale queued task cannot override the operator-level opt-in.
+            self.assertFalse(worker.pinterest_keyword_trends_enabled({"include_keywords": True}))
+            self.assertFalse(worker.pinterest_keyword_trends_enabled({"include_keywords": "yes"}))
         with patch.dict(os.environ, {"PINTEREST_TRENDS_KEYWORDS_ENABLED": "true"}, clear=False):
             self.assertTrue(worker.pinterest_keyword_trends_enabled({}))
+            self.assertTrue(worker.pinterest_keyword_trends_enabled({"include_keywords": True}))
+            self.assertFalse(worker.pinterest_keyword_trends_enabled({"include_keywords": False}))
 
 
     def test_pin_analytics_scheduler_queues_with_client_credentials_only(self):
