@@ -72,6 +72,18 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertNotEqual(oral, category_checks("walking shoes"))
         self.assertNotEqual(paper, household)
 
+    def test_disposable_tableware_filters_and_printer_paper_get_precise_checks(self):
+        tableware = category_checks("paper plates and napkins")
+        filters = category_checks("coffee filters")
+        printer = category_checks("printer paper")
+        self.assertIn("plate and napkin size", tableware)
+        self.assertIn("food-contact suitability", " ".join(tableware))
+        self.assertIn("basket or brewer size compatibility", filters)
+        self.assertIn("cost per filter", " ".join(filters))
+        self.assertIn("paper size and printer compatibility", printer)
+        self.assertIn("cost per sheet", " ".join(printer))
+        self.assertNotEqual(tableware, category_checks("office notebooks"))
+
     def test_daily_topic_batch_supports_ten_distinct_drafts(self):
         drafts = build_daily_topic_pin_drafts(
             "walking shoes",
