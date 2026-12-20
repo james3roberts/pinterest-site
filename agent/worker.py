@@ -2311,12 +2311,16 @@ def ensure_daily_topic_pin_generation() -> dict:
 
 
 def ensure_scheduled_pin_analytics_sync() -> None:
-    """Queue a daily Pinterest analytics refresh when OAuth is configured."""
+    """Queue daily Pin analytics when app or user read credentials are configured."""
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_analytics_token = bool(os.getenv("PINTEREST_ANALYTICS_ACCESS_TOKEN", "").strip())
+    has_app_credentials = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET"
+    ))
     has_refresh_credentials = all(os.getenv(key, "").strip() for key in (
         "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
     ))
-    if not (has_access_token or has_refresh_credentials):
+    if not (has_access_token or has_analytics_token or has_app_credentials or has_refresh_credentials):
         return
     since = (datetime.now(timezone.utc) - timedelta(hours=23)).isoformat()
     retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
