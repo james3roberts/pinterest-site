@@ -65,7 +65,11 @@ def collect() -> dict:
         family_pin_limit=worker.topic_pin_limit(),
     )
     recent_pins = [pin for pin in pins if _is_recent(pin.get("created_at"), since)]
-    recent_drafts = [pin for pin in recent_pins if pin.get("status") == "draft"]
+    recent_drafts = [
+        pin for pin in recent_pins
+        if pin.get("status") == "draft"
+        and str(pin.get("daily_slot") or pin.get("pin_type") or "").casefold() == "informational"
+    ]
     quality_pass = [pin for pin in recent_drafts if is_usable_daily_pin_draft(pin)]
     published = [pin for pin in pins if pin.get("status") in {"published", "manual_published"}]
     manual_published = [pin for pin in pins if pin.get("status") == "manual_published"]
@@ -136,6 +140,7 @@ def main() -> int:
         "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET",
         "PINTEREST_TRENDS_ACCESS_TOKEN", "PINTEREST_ANALYTICS_ACCESS_TOKEN",
         "PINTEREST_ACCESS_TOKEN", "PINTEREST_REFRESH_TOKEN",
+        "PINTEREST_REQUIRE_PHOTO_IMAGES",
     ):
         print(f"  {key}: {'configured' if os.getenv(key, '').strip() else 'not configured'}")
     print("\nAcceptance report complete. Run unit tests and production preflight separately in the final verification batch.")
