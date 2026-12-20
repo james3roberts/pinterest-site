@@ -86,6 +86,52 @@ class ScheduledPinterestDiscoveryTests(unittest.TestCase):
 
 
 
+class ScheduledFreeMarketDiscoveryTests(unittest.TestCase):
+    def test_queues_daily_free_market_scan_without_pinterest_credentials(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            return [{"id": "queued"}] if method == "POST" else []
+
+        with patch.dict(os.environ, {}, clear=True):
+            with patch.object(worker, "db", side_effect=fake_db):
+                worker.ensure_scheduled_market_scan()
+
+        queued = [payload for table, method, payload, _ in calls
+                  if table == "agent_tasks" and method == "POST"]
+        self.assertEqual(len(queued), 1)
+        self.assertEqual(queued[0]["task_type"], "market_scan")
+        self.assertEqual(queued[0]["input"]["requested_from"], "automatic_free_market_discovery")
+
+    def test_recent_success_prevents_another_free_market_scan(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_research_runs" and "status=eq.completed" in query:
+                return [{"id": "recent-run"}]
+            return []
+
+        with patch.dict(os.environ, {"AUTO_FREE_SCAN_INTERVAL_HOURS": "24"}):
+            with patch.object(worker, "db", side_effect=fake_db):
+                worker.ensure_scheduled_market_scan()
+        self.assertFalse(any(method == "POST" for _, method, _, _ in calls))
+
+    def test_pending_free_market_scan_prevents_duplicate(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_tasks" and "status=in.(pending,in_progress)" in query:
+                return [{"id": "pending"}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_scheduled_market_scan()
+        self.assertFalse(any(method == "POST" for _, method, _, _ in calls))
+
+
 class ScheduledPinterestAnalyticsTests(unittest.TestCase):
     def run_analytics_scheduler(self, responses):
         calls = []
