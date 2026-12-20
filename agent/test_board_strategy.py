@@ -48,6 +48,10 @@ class BoardStrategyTests(unittest.TestCase):
             "laundry washer": "Home Cleaning & Laundry",
             "water bottle tumbler": "Food & Drink Accessories",
             "coffee maker": "Kitchen & Meal Prep Essentials",
+            "paper plates": "Food & Drink Accessories",
+            "paper napkins": "Food & Drink Accessories",
+            "coffee filters": "Food & Drink Accessories",
+            "printer paper": "Office & School Essentials",
         }
         for topic, expected in cases.items():
             with self.subTest(topic=topic):
