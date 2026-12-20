@@ -1408,7 +1408,12 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
         for media in used_media:
             alt_text = str(media.get("alt_text") or "")
             if alt_text.startswith("Photo:") and "; source " in alt_text:
-                used_photo_urls.append(alt_text.split("; source ", 1)[1].strip())
+                source_and_image = alt_text.split("; source ", 1)[1]
+                source_url, _, image_part = source_and_image.partition("; image ")
+                if source_url.strip():
+                    used_photo_urls.append(source_url.strip())
+                if image_part.strip():
+                    used_photo_urls.append(image_part.strip())
         try:
             photo = find_openverse_photo(
                 photo_query, variant=variant, exclude_urls=used_photo_urls
@@ -1442,7 +1447,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
         "public_url": public_url,
         "alt_text": (
             f"Photo: {photo['title']} by {photo['creator']} ({photo['license']}; "
-            f"{photo['license_url']}); source {photo['source_url']}"
+            f"{photo['license_url']}); source {photo['source_url']}; image {photo['image_url']}"
             if photo else f"JRC Finds original Pin artwork v3: original topic illustration for {pin.get('title') or topic_name}"
         ),
         "mime_type": "image/png",
