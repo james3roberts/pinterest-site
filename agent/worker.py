@@ -1957,7 +1957,7 @@ def ensure_daily_topic_pin_generation() -> dict:
         board_setting = ensure_board_setting(board_name)
         board_daily_target = max(0, min(10, int(board_setting.get("daily_target") or 0)))
         board_remaining = remaining_board_daily_pin_budget(board_name, board_daily_target)
-        target = min(5, board_remaining, informational_budget)
+        target = min(10, board_remaining, informational_budget)
         remaining_target = min(informational_budget, target)
         if remaining_target == 0:
             continue
