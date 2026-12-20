@@ -3,10 +3,13 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 
 const BOARD_PIN_PAGE_SIZE = 24;
+const BOARD_DIRECTORY_PAGE_SIZE = 100;
 
 export default function Boards() {
   const { slug } = useParams();
   const [boards, setBoards] = useState([]);
+  const [hasMoreBoards, setHasMoreBoards] = useState(false);
+  const [loadingMoreBoards, setLoadingMoreBoards] = useState(false);
   const [board, setBoard] = useState(null);
   const [pins, setPins] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -25,10 +28,15 @@ export default function Boards() {
           .from("agent_board_settings")
           .select("board_name,slug,description")
           .eq("is_active", true)
-          .order("board_name", { ascending: true });
+          .order("board_name", { ascending: true })
+          .order("slug", { ascending: true })
+          .range(0, BOARD_DIRECTORY_PAGE_SIZE - 1);
         if (!active) return;
         if (queryError) setError("Boards could not be loaded right now.");
-        else setBoards(data || []);
+        else {
+          setBoards(data || []);
+          setHasMoreBoards((data || []).length === BOARD_DIRECTORY_PAGE_SIZE);
+        }
         setLoading(false);
         return;
       }
@@ -84,6 +92,29 @@ export default function Boards() {
     };
   }, [slug]);
 
+  async function loadMoreBoards() {
+    if (loadingMoreBoards || !hasMoreBoards) return;
+    setLoadingMoreBoards(true);
+    const offset = boards.length;
+    const { data, error: queryError } = await supabase
+      .from("agent_board_settings")
+      .select("board_name,slug,description")
+      .eq("is_active", true)
+      .order("board_name", { ascending: true })
+      .order("slug", { ascending: true })
+      .range(offset, offset + BOARD_DIRECTORY_PAGE_SIZE - 1);
+    if (queryError) {
+      setError("More boards could not be loaded right now.");
+    } else {
+      setBoards((current) => {
+        const known = new Set(current.map((item) => item.slug));
+        return [...current, ...(data || []).filter((item) => !known.has(item.slug))];
+      });
+      setHasMoreBoards((data || []).length === BOARD_DIRECTORY_PAGE_SIZE);
+    }
+    setLoadingMoreBoards(false);
+  }
+
   async function loadMorePins() {
     if (!board || loadingMore || !hasMorePins) return;
     setLoadingMore(true);
@@ -131,6 +162,18 @@ export default function Boards() {
                 <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">Explore board →</p>
               </Link>
             ))}
+          </div>
+        )}
+        {hasMoreBoards && (
+          <div className="mt-8 flex justify-center">
+            <button
+              type="button"
+              onClick={loadMoreBoards}
+              disabled={loadingMoreBoards}
+              className="rounded-lg border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-50 disabled:cursor-wait disabled:opacity-60"
+            >
+              {loadingMoreBoards ? "Loading more…" : "Load more boards"}
+            </button>
           </div>
         )}
       </main>
