@@ -10,6 +10,10 @@ CATEGORY_CHECKS = {
     "bags": ("capacity and dimensions", "compartment layout", "materials and insulation", "cleaning and care", "carrying comfort"),
     "footwear": ("fit and available widths", "cushioning and support", "traction for the intended surface", "materials and breathability", "care and expected use"),
     "pets": ("pet size and sleeping style", "support and shape", "cover removal and cleaning", "materials and durability", "available sizes"),
+    "oral_care": ("fluoride and active-ingredient details on the label", "sensitivity and whitening needs", "flavor and texture preferences", "brush or replacement-head compatibility", "package size and cost per use"),
+    "personal_hygiene": ("ingredient and fragrance preferences", "skin sensitivity and intended use", "format and application preferences", "package size and refill options", "cost per use and care instructions"),
+    "paper_goods": ("sheet count and sheet size", "ply and package configuration", "roll size and storage space", "intended use and durability claims", "cost per sheet and package quantity"),
+    "household_consumables": ("dimensions and capacity for the intended use", "material and thickness details", "closure, fit, and leak-resistance claims", "surface compatibility and cleaning needs", "package quantity and cost per unit"),
     "beauty": ("skin or hair type suitability", "ingredient and material lists", "fragrance and sensitivity preferences", "routine compatibility", "package size and cost per use"),
     "kitchen": ("capacity and dimensions", "controls and ease of use", "cleanup requirements", "counter or storage space", "included accessories and warranty"),
     "tools": ("intended task and workload", "power source and compatibility", "weight and ergonomics", "included accessories", "warranty and replacement parts"),
@@ -52,6 +56,14 @@ def clean_topic(value: str) -> str:
 
 def category_checks(topic: str) -> tuple[str, ...]:
     value = topic.casefold()
+    if any(term in value for term in ("toothpaste", "toothbrush", "toothbrushes", "floss", "mouthwash", "oral care", "dental care")):
+        return CATEGORY_CHECKS["oral_care"]
+    if any(term in value for term in ("deodorant", "razor", "razors", "shaver", "shavers", "shaving", "toiletries", "hygiene", "body wash", "soap", "cotton swab", "cotton pad", "wipes", "hairbrush", "comb")):
+        return CATEGORY_CHECKS["personal_hygiene"]
+    if any(term in value for term in ("paper towel", "paper towels", "toilet paper", "tissue", "tissues", "napkin", "napkins")):
+        return CATEGORY_CHECKS["paper_goods"]
+    if any(term in value for term in ("trash bag", "trash bags", "garbage bag", "garbage bags", "sponge", "sponges", "scrubber", "scrubbers", "dish soap", "dishwashing", "food wrap", "storage bag", "storage bags", "foil")):
+        return CATEGORY_CHECKS["household_consumables"]
     if any(term in value for term in ("dog bed", "dog beds", "cat bed", "cat beds", "pet bed", "pet beds")):
         return CATEGORY_CHECKS["pet_bed"]
     if any(term in value for term in ("pet toy", "pet toys", "dog toy", "dog toys", "cat toy", "cat toys")):
