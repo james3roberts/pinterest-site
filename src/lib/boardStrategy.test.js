@@ -31,6 +31,19 @@ test("the review UI can select every recommended board and explain board creatio
   assert.ok(boardDescriptionForName("Insulated Lunch Bags & Coolers").includes("Insulated lunch bags"));
 });
 
+test("specific paper, food storage, vehicle, and travel markets avoid broad board collisions", () => {
+  assert.equal(boardForTopic("construction paper"), "Office & School Essentials");
+  assert.equal(boardForTopic("printer paper for construction plans"), "Office & School Essentials");
+  assert.equal(boardForTopic("food storage containers"), "Food & Drink Accessories");
+  assert.equal(boardForTopic("car trunk organizer"), "Automotive & Car Accessories");
+  assert.equal(boardForTopic("car phone mount"), "Automotive & Car Accessories");
+  assert.equal(boardForTopic("vehicle storage accessories"), "Automotive & Car Accessories");
+  assert.equal(boardForTopic("packing cubes"), "Travel Organizers & Accessories");
+  assert.equal(boardForTopic("travel toiletry bag organizer"), "Travel Organizers & Accessories");
+  assert.equal(boardForTopic("bike storage rack"), "Cycling Accessories");
+  assert.equal(boardForTopic("bike lights"), "Cycling Accessories");
+});
+
 test("gift audience matching uses whole words", () => {
   assert.equal(boardForTopic("gift guide for thermal socks"), "Gift Ideas");
   assert.equal(boardForTopic("gift guide for women thermal socks"), "Gift Ideas for Women");
