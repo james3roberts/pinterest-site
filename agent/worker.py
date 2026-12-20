@@ -952,13 +952,17 @@ def process_topic_pin_drafts(task: dict) -> None:
             log(task["id"], "pinterest_topic_batch_skipped_unclassified_family", result)
             return
         if family:
-            active_opportunities = db_all(
+            all_opportunities = db_all(
                 "agent_opportunities",
-                "select=id,opportunity_title,niche,score,score_explanation,last_seen_at&status=in.(discovered,approved)",
+                "select=id,opportunity_title,niche,status,score,score_explanation,last_seen_at",
                 max_rows=10000,
             )
+            active_opportunities = [
+                row for row in all_opportunities
+                if str(row.get("status") or "") in {"discovered", "approved"}
+            ]
             family_opportunities = [
-                row for row in active_opportunities
+                row for row in all_opportunities
                 if normalize_market_family(
                     str(row.get("opportunity_title") or ""), str(row.get("niche") or "")
                 ) == family
@@ -1006,6 +1010,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             family_ranked = choose_active_topics(
                 active_opportunities, family_pins, family_analytics,
                 max_topics=500, family_pin_limit=family_limit,
+                family_opportunities=all_opportunities,
             )
             family_owner = next((row for row in family_ranked
                                  if normalize_market_family(row.get("topic") or "", row.get("niche") or "") == family), None)
@@ -2247,6 +2252,11 @@ def ensure_daily_topic_pin_generation() -> dict:
         return {"topics_considered": len(opportunities), "tasks_queued": 0,
                 "reason": "The daily informational Pin capacity has been reached."}
 
+    all_opportunities = db_all(
+        "agent_opportunities",
+        "select=id,opportunity_title,niche,status",
+        max_rows=10000,
+    )
     pins = db_all(
         "pinterest_pins",
         "select=id,opportunity_id,status,pin_type,agent_generated&opportunity_id=not.is.null"
@@ -2261,6 +2271,7 @@ def ensure_daily_topic_pin_generation() -> dict:
     active = choose_active_topics(
         opportunities, pins, analytics, max_topics=500,
         family_pin_limit=topic_pin_limit(),
+        family_opportunities=all_opportunities,
     )
     topic_pin_counts: dict[str, int] = {}
     for pin in pins:
