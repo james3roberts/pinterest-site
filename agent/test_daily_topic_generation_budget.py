@@ -218,7 +218,8 @@ class InformationalPinBudgetTests(unittest.TestCase):
                 if "input->>opportunity_id" in query:
                     return [{"id": "completed-topic-task", "status": "completed",
                              "input": {"opportunity_id": "topic-1", "production_date": "2026-12-19",
-                                       "daily_target": 2, "retry_count": 0, "batch_number": 0}}]
+                                       "daily_target": 2, "retry_count": 0, "batch_number": 0},
+                             "result": {"pin_drafts_created": 2}}]
                 return []
             if table == "pinterest_pins" and method == "GET":
                 return pin_rows
