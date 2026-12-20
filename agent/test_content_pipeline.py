@@ -199,3 +199,30 @@ class ContentPipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DailyPinQualityGateTests(unittest.TestCase):
+    def test_rejects_platform_and_game_related_product_phrases(self):
+        from content_pipeline import build_daily_topic_pin_drafts
+        self.assertEqual(build_daily_topic_pin_drafts("best stickers whatsapp", max_drafts=5), [])
+        self.assertEqual(build_daily_topic_pin_drafts("best stickers cs2", max_drafts=5), [])
+
+    def test_removes_research_source_and_geography_suffixes(self):
+        self.assertEqual(clean_topic("best water filters reddit"), "water filters")
+        self.assertEqual(clean_topic("best compost bins uk"), "compost bins")
+
+    def test_rejects_unusable_related_searches_but_keeps_core_product_topic(self):
+        from content_pipeline import build_daily_topic_pin_drafts
+        drafts = build_daily_topic_pin_drafts(
+            "stickers", related_searches=["stickers whatsapp", "custom vinyl stickers"],
+            max_drafts=10, production_date="2026-12-20",
+        )
+        self.assertTrue(drafts)
+        self.assertTrue(all("whatsapp" not in row["title"].lower() for row in drafts))
+        self.assertTrue(all("whatsapp" not in row["description"].lower() for row in drafts))
+
+    def test_daily_drafts_pass_deterministic_review_quality_gate(self):
+        from content_pipeline import build_daily_topic_pin_drafts, is_usable_daily_pin_draft
+        drafts = build_daily_topic_pin_drafts("walking shoes", max_drafts=5, production_date="2026-12-20")
+        self.assertTrue(drafts)
+        self.assertTrue(all(is_usable_daily_pin_draft(row) for row in drafts))
