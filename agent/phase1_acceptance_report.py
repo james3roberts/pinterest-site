@@ -140,9 +140,10 @@ def main() -> int:
         "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET",
         "PINTEREST_TRENDS_ACCESS_TOKEN", "PINTEREST_ANALYTICS_ACCESS_TOKEN",
         "PINTEREST_ACCESS_TOKEN", "PINTEREST_REFRESH_TOKEN",
-        "PINTEREST_REQUIRE_PHOTO_IMAGES",
     ):
         print(f"  {key}: {'configured' if os.getenv(key, '').strip() else 'not configured'}")
+    require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
+    print(f"  PINTEREST_REQUIRE_PHOTO_IMAGES: {'enabled' if require_photo else 'disabled'} (default: enabled)")
     print("\nAcceptance report complete. Run unit tests and production preflight separately in the final verification batch.")
     return 0
 
