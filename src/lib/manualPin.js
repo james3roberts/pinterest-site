@@ -46,7 +46,7 @@ export function buildManualPinFields({ title, description, keywords = [], destin
   // Hashtags should describe the product market, not generic headline words.
   const sourceTerms = (Array.isArray(keywords) && keywords.length
     ? keywords : [String(title || "")]).join(" ");
-  const stopWords = new Set(["about", "after", "avoid", "before", "best", "buying", "checklist", "choose", "choosing", "common", "everyday", "find", "guide", "ideas", "into", "mistakes", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
+  const stopWords = new Set(["about", "after", "avoid", "before", "best", "buying", "checklist", "choose", "choosing", "common", "everyday", "find", "for", "guide", "ideas", "into", "mistakes", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
   const tags = [...new Set(sourceTerms.toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
