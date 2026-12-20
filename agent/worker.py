@@ -952,15 +952,24 @@ def process_topic_pin_drafts(task: dict) -> None:
             log(task["id"], "pinterest_topic_batch_skipped_unclassified_family", result)
             return
         if family:
-            all_opportunities = db_all(
+            active_opportunities = db_all(
                 "agent_opportunities",
-                "select=id,opportunity_title,niche,status,score,score_explanation,last_seen_at",
+                "select=id,opportunity_title,niche,score,score_explanation,last_seen_at&status=in.(discovered,approved)",
                 max_rows=10000,
             )
-            active_opportunities = [
-                row for row in all_opportunities
-                if str(row.get("status") or "") in {"discovered", "approved"}
-            ]
+            historical_opportunities = db_all(
+                "agent_opportunities",
+                "select=id,opportunity_title,niche,status",
+                max_rows=10000,
+            )
+            # Keep the active query independent for scheduler compatibility,
+            # while merging the complete history for lifetime family counts.
+            all_opportunities_by_id = {
+                str(row.get("id") or ""): row
+                for row in historical_opportunities + active_opportunities
+                if row.get("id")
+            }
+            all_opportunities = list(all_opportunities_by_id.values())
             family_opportunities = [
                 row for row in all_opportunities
                 if normalize_market_family(
