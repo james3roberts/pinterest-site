@@ -2,6 +2,7 @@ import io
 import unittest
 
 from PIL import Image
+from unittest.mock import patch
 
 
 def sample_photo():
@@ -47,6 +48,17 @@ class PremiumPinGraphicsTests(unittest.TestCase):
                 image = Image.open(io.BytesIO(raw))
                 self.assertEqual(image.size, (1000, 1500))
                 self.assertGreater(len(raw), 1_000)
+
+    def test_personal_care_and_household_essentials_use_distinct_original_art(self):
+        import pin_graphics
+
+        with patch.object(pin_graphics, "_personal_care_art", wraps=pin_graphics._personal_care_art) as personal:
+            render_pin_png("Before You Choose Toothpaste", "Quick reference", 0)
+            personal.assert_called_once()
+
+        with patch.object(pin_graphics, "_household_essentials_art", wraps=pin_graphics._household_essentials_art) as household:
+            render_pin_png("Paper Towels: Details Worth Checking", "Quick reference", 0)
+            household.assert_called_once()
 
     def test_invalid_photo_bytes_fall_back_to_original_art(self):
         raw = render_pin_png("Dog beds", "Buying checklist", 0, b"not an image")
