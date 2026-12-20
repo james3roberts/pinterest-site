@@ -1058,7 +1058,7 @@ def topic_pin_limit() -> int:
 
 
 def remaining_topic_pin_capacity(existing_count: int) -> int:
-    """Return how many more generated informational Pins a topic may receive."""
+    """Return how many more generated Pins a topic may receive."""
     try:
         count = max(0, int(existing_count))
     except (TypeError, ValueError):
