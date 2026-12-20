@@ -22,7 +22,6 @@ class PinterestConnectionVerificationTests(unittest.TestCase):
             patch.object(verify, "fetch_product_category_details", return_value=details) as detail_call,
             patch.object(verify, "fetch_featured_topics",
                          return_value=[{"title": "Winter outfits"}]),
-            patch.object(verify, "fetch_featured_topics", return_value=[]),
             patch.object(verify, "fetch_trending_keywords",
                          return_value={"trends": [{"keyword": "gift ideas"}]}),
         ):
@@ -43,6 +42,7 @@ class PinterestConnectionVerificationTests(unittest.TestCase):
             patch.object(verify, "get_pinterest_trends_access_token", return_value="test-token"),
             patch.object(verify, "fetch_trending_product_categories",
                          side_effect=[RuntimeError("403 denied"), [], []]),
+            patch.object(verify, "fetch_featured_topics", return_value=[]),
             patch.object(verify, "fetch_trending_keywords",
                          return_value={"trends": [{"keyword": "gift ideas"}]}),
         ):
