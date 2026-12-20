@@ -15,6 +15,11 @@ import worker
 from daily_topic_strategy import choose_active_topics, normalize_market_family
 
 
+def _as_dict(value) -> dict:
+    """Normalize nullable or malformed JSON columns returned by Supabase."""
+    return value if isinstance(value, dict) else {}
+
+
 def collect_report(db_all, db_call, family_limit: int) -> dict:
     lookback = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
     opportunities = db_all(
@@ -121,11 +126,11 @@ def main() -> int:
     if not report["active"]:
         print("  - No active topics currently qualify for automatic production.")
     for index, topic in enumerate(report["active"][:20], 1):
-        explanation = topic.get("score_explanation") or {}
+        explanation = _as_dict(topic.get("score_explanation"))
         # The selected topic payload intentionally carries only performance data;
         # read the original opportunity for the stored Pinterest market signal.
         original = next((row for row in report["opportunities"] if str(row.get("id")) == str(topic["id"])), {})
-        score_data = original.get("score_explanation") or {}
+        score_data = _as_dict(original.get("score_explanation"))
         family = normalize_market_family(topic.get("topic") or "", topic.get("niche") or "") or "unclassified"
         family_count = report["family_counts"].get(family, 0)
         sources = sorted({
@@ -154,7 +159,7 @@ def main() -> int:
     if scan:
         print(f"  Status: {scan.get('status')} | Created: {scan.get('created_at')}")
         print(f"  Summary: {scan.get('summary') or '(none)'}")
-        metrics = scan.get("metrics") or {}
+        metrics = _as_dict(scan.get("metrics"))
         print(
             "  Signals: "
             f"categories={metrics.get('shopping_categories', 0)}, "
@@ -171,11 +176,11 @@ def main() -> int:
     pinterest_items = report.get("pinterest_items") or []
     category_items = [
         item for item in pinterest_items
-        if (item.get("metadata") or {}).get("record_type") == "pinterest_shopping_category"
+        if _as_dict(item.get("metadata")).get("record_type") == "pinterest_shopping_category"
     ]
     related_items = [
         item for item in pinterest_items
-        if str((item.get("metadata") or {}).get("record_type") or "").startswith("pinterest_")
+        if str(_as_dict(item.get("metadata")).get("record_type") or "").startswith("pinterest_")
         and item not in category_items
     ]
     active_rank = {str(topic.get("id")): index for index, topic in enumerate(report["active"], 1)}
@@ -185,21 +190,21 @@ def main() -> int:
     )
     if category_items:
         def category_click(item):
-            metadata = item.get("metadata") or {}
-            metrics = metadata.get("metrics") or {}
-            outbound = metrics.get("OUTBOUND_CLICK") or {}
+            metadata = _as_dict(item.get("metadata"))
+            metrics = _as_dict(metadata.get("metrics"))
+            outbound = _as_dict(metrics.get("OUTBOUND_CLICK"))
             value = outbound.get("pct_change_mom")
             if not isinstance(value, (int, float)):
-                value = ((metadata.get("metrics_highlights") or {}).get("outbound_clicks") or {}).get("pct_change_mom")
+                value = _as_dict(_as_dict(metadata.get("metrics_highlights")).get("outbound_clicks")).get("pct_change_mom")
             return value if isinstance(value, (int, float)) else float("-inf")
         print("  Top Pinterest categories by outbound-click momentum:")
         for item in sorted(category_items, key=category_click, reverse=True)[:15]:
-            metadata = item.get("metadata") or {}
+            metadata = _as_dict(item.get("metadata"))
             metrics = metadata.get("metrics") or {}
             outbound = metrics.get("OUTBOUND_CLICK") or {}
             growth = category_click(item)
-            engagement = (metrics.get("ENGAGEMENT") or {}).get("pct_change_mom")
-            saves = (metrics.get("SAVE") or {}).get("pct_change_mom")
+            engagement = _as_dict(metrics.get("ENGAGEMENT")).get("pct_change_mom")
+            saves = _as_dict(metrics.get("SAVE")).get("pct_change_mom")
             growth_label = f"{growth:+.1f}%" if growth != float("-inf") else "not supplied"
             print(
                 f"    - {item.get('headline')}: outbound clicks {growth_label}; "
@@ -208,7 +213,7 @@ def main() -> int:
             )
     pinterest_opportunities = []
     for opportunity in report["opportunities"]:
-        evidence = opportunity.get("evidence") or []
+        evidence = opportunity.get("evidence") if isinstance(opportunity.get("evidence"), list) else []
         pinterest_evidence = [
             row for row in evidence
             if isinstance(row, dict) and str(row.get("source") or "").startswith("Pinterest")
@@ -216,14 +221,14 @@ def main() -> int:
         if pinterest_evidence:
             pinterest_opportunities.append((opportunity, pinterest_evidence))
     pinterest_opportunities.sort(
-        key=lambda pair: float((pair[0].get("score_explanation") or {}).get("pinterest_outbound_click_score") or 0),
+        key=lambda pair: float(_as_dict(pair[0].get("score_explanation")).get("pinterest_outbound_click_score") or 0),
         reverse=True,
     )
     print(f"  Pinterest-evidenced active opportunities: {len(pinterest_opportunities)}")
     if pinterest_opportunities:
         print("  Pinterest-evidenced opportunities (highest category-click score first):")
         for opportunity, evidence in pinterest_opportunities[:15]:
-            explanation = opportunity.get("score_explanation") or {}
+            explanation = _as_dict(opportunity.get("score_explanation"))
             rank = active_rank.get(str(opportunity.get("id")))
             rank_label = f"rotation rank #{rank}" if rank else "not in current production rotation"
             print(
