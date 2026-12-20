@@ -889,7 +889,7 @@ def remaining_board_daily_pin_budget(board_name: str, daily_target: int) -> int:
 
 
 def process_topic_pin_drafts(task: dict) -> None:
-    """Create market-specific, save-first Pins without product photos or destinations."""
+    """Create save-first Pins with licensed Openverse photos when available and no destinations."""
     try:
         options = task.get("input") or {}
         opportunity_id = str(options.get("opportunity_id") or "").strip()
@@ -999,15 +999,15 @@ def process_topic_pin_drafts(task: dict) -> None:
 
         graphics_rendered = 0
         for image_index, pin in enumerate(created, start=len(existing)):
-            # Original typography/layout artwork only. Product photography and
-            # all outbound destinations are deliberately deferred until the
-            # final authorized affiliate-integration phase.
+            # Prefer a distinct, relevant CC0/public-domain Openverse photo;
+            # upload_pin_asset falls back to original artwork if none remains.
+            # No retailer photos or outbound destinations are used here.
             graphic_feedback_count = sum(
                 1 for row in feedback_rows
                 if row.get("reason_category") == "Graphic or layout is not good enough"
             )
             image_url = upload_pin_asset(
-                opportunity_id, pin, image_index + graphic_feedback_count, allow_photo=False
+                opportunity_id, pin, image_index + graphic_feedback_count, allow_photo=True
             )
             updated = db(
                 "pinterest_pins", "PATCH",
@@ -1032,7 +1032,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             "rejection_feedback_count": len(feedback_rows),
             "rejection_feedback_categories": feedback_categories,
             "feedback_applied": bool(feedback_rows),
-            "destination_policy": "No destination URL, retailer link, affiliate link, or product photograph. Original Pin artwork only.",
+            "destination_policy": "No destination URL, retailer link, or affiliate link. Use a distinct relevant CC0/PDM Openverse photo when available; otherwise use original Pin artwork.",
         }
         db("agent_tasks", "PATCH", {
             "status": "completed", "result": result, "completed_at": now(), "error_message": None,
@@ -1399,8 +1399,20 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
     photo_query = topic_name or pin.get("title") or ""
     photo = None
     if allow_photo:
+        used_photo_urls = []
+        used_media = db(
+            "media_assets", "GET", None,
+            "select=alt_text&bucket=eq.jrc-pins&storage_path=like."
+            + urllib.parse.quote(f"{candidate_id}/%", safe="/%") + "&limit=1000",
+        ) or []
+        for media in used_media:
+            alt_text = str(media.get("alt_text") or "")
+            if alt_text.startswith("Photo:") and "; source " in alt_text:
+                used_photo_urls.append(alt_text.split("; source ", 1)[1].strip())
         try:
-            photo = find_openverse_photo(photo_query, variant=variant)
+            photo = find_openverse_photo(
+                photo_query, variant=variant, exclude_urls=used_photo_urls
+            )
         except Exception as exc:
             print(f"[{now()}] Optional photo lookup unavailable for {photo_query!r}; using original artwork: {exc}")
     photo_bytes = (photo or {}).get("content") or b""
