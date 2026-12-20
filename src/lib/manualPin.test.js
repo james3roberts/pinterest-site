@@ -93,3 +93,14 @@ test("Pinterest Pin URL parser accepts only canonical Pinterest Pin URLs", () =>
 });
 
 // Regression coverage for the editable manual-upload copy package.
+
+
+test("manual hashtags use product keywords rather than generic headline words", () => {
+  const fields = buildManualPinFields({
+    title: "Common socks for men Buying Mistakes to Avoid",
+    keywords: ["socks for men", "tips", "shopping guide"],
+    informational: true,
+  });
+  assert.equal(fields.hashtags, "#socks #men");
+  assert.doesNotMatch(fields.hashtags, /common|mistakes|avoid|shopping|guide|tips/);
+});
