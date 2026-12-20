@@ -825,7 +825,7 @@ def remaining_board_daily_pin_budget(board_name: str, daily_target: int) -> int:
         "pinterest_pins",
         "select=id,status,published_at,manual_published_at&board_name=eq."
         + urllib.parse.quote(str(board_name), safe="")
-        + "&pin_type=eq.informational",
+        + "&pin_type=eq.informational&order=id.asc",
         max_rows=10000,
     )
     published_today = 0
@@ -1883,7 +1883,7 @@ def ensure_daily_pin_plan() -> None:
     eligible = db_all(
         "pinterest_pins",
         "select=id,title,pin_type,created_at,opportunity_id&status=in.(draft,ready)&planned_publish_date=is.null"
-        "&order=created_at.asc",
+        "&order=created_at.asc,id.asc",
         max_rows=10000,
     )
     if not eligible:
@@ -1894,7 +1894,7 @@ def ensure_daily_pin_plan() -> None:
         "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)"
         "&planned_publish_date=not.is.null"
         "&planned_publish_date=gte." + today.isoformat()
-        + "&order=planned_publish_date.asc",
+        + "&order=planned_publish_date.asc,id.asc",
         max_rows=10000,
     )
     # Resolve the parent opportunity once, then attach a broad family to both
@@ -1939,7 +1939,7 @@ def ensure_daily_topic_pin_generation() -> dict:
     opportunities = db_all(
         "agent_opportunities",
         "select=id,opportunity_title,niche,status,score,score_explanation,last_seen_at"
-        "&status=in.(discovered,approved)&order=score.desc",
+        "&status=in.(discovered,approved)&order=score.desc,id.asc",
         max_rows=10000,
     )
     if not opportunities:
@@ -1962,12 +1962,12 @@ def ensure_daily_topic_pin_generation() -> dict:
     pins = db_all(
         "pinterest_pins",
         "select=id,opportunity_id,status,pin_type&opportunity_id=not.is.null"
-        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)",
+        "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)&order=id.asc",
         max_rows=10000,
     )
     analytics = db_all(
         "pinterest_pin_analytics",
-        "select=pin_id,metrics,period_end&period_end=gte." + lookback,
+        "select=pin_id,metrics,period_end&period_end=gte." + lookback + "&order=pin_id.asc,period_end.asc",
         max_rows=10000,
     )
     active = choose_active_topics(opportunities, pins, analytics, max_topics=200)
