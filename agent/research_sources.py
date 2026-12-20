@@ -63,6 +63,12 @@ SEED_QUERIES = (
     # Small-ticket purchases and low-friction add-ons are valid markets too.
     "best everyday products under $10", "best useful products under $15",
     "best useful products under $20", "best stocking stuffers under $10",
+    "best useful products under $5", "best small gifts under $5",
+    "best accessories under $5", "best low cost replacement parts",
+    "best inexpensive everyday essentials", "best small add-on purchases",
+    "best budget household refills", "best inexpensive stationery",
+    "best phone and tablet add-ons under $10", "best car interior accessories under $10",
+    "best craft and hobby add-ons under $5", "best party favors under $5",
     "best gift ideas under $15", "best gift ideas under $25",
     "best phone accessories under $15", "best desk accessories under $20",
     "best kitchen gadgets under $20", "best pet accessories under $20",
