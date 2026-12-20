@@ -33,6 +33,7 @@ class LaunchStatusTests(unittest.TestCase):
         self.assertEqual(report["approved_ready_count"], 1)
         self.assertEqual(report["missing_image_count"], 1)
         self.assertEqual(report["missing_commercial_destination_count"], 1)
+        self.assertEqual(report["missing_commercial_destination_titles"], ["Missing link"])
         pin_query = next(query for table, query in calls if table == "pinterest_pins")
         self.assertIn("limit=1000", pin_query)
         self.assertIn("daily_slot", pin_query)
