@@ -42,7 +42,7 @@ REQUIRED_COLUMNS = {
     "agent_research_runs": "id,run_type,status,metrics,created_at",
     "agent_opportunities": "id,niche,opportunity_title,score,evidence,source_urls,last_seen_at",
     "agent_research_items": "id,run_id,opportunity_id,source_name,source_url,headline,summary,metadata,observed_at",
-    "agent_product_candidates": "id,opportunity_id,research_item_id,product_title,status,marketplace,amazon_search_url,affiliate_status",
+    "agent_product_candidates": "id,opportunity_id,research_item_id,product_title,status,marketplace,amazon_search_url,affiliate_status,affiliate_url,affiliate_link_verified_at",
     "pinterest_pins": "id,product_candidate_id,opportunity_id,agent_generated,status,image_url,title,creative_angle,article_id,destination_url,board_name,pinterest_board_id,pinterest_pin_id,publish_attempted_at,publish_error,pinterest_url,published_at,publish_environment,publish_access_tier,manual_published_at,manual_pinterest_url,manual_upload_copied_at,planned_publish_date,daily_slot,daily_slot_position",
     "articles": "id,product_candidate_id,opportunity_id,agent_generated,title,slug,status,content",
     "pinterest_pin_analytics": "id,pin_id,pinterest_pin_id,period_start,period_end,metrics,fetched_at",
