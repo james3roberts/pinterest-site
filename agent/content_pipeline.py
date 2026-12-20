@@ -54,8 +54,39 @@ def clean_topic(value: str) -> str:
     """Turn a search phrase into a readable topic without adding product claims."""
     topic = re.sub(r"\s+", " ", str(value or "")).strip(" -:|")
     topic = re.sub(r"^(?:best|top|cheap|affordable)\s+", "", topic, flags=re.I)
-    topic = re.sub(r"\s+(?:reviews?|buying guide|comparison)$", "", topic, flags=re.I)
+    topic = re.sub(r"\s+(?:reviews?|buying guide|comparison|on reddit|reddit)$", "", topic, flags=re.I)
+    topic = re.sub(r"\s+(?:in the uk|uk|australia|canada|usa)$", "", topic, flags=re.I)
+    topic = re.sub(r"\s+(?:to buy|for sale)$", "", topic, flags=re.I)
     return topic[:70].strip() or "Products Worth Comparing"
+
+
+UNUSABLE_TOPIC_CONTEXT = {
+    "whatsapp", "cs2", "roblox", "minecraft", "tiktok", "instagram",
+    "facebook", "discord", "youtube", "reddit", "twitter", "streaming",
+}
+
+
+def is_usable_market_term(value: str) -> bool:
+    """Reject platform/game chatter that turns a product phrase into a poor Pin topic."""
+    words = set(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
+    return bool(words) and not bool(words.intersection(UNUSABLE_TOPIC_CONTEXT))
+
+
+def is_usable_daily_pin_draft(draft: dict) -> bool:
+    """Small deterministic quality gate before a draft can reach the review queue."""
+    title = re.sub(r"\s+", " ", str(draft.get("title") or "")).strip()
+    description = re.sub(r"\s+", " ", str(draft.get("description") or "")).strip()
+    angle = str(draft.get("creative_angle") or "").strip()
+    keywords = draft.get("keywords") or []
+    if not (20 <= len(title) <= 100 and 70 <= len(description) <= 500 and angle):
+        return False
+    if not isinstance(keywords, list) or not keywords:
+        return False
+    if not is_usable_market_term(title) or not is_usable_market_term(description):
+        return False
+    if title.casefold() in description.casefold():
+        return False
+    return True
 
 def category_checks(topic: str) -> tuple[str, ...]:
     value = topic.casefold()
@@ -350,10 +381,12 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
     """Create fresh daily informational Pins from Pinterest related searches."""
     from datetime import date
     clean_main = clean_topic(topic)
+    if not is_usable_market_term(clean_main):
+        return []
     terms = []
     for value in (related_searches or []):
         term = clean_topic(str(value))
-        if term and term.casefold() not in {item.casefold() for item in terms}:
+        if term and is_usable_market_term(term) and term.casefold() not in {item.casefold() for item in terms}:
             terms.append(term)
         if len(terms) >= 8:
             break
@@ -442,6 +475,8 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
     for offset in range(len(pool)):
         row = pool[(start + offset) % len(pool)]
         if row["title"].casefold() in excluded:
+            continue
+        if not is_usable_daily_pin_draft(row):
             continue
         selected.append(row)
         excluded.add(row["title"].casefold())
