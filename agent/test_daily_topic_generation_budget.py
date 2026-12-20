@@ -332,12 +332,12 @@ class TopicInventoryCapTests(unittest.TestCase):
             {"id": "topic-1", "topic": "Walking shoes", "niche": "footwear", "status": "approved", "market_stage": "new watch", "performance": {}},
             {"id": "topic-2", "topic": "Dog beds", "niche": "pets", "status": "approved", "market_stage": "new watch", "performance": {}},
         ]
-        with patch.object(worker, "db_all", side_effect=fake_db_all), \\
-             patch.object(worker, "db", side_effect=fake_db), \\
-             patch.object(worker, "choose_active_topics", return_value=active), \\
-             patch.object(worker, "topic_pin_limit", return_value=25), \\
-             patch.object(worker, "remaining_informational_pin_budget", return_value=10), \\
-             patch.object(worker, "ensure_board_setting", return_value={"board_name": "Topic Board", "daily_target": 10}), \\
+        with patch.object(worker, "db_all", side_effect=fake_db_all), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "choose_active_topics", return_value=active), \
+             patch.object(worker, "topic_pin_limit", return_value=25), \
+             patch.object(worker, "remaining_informational_pin_budget", return_value=10), \
+             patch.object(worker, "ensure_board_setting", return_value={"board_name": "Topic Board", "daily_target": 10}), \
              patch.object(worker, "remaining_board_daily_pin_budget", return_value=10):
             result = worker.ensure_daily_topic_pin_generation()
 
