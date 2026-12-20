@@ -15,6 +15,12 @@ CATEGORY_CHECKS = {
     "hair_tools": ("heat settings and control range", "barrel or plate size and styling needs", "voltage, plug, and cord compatibility", "attachments and cleaning requirements", "heat-safety features and warranty"),
     "headwear": ("head measurement and adjustability", "material, lining, and warmth", "brim shape and coverage", "care and cleaning instructions", "season and intended activity"),
     "jewelry": ("metal type and material details", "size, length, and fit", "clasp and fastening style", "finish, plating, and care", "allergy and sensitivity information from the seller"),
+    "socks": ("fabric blend and material feel", "cushioning and support placement", "size range and sock height", "seam construction and toe comfort", "care instructions and pack quantity"),
+    "water_filters": ("exact filter and appliance compatibility", "certification and stated contaminant reduction", "filter lifespan and replacement cost", "flow rate and capacity", "installation and maintenance requirements"),
+    "solar_lights": ("stated brightness and lighting coverage", "solar charging and runtime conditions", "weather-resistance rating", "mounting, placement, and sun exposure", "battery replacement and care"),
+    "stickers": ("material and adhesive type", "surface compatibility and removability", "size, finish, and cut style", "water and weather-resistance claims", "pack quantity and application instructions"),
+    "books": ("subject and reader level", "edition, author, and publication date", "format and accessibility", "contents, exercises, or included materials", "reviews and return conditions"),
+    "bathroom_organizers": ("overall dimensions and available space", "mounting method and wall compatibility", "moisture resistance and material", "capacity and item access", "cleaning and rust or mold care"),
     "bags": ("capacity and dimensions", "compartment layout", "materials and insulation", "cleaning and care", "carrying comfort"),
     "footwear": ("fit and available widths", "cushioning and support", "traction for the intended surface", "materials and breathability", "care and expected use"),
     "pets": ("pet size and sleeping style", "support and shape", "cover removal and cleaning", "materials and durability", "available sizes"),
@@ -124,6 +130,18 @@ def category_checks(topic: str) -> tuple[str, ...]:
         return CATEGORY_CHECKS["headwear"]
     if any(term in value for term in ("jewelry", "jewellery", "charms", "charm", "pendant", "watch", "watches")):
         return CATEGORY_CHECKS["jewelry"]
+    if any(term in value for term in ("sock", "socks")):
+        return CATEGORY_CHECKS["socks"]
+    if any(term in value for term in ("water filter", "water filters", "pitcher filter", "faucet filter")):
+        return CATEGORY_CHECKS["water_filters"]
+    if any(term in value for term in ("solar light", "solar lights", "landscape lighting")):
+        return CATEGORY_CHECKS["solar_lights"]
+    if any(term in value for term in ("sticker", "stickers", "vinyl decal", "vinyl decals")):
+        return CATEGORY_CHECKS["stickers"]
+    if any(term in value for term in ("book", "books", "workbook", "textbook", "learning book")):
+        return CATEGORY_CHECKS["books"]
+    if any(term in value for term in ("bathroom organizer", "bathroom organizers", "under sink organizer", "under-sink organizer")):
+        return CATEGORY_CHECKS["bathroom_organizers"]
     if any(term in value for term in ("toothpaste", "toothbrush", "toothbrushes", "floss", "mouthwash", "oral care", "dental care")):
         return CATEGORY_CHECKS["oral_care"]
     if any(term in value for term in ("deodorant", "razor", "razors", "shaver", "shavers", "shaving", "toiletries", "hygiene", "body wash", "soap", "cotton swab", "cotton pad", "wipes", "hairbrush", "comb")):
@@ -432,6 +450,36 @@ def daily_title_templates(checks: tuple[str, ...]) -> list[tuple[str, str, str]]
             ("Material check", "{term}: Metal, Material, and Finish Details", "Compare {a}, {b}, and {c}; verify the exact metal and finish listed for the item."),
             ("Fit and closure", "Choosing {term}: Length, Size, and Closure", "Review {b}, {c}, and {d}; check measurements and fastening style before ordering."),
             ("Care check", "{term}: Finish, Wear, and Everyday Care", "Compare {a}, {d}, and {e}; follow the seller's care instructions for the exact material."),
+        ],
+        "fabric blend and material feel": [
+            ("Fabric check", "{term}: Fabric, Cushioning, and Fit", "Compare {a}, {b}, and {c}; check the material blend and size chart for the exact pair."),
+            ("Comfort details", "What to Compare When Choosing {term}", "Review {b}, {c}, and {d}; look for the construction details that match your daily use."),
+            ("Care and value", "{term}: Pack Size, Care, and Cost per Pair", "Compare {a}, {d}, and {e}; check washing instructions and the number of pairs included."),
+        ],
+        "exact filter and appliance compatibility": [
+            ("Compatibility first", "{term}: Match the Filter to Your Exact Model", "Check {a}, then compare {b} and {c}; verify the model number before ordering."),
+            ("Replacement cost", "{term}: Filter Life and Replacement Cost to Check", "Compare {c}, {d}, and {e}; use the manufacturer's replacement schedule for the exact filter."),
+            ("Certification check", "What to Verify Before Buying {term}", "Review {b}, {a}, and {d}; distinguish certified reduction claims from general marketing language."),
+        ],
+        "stated brightness and lighting coverage": [
+            ("Lighting fit", "{term}: Brightness, Runtime, and Placement", "Compare {a}, {b}, and {c}; check the stated lighting coverage for the location you want to illuminate."),
+            ("Outdoor setup", "What to Check Before Installing {term}", "Review {b}, {c}, and {d}; sunlight and placement affect charging and runtime."),
+            ("Maintenance check", "{term}: Battery, Weather Rating, and Care", "Compare {c}, {d}, and {e}; check whether the battery is replaceable."),
+        ],
+        "material and adhesive type": [
+            ("Surface fit", "{term}: Adhesive, Material, and Surface Fit", "Compare {a}, {b}, and {c}; check the application guidance for the surface you plan to use."),
+            ("Durability check", "What to Compare Before Choosing {term}", "Review {c}, {d}, and {e}; verify water or weather-resistance claims on the exact listing."),
+            ("Removal check", "{term}: Size, Finish, and Removal Details", "Compare {a}, {b}, and {e}; check whether the adhesive is intended to be removable."),
+        ],
+        "subject and reader level": [
+            ("Reader fit", "{term}: Subject, Level, and Format to Compare", "Compare {a}, {b}, and {c}; check the intended reader level and edition before choosing."),
+            ("Inside the book", "What to Check Before Buying {term}", "Review {a}, {d}, and {e}; look at the contents and included exercises or materials."),
+            ("Format check", "{term}: Compare Editions and Formats", "Compare {b}, {c}, and {d}; verify the edition and format match what you need."),
+        ],
+        "overall dimensions and available space": [
+            ("Measure first", "{term}: Dimensions, Mounting, and Capacity", "Compare {a}, {b}, and {c}; measure the available space before choosing an organizer."),
+            ("Mounting check", "What to Verify Before Installing {term}", "Review {a}, {b}, and {d}; check the mounting method against your wall or cabinet."),
+            ("Care check", "{term}: Materials, Moisture, and Cleaning", "Compare {c}, {d}, and {e}; consider moisture exposure and regular cleaning."),
         ],
     })
     return specialized.get(first, [
