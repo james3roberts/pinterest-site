@@ -200,6 +200,29 @@ def db(table: str, method: str = "GET", payload: dict | list | None = None, quer
     raise RuntimeError("Supabase read retry loop exited unexpectedly")
 
 
+def db_all(table: str, query: str = "", *, page_size: int = 1000,
+           max_rows: int = 10000) -> list[dict]:
+    """Read a bounded PostgREST result set across pages.
+
+    Supabase projects commonly enforce a 1,000-row API cap even when a query
+    asks for more. Explicit offset pagination keeps market selection, board
+    inventory, and analytics correct as the project grows.
+    """
+    page_size = max(1, min(1000, int(page_size)))
+    max_rows = max(page_size, min(50000, int(max_rows)))
+    base_query = re.sub(r"(^|&)limit=\\d+", "", str(query or ""))
+    base_query = re.sub(r"(^|&)offset=\\d+", "", base_query).strip("&")
+    rows: list[dict] = []
+    for offset in range(0, max_rows, page_size):
+        parts = [base_query] if base_query else []
+        parts.extend((f"limit={page_size}", f"offset={offset}"))
+        page = db(table, "GET", None, "&".join(parts)) or []
+        rows.extend(page)
+        if len(page) < page_size:
+            break
+    return rows
+
+
 from research_scoring import score_term, score_with_evidence, qualify_trend_led_market
 from opportunity_dedup import find_duplicate_opportunity
 from pinterest_trends import (fetch_trending_keywords, to_research_items,
