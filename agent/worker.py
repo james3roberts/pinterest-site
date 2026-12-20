@@ -1929,6 +1929,23 @@ def ensure_daily_pin_plan() -> None:
 
 
 
+def should_replenish_completed_topic_task(task: dict) -> bool:
+    """Avoid re-queuing a completed market batch that produced no new Pins.
+
+    A zero-output batch means the market has exhausted its currently available
+    distinct creative angles (or its effective capacity changed during execution).
+    Re-running it on every scheduler pass creates pointless database churn.
+    Older completed tasks without a result remain eligible for one safe top-up.
+    """
+    result = task.get("result")
+    if not isinstance(result, dict) or "pin_drafts_created" not in result:
+        return True
+    try:
+        return int(result.get("pin_drafts_created") or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
 def ensure_daily_topic_pin_generation() -> dict:
     """Select active markets and queue linkless informational Pins within the daily capacity."""
     from zoneinfo import ZoneInfo
@@ -2018,9 +2035,10 @@ def ensure_daily_topic_pin_generation() -> dict:
                         "completed_at": None,
                     }, "id=eq." + urllib.parse.quote(str(previous["id"]), safe="") + "&status=eq.failed")
                     queued += 1
-            elif previous.get("status") == "completed":
-                # If the board target increased or an earlier batch produced
-                # fewer Pins than requested, top up the same market/day task.
+            elif previous.get("status") == "completed" and should_replenish_completed_topic_task(previous):
+                # Top up when a previous batch actually produced Pins. If it
+                # produced zero, stop retrying the same exhausted creative set
+                # on every scheduler pass; new market evidence can reopen it.
                 previous_input["daily_target"] = remaining_target
                 previous_input["batch_number"] = int(previous_input.get("batch_number") or 0) + 1
                 previous_input["requested_from"] = "automatic_daily_topic_replenishment"
@@ -2031,7 +2049,6 @@ def ensure_daily_topic_pin_generation() -> dict:
                     "started_at": None,
                     "completed_at": None,
                 }, "id=eq." + urllib.parse.quote(str(previous["id"]), safe="") + "&status=eq.completed")
-                queued += 1
             continue
         db("agent_tasks", "POST", {
             "task_type": "topic_pin_drafts",
