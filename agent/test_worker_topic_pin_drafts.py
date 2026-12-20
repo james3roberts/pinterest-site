@@ -210,7 +210,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         }, clear=False), \
              patch.object(worker, "db", side_effect=[
                  [{"product_title": "dog beds"}],
-                 [{"alt_text": "Photo: Used by Creator (CC0; license); source https://example.test/used"}],
+                 [{"alt_text": "Photo: Used by Creator (CC0; license); source https://example.test/used; image https://cdn.example.test/used.jpg"}],
                  [], [{"id": "media-1"}],
              ]), \
              patch.object(worker, "find_openverse_photo", return_value={
@@ -227,7 +227,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             )
 
         self.assertTrue(result.endswith("/candidate-1/pin-1.png"))
-        photo_search.assert_called_once_with("dog beds", variant=3, exclude_urls=["https://example.test/used"])
+        photo_search.assert_called_once_with("dog beds", variant=3, exclude_urls=["https://example.test/used", "https://cdn.example.test/used.jpg"])
 
     def test_unapproved_opportunity_does_not_create_pins(self):
         writes = []
