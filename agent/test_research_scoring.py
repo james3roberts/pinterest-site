@@ -54,6 +54,12 @@ class CommercialScoringTests(unittest.TestCase):
             "craft tools": "Arts, Crafts & Hobbies",
             "patio lights": "Garden & Outdoor Living",
             "vacuum cleaner": "Organization & Cleaning",
+            "toothpaste": "Beauty & Personal Care",
+            "toothbrush": "Beauty & Personal Care",
+            "deodorant": "Beauty & Personal Care",
+            "trash bags": "Household & Cleaning",
+            "sponges": "Household & Cleaning",
+            "paper towels": "Home & Decor",
         }
         for query, expected_category in cases.items():
             with self.subTest(query=query):
