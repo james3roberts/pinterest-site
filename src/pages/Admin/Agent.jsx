@@ -93,6 +93,21 @@ export default function Agent() {
     setWorking(true);
     setNotice("");
     setError("");
+    const { data: pendingScans, error: checkError } = await supabase.from("agent_tasks")
+      .select("id")
+      .eq("task_type", "market_scan")
+      .in("status", ["pending", "in_progress"])
+      .limit(1);
+    if (checkError) {
+      setError("Could not check the market research queue: " + checkError.message);
+      setWorking(false);
+      return;
+    }
+    if (pendingScans?.length) {
+      setNotice("A free-source market scan is already queued or running. Its results will appear automatically when it finishes.");
+      setWorking(false);
+      return;
+    }
     const { error: insertError } = await supabase.from("agent_tasks").insert({
       task_type: "market_scan",
       status: "pending",
