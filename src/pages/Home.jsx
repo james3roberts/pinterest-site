@@ -18,13 +18,24 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    supabase.from("agent_board_settings")
-      .select("board_name,slug,description")
-      .eq("is_active", true)
-      .order("board_name", { ascending: true })
-      .limit(8)
-      .then(({ data }) => { if (active) setBoards(data || []); });
-    return () => { active = false; };
+    const loadBoards = async () => {
+      const { data } = await supabase.from("agent_board_settings")
+        .select("board_name,slug,description")
+        .eq("is_active", true)
+        .order("board_name", { ascending: true })
+        .limit(8);
+      if (active) setBoards(data || []);
+    };
+    loadBoards();
+    const channel = supabase.channel("jrc-finds-home-boards")
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_board_settings",
+      }, loadBoards)
+      .subscribe();
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   return (
