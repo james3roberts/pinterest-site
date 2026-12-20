@@ -5,13 +5,13 @@ import worker
 
 
 class InformationalPinBudgetTests(unittest.TestCase):
-    def test_informational_allowance_is_ten_per_local_day_by_default(self):
+    def test_informational_allowance_is_forty_per_local_day_by_default(self):
         calls = []
 
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, query))
             if table == "pinterest_pins" and method == "GET":
-                return [{"id": f"info-{index}"} for index in range(10)]
+                return [{"id": f"info-{index}"} for index in range(40)]
             return []
 
         with patch.object(worker, "db", side_effect=fake_db), \
@@ -25,17 +25,17 @@ class InformationalPinBudgetTests(unittest.TestCase):
         self.assertIn("created_at=gte.", query)
         self.assertNotIn("status=", query)
 
-    def test_informational_allowance_can_be_configured_up_to_ten(self):
+    def test_informational_allowance_can_be_configured_up_to_one_hundred(self):
         def fake_db(table, method="GET", payload=None, query=""):
             if table == "pinterest_pins" and method == "GET":
                 return [{"id": "info-1"}]
             return []
 
-        with patch.dict("os.environ", {"INFO_PIN_DAILY_LIMIT": "10"}), \
+        with patch.dict("os.environ", {"INFO_PIN_DAILY_LIMIT": "100"}), \
              patch.object(worker, "db", side_effect=fake_db):
             budget = worker.remaining_informational_pin_budget()
 
-        self.assertEqual(budget, 9)
+        self.assertEqual(budget, 99)
 
     def test_commercial_daily_cap_counts_rejected_and_published_pins(self):
         calls = []
