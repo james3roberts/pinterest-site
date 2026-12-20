@@ -80,5 +80,51 @@ class PinterestTrendsTokenTests(unittest.TestCase):
             self.assertEqual(os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"], "pina-user-token")
 
 
+    def test_analytics_client_token_requests_only_pin_read_scopes_and_persists(self):
+        token_data = {
+            "access_token": "pinc-analytics-token",
+            "access_token_expires_at": 9999999999,
+            "scope": "boards:read pins:read",
+        }
+        with patch.dict(os.environ, {
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN": "",
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT": "",
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+        }, clear=False), \
+             patch.object(worker, "request_trends_token", return_value=token_data) as request_token, \
+             patch.object(worker, "persist_local_env") as persist:
+            token = worker.get_pinterest_analytics_access_token()
+
+        self.assertEqual(token, "pinc-analytics-token")
+        request_token.assert_called_once_with(
+            client_id="app-id", client_secret="app-secret", scopes="boards:read pins:read"
+        )
+        self.assertEqual(persist.call_args.args[0]["PINTEREST_ANALYTICS_ACCESS_TOKEN"], token)
+        self.assertEqual(persist.call_args.args[0]["PINTEREST_ANALYTICS_GRANTED_SCOPES"], "boards:read pins:read")
+
+    def test_unexpired_analytics_token_is_reused(self):
+        with patch.dict(os.environ, {
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN": "pinc-existing-analytics",
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT": str(time.time() + 3600),
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+        }, clear=False), patch.object(worker, "request_trends_token") as request_token:
+            token = worker.get_pinterest_analytics_access_token()
+        self.assertEqual(token, "pinc-existing-analytics")
+        request_token.assert_not_called()
+
+    def test_analytics_token_falls_back_to_existing_user_oauth_when_app_credentials_absent(self):
+        with patch.dict(os.environ, {
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN": "",
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT": "",
+            "PINTEREST_CLIENT_ID": "",
+            "PINTEREST_CLIENT_SECRET": "",
+        }, clear=False), patch.object(worker, "get_pinterest_access_token", return_value="pina-user-token") as fallback:
+            token = worker.get_pinterest_analytics_access_token()
+        self.assertEqual(token, "pina-user-token")
+        fallback.assert_called_once_with()
+
+
 if __name__ == "__main__":
     unittest.main()
