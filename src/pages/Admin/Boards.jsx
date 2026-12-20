@@ -93,15 +93,23 @@ export default function Boards() {
 
   useEffect(() => {
     load();
+    let refreshTimer;
+    const scheduleRefresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => load(), 350);
+    };
     const channel = supabase.channel("jrc-finds-admin-boards")
       .on("postgres_changes", {
         event: "*", schema: "public", table: "agent_board_settings",
-      }, load)
+      }, scheduleRefresh)
       .on("postgres_changes", {
         event: "*", schema: "public", table: "pinterest_pins",
-      }, load)
+      }, scheduleRefresh)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      window.clearTimeout(refreshTimer);
+      supabase.removeChannel(channel);
+    };
   }, [load]);
 
   async function saveBoard(board) {
