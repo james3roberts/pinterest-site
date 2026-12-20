@@ -8,7 +8,6 @@ import Login from "./pages/Admin/Login";
 import Dashboard from "./pages/Admin/Dashboard";
 import MobileDashboard from "./pages/Admin/MobileDashboard";
 import Agent from "./pages/Admin/Agent";
-import ProductScout from "./pages/Admin/ProductScout";
 import PinReview from "./pages/Admin/PinReview";
 import AdminBoards from "./pages/Admin/Boards";
 
@@ -66,14 +65,8 @@ function App() {
           </ProtectedRoute>
         }
       />
-      <Route
-        path="/admin/product-scout"
-        element={
-          <ProtectedRoute>
-            <ProductScout />
-          </ProtectedRoute>
-        }
-      />
+      {/* Product scouting is intentionally paused until the affiliate stage. */}
+      <Route path="/admin/product-scout" element={<Navigate to="/admin/agent" replace />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
