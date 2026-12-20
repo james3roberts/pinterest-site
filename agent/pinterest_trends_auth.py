@@ -21,9 +21,10 @@ def request_trends_token(
     *,
     client_id: str,
     client_secret: str,
+    scopes: str = REQUIRED_SCOPE,
     opener: Callable = urllib.request.urlopen,
 ) -> dict:
-    """Create a read-only app token for Pinterest Trends using Client Credentials."""
+    """Create a read-only app token with the requested least-privilege scopes."""
     if not client_id.strip() or not client_secret.strip():
         raise PinterestTrendsAuthError("Pinterest app ID and app secret are required.")
 
@@ -32,7 +33,7 @@ def request_trends_token(
     ).decode("ascii")
     body = urllib.parse.urlencode({
         "grant_type": "client_credentials",
-        "scope": REQUIRED_SCOPE,
+        "scope": scopes,
     }).encode("utf-8")
     request = urllib.request.Request(
         TOKEN_URL,
@@ -70,9 +71,11 @@ def request_trends_token(
         raise PinterestTrendsAuthError("Pinterest did not return an access token.")
 
     scopes = set(str(result.get("scope") or "").replace(",", " ").split())
-    if REQUIRED_SCOPE not in scopes:
+    required_scopes = set(str(scopes).replace(",", " ").split())
+    if not required_scopes.issubset(scopes):
+        missing = ", ".join(sorted(required_scopes - scopes))
         raise PinterestTrendsAuthError(
-            "Pinterest did not grant user_accounts:read, which is required for Trends."
+            "Pinterest did not grant the requested scope(s): " + missing
         )
     try:
         expires_in = int(result.get("expires_in") or 0)
