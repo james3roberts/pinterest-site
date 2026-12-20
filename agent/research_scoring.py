@@ -320,6 +320,39 @@ def _trend_evidence(evidence: list[dict]) -> dict:
     }
 
 
+
+def _pinterest_outbound_click_evidence(evidence: list[dict]) -> dict:
+    """Extract category-level Pinterest outbound-click momentum, not JRC Pin clicks."""
+    changes = []
+    for entry in evidence:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("source") != "Pinterest Shopping Categories API":
+            continue
+        metadata = entry.get("metadata") or {}
+        if metadata.get("record_type") != "pinterest_shopping_category":
+            continue
+        metrics = metadata.get("metrics") or {}
+        outbound = metrics.get("OUTBOUND_CLICK") or {}
+        value = outbound.get("pct_change_mom")
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            highlights = metadata.get("metrics_highlights") or {}
+            outbound = highlights.get("outbound_clicks") or {}
+            value = outbound.get("pct_change_mom")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            changes.append(max(-100.0, min(100.0, float(value))))
+
+    average = sum(changes) / len(changes) if changes else None
+    # Keep this a modest ranking nudge: Pinterest category clicks are not
+    # product-specific clicks, conversions, or proof of sales.
+    score = max(-5.0, min(5.0, average * 0.05)) if average is not None else 0.0
+    return {
+        "pinterest_category_outbound_click_mom_pct": round(average, 2) if average is not None else None,
+        "pinterest_outbound_click_evidence_count": len(changes),
+        "pinterest_outbound_click_score": round(score, 2),
+    }
+
+
 def score_with_evidence(
     base_score: float,
     explanation: dict,
@@ -361,11 +394,14 @@ def score_with_evidence(
     evidence_quality = min(100, diversity_score + freshness_score)
     prior_quality = float(updated.get("evidence_quality_score", 20))
     trend = _trend_evidence(evidence)
+    outbound_clicks = _pinterest_outbound_click_evidence(evidence)
     adjusted = round(max(0, min(100,
         float(base_score) + (evidence_quality - prior_quality) * 0.10
         + trend["trend_score_adjustment"]
+        + outbound_clicks["pinterest_outbound_click_score"]
     )), 1)
     updated.update(trend)
+    updated.update(outbound_clicks)
     updated["evidence_quality_score"] = evidence_quality
     updated["distinct_source_types"] = len(sources)
     updated["evidence_freshness_score"] = freshness_score
