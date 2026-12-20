@@ -2,6 +2,7 @@
 """Read-only audit of JRC Market Hunter market selection and product-family rotation."""
 from __future__ import annotations
 
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
