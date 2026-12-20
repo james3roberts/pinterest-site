@@ -276,7 +276,10 @@ def collect_google_trends() -> list[dict]:
 
 def queue_automatic_product_scout(opportunity_id: str, run_id: str, score: float, source_name: str) -> None:
     """Queue up to five high-intent opportunities from assessed trend sources."""
-    if not should_auto_scout(score, source_name):
+    if not should_auto_scout(
+        score, source_name,
+        enabled=os.getenv("ENABLE_AUTO_PRODUCT_SCOUT", "false").strip().lower() in {"1", "true", "yes", "on"},
+    ):
         return
     candidate_query = "select=id&opportunity_id=eq." + urllib.parse.quote(str(opportunity_id), safe="") + "&limit=1"
     if db("agent_product_candidates", "GET", None, candidate_query):
