@@ -341,23 +341,40 @@ def _trend_evidence(evidence: list[dict]) -> dict:
 
 
 def _pinterest_outbound_click_evidence(evidence: list[dict]) -> dict:
-    """Extract category-level Pinterest outbound-click momentum, not JRC Pin clicks."""
+    """Extract category-level Pinterest momentum, never JRC Pin-level clicks.
+
+    Qualified related searches carry the parent category's aggregate metrics
+    under category_metrics and are the records attached to product opportunities.
+    """
     changes = []
     for entry in evidence:
         if not isinstance(entry, dict):
             continue
-        if entry.get("source") != "Pinterest Shopping Categories API":
-            continue
         metadata = entry.get("metadata") or {}
-        if metadata.get("record_type") != "pinterest_shopping_category":
+        if not isinstance(metadata, dict):
             continue
-        metrics = metadata.get("metrics") or {}
-        outbound = metrics.get("OUTBOUND_CLICK") or {}
-        value = outbound.get("pct_change_mom")
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
-            highlights = metadata.get("metrics_highlights") or {}
-            outbound = highlights.get("outbound_clicks") or {}
-            value = outbound.get("pct_change_mom")
+        record_type = metadata.get("record_type")
+        source = entry.get("source")
+        if record_type == "pinterest_shopping_category":
+            if source != "Pinterest Shopping Categories API":
+                continue
+            metric_sets = [metadata.get("metrics"), metadata.get("metrics_highlights")]
+        elif record_type == "pinterest_category_related_search":
+            if source != "Pinterest Trends API":
+                continue
+            metric_sets = [metadata.get("category_metrics"), metadata.get("metrics_highlights")]
+        else:
+            continue
+        value = None
+        for metrics in metric_sets:
+            if not isinstance(metrics, dict):
+                continue
+            outbound = metrics.get("OUTBOUND_CLICK") or metrics.get("outbound_clicks") or {}
+            if isinstance(outbound, dict):
+                value = outbound.get("pct_change_mom")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                break
+            value = None
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             changes.append(max(-100.0, min(100.0, float(value))))
 
