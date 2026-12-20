@@ -2,6 +2,33 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
+
+
+def normalize_market_family(topic: str, niche: str = "") -> str:
+    """Return a stable product-family key for automatic production rotation.
+
+    Audience and use-case modifiers (for example, men's socks and socks for
+    plantar fasciitis) intentionally collapse to the same product family.
+    Unknown markets remain ungrouped rather than being guessed into a family.
+    """
+    value = re.sub(r"[^a-z0-9]+", " ", f"{topic or ''} {niche or ''}".casefold()).strip()
+    rules = (
+        ("socks", ("sock", "socks")),
+        ("shoes", ("shoe", "shoes", "sneaker", "sneakers", "boot", "boots", "footwear", "sandals", "slippers")),
+        ("dog beds", ("dog bed", "dog beds", "pet bed", "pet beds")),
+        ("cat trees", ("cat tree", "cat trees")),
+        ("lunch bags", ("lunch bag", "lunch bags")),
+        ("backpacks", ("backpack", "backpacks", "rucksack")),
+        ("handbags", ("handbag", "handbags", "purse", "purses", "crossbody")),
+        ("headphones", ("headphone", "headphones", "earbud", "earbuds")),
+        ("phone accessories", ("phone case", "phone cases", "phone accessory", "phone accessories", "phone charger")),
+        ("pet toys", ("pet toy", "pet toys", "dog toy", "dog toys", "cat toy", "cat toys")),
+    )
+    for family, phrases in rules:
+        if any(re.search(r"\\b" + re.escape(phrase) + r"\\b", value) for phrase in phrases):
+            return family
+    return ""
 
 
 def _metric_value(node, key: str) -> float:
@@ -27,7 +54,8 @@ def _metric_value(node, key: str) -> float:
     return 0.0
 
 def choose_active_topics(opportunities: list[dict], pins: list[dict],
-                         analytics: list[dict], max_topics: int = 500) -> list[dict]:
+                         analytics: list[dict], max_topics: int = 500,
+                         family_pin_limit: int | None = None) -> list[dict]:
     """Choose topics using each Pin's latest cumulative analytics snapshot.
 
     Pinterest's Pin analytics endpoint returns a cumulative window (the worker
@@ -124,6 +152,32 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         })
     ranked.sort(key=lambda item: (item["combined_score"], item["base_score"], item["topic"]), reverse=True)
 
-    # Keep legitimate audience and use-case variants. The publishing calendar,
-    # not discovery, is responsible for spacing related product families.
+    # Automatic production treats audience/use-case variants as one product
+    # family. It works on a family until its lifetime Pin budget is reached,
+    # then rotates to the next market family instead of producing near-duplicates.
+    if family_pin_limit is not None:
+        limit = max(1, int(family_pin_limit))
+        opportunity_families = {
+            str(row.get("id") or ""): normalize_market_family(
+                str(row.get("opportunity_title") or ""), str(row.get("niche") or "")
+            ) for row in opportunities
+        }
+        family_counts: dict[str, int] = {}
+        for pin in pins:
+            family = opportunity_families.get(str(pin.get("opportunity_id") or ""), "")
+            if family:
+                family_counts[family] = family_counts.get(family, 0) + 1
+        selected: list[dict] = []
+        selected_families: set[str] = set()
+        for item in ranked:
+            family = normalize_market_family(item["topic"], item.get("niche") or "")
+            if not family:
+                selected.append(item)
+                continue
+            if family_counts.get(family, 0) >= limit or family in selected_families:
+                continue
+            selected.append(item)
+            selected_families.add(family)
+        ranked = selected
+
     return ranked[:max(1, min(500, int(max_topics)))]
