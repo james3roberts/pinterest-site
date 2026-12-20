@@ -938,7 +938,7 @@ def process_topic_pin_drafts(task: dict) -> None:
         if family:
             active_opportunities = db_all(
                 "agent_opportunities",
-                "select=id,opportunity_title,niche,score&status=in.(discovered,approved)",
+                "select=id,opportunity_title,niche,score,score_explanation,last_seen_at&status=in.(discovered,approved)",
                 max_rows=10000,
             )
             family_opportunities = [
@@ -976,23 +976,30 @@ def process_topic_pin_drafts(task: dict) -> None:
                 }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
                 log(task["id"], "pinterest_topic_batch_skipped_family_limit", result)
                 return
-            if family_counts:
-                owner_id = max(
-                    family_opportunities,
-                    key=lambda row: (family_counts.get(str(row.get("id") or ""), 0),
-                                     float(row.get("score") or 0),
-                                     str(row.get("opportunity_title") or "")),
-                ).get("id")
-            else:
-                owner_id = max(
-                    family_opportunities,
-                    key=lambda row: (float(row.get("score") or 0), str(row.get("opportunity_title") or "")),
-                ).get("id") if family_opportunities else opportunity_id
-            if str(owner_id) != opportunity_id:
+            family_pin_ids = ",".join(
+                urllib.parse.quote(str(row.get("id") or ""), safe="")
+                for row in family_pins if row.get("id")
+            )
+            lookback = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
+            family_analytics = db_all(
+                "pinterest_pin_analytics",
+                "select=pin_id,metrics,period_end&period_end=gte." + lookback
+                + ("&pin_id=in.(" + family_pin_ids + ")" if family_pin_ids else ""),
+                max_rows=10000,
+            ) if family_pin_ids else []
+            family_ranked = choose_active_topics(
+                active_opportunities, family_pins, family_analytics,
+                max_topics=500, family_pin_limit=family_limit,
+            )
+            family_owner = next((row for row in family_ranked
+                                 if normalize_market_family(row.get("topic") or "", row.get("niche") or "") == family), None)
+            owner_id = family_owner.get("id") if family_owner else None
+            if str(owner_id or "") != opportunity_id:
                 result = {
                     "opportunity_id": opportunity_id, "topic": opportunity["opportunity_title"],
                     "pin_drafts_created": 0, "pin_drafts_present": 0,
-                    "skipped": True, "skip_reason": "another_topic_owns_product_family",
+                    "skipped": True,
+                    "skip_reason": "another_topic_owns_product_family" if owner_id else "product_family_not_selected_for_production",
                     "product_family": family, "family_owner_opportunity_id": owner_id,
                     "family_pin_count": family_total, "family_pin_limit": family_limit,
                 }
