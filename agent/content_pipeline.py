@@ -63,7 +63,7 @@ def category_checks(topic: str) -> tuple[str, ...]:
         return CATEGORY_CHECKS["oral_care"]
     if any(term in value for term in ("deodorant", "razor", "razors", "shaver", "shavers", "shaving", "toiletries", "hygiene", "body wash", "soap", "cotton swab", "cotton pad", "wipes", "hairbrush", "comb")):
         return CATEGORY_CHECKS["personal_hygiene"]
-    if any(term in value for term in ("paper plate", "paper plates", "disposable tableware", "disposable plates")):
+    if any(term in value for term in ("paper plate", "paper plates", "paper napkin", "paper napkins", "disposable tableware", "disposable plates", "disposable cups")):
         return CATEGORY_CHECKS["paper_tableware"]
     if any(term in value for term in ("coffee filter", "coffee filters")):
         return CATEGORY_CHECKS["coffee_filters"]
