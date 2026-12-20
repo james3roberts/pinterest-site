@@ -29,7 +29,10 @@ class DailyTopicStrategyTests(unittest.TestCase):
         by_id = {row["id"]: row for row in selected}
         self.assertEqual(by_id["strong"]["daily_target"], 5)
         self.assertEqual(by_id["new"]["daily_target"], 1)
-        self.assertNotIn("stale", by_id)
+        self.assertIn("stale", by_id)
+        self.assertEqual(by_id["stale"]["daily_target"], 1)
+        self.assertEqual(by_id["stale"]["engagement_status"], "low_engagement_retest")
+        self.assertLess(by_id["stale"]["combined_score"], by_id["stale"]["base_score"])
 
     def test_daily_pin_drafts_rotate_and_exclude_existing_titles(self):
         first = build_daily_topic_pin_drafts(
