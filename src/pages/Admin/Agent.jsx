@@ -3,6 +3,33 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { rankOpportunities } from "../../lib/opportunityRanking";
 
+function marketStage(item) {
+  const explanation = item?.score_explanation || {};
+  const points = Number(explanation.trend_series_points || 0);
+  const direction = explanation.trend_direction || "insufficient history";
+  const acceleration = explanation.trend_acceleration || "insufficient history";
+  const ageDays = item?.last_seen_at
+    ? Math.max(0, (Date.now() - new Date(item.last_seen_at).getTime()) / 86400000)
+    : null;
+  if (ageDays !== null && ageDays > 60) return "stale";
+  if (direction === "declining" && points >= 3) return "fading";
+  if (direction === "rising" && acceleration === "accelerating") return "accelerating";
+  if (direction === "rising") return "rising";
+  if (ageDays !== null && ageDays > 30) return "cooling";
+  if (direction === "stable") return "steady";
+  return "new watch";
+}
+
+const marketStageStyles = {
+  accelerating: "bg-emerald-100 text-emerald-800",
+  rising: "bg-green-100 text-green-800",
+  steady: "bg-stone-100 text-stone-700",
+  cooling: "bg-amber-100 text-amber-800",
+  fading: "bg-rose-100 text-rose-800",
+  stale: "bg-stone-200 text-stone-500",
+  "new watch": "bg-sky-100 text-sky-800",
+};
+
 const statusStyles = {
   discovered: "bg-sky-100 text-sky-800",
   researching: "bg-amber-100 text-amber-800",
@@ -26,7 +53,7 @@ export default function Agent() {
     setLoading(true);
     setError("");
     const [opps, runData, researchData] = await Promise.all([
-      supabase.from("agent_opportunities").select("*").order("score", { ascending: false }).limit(40),
+      supabase.from("agent_opportunities").select("*").order("score", { ascending: false }).limit(200),
       supabase.from("agent_research_runs").select("*").order("created_at", { ascending: false }).limit(8),
       supabase.from("agent_research_items").select("*").order("observed_at", { ascending: false }).limit(30),
     ]);
@@ -121,7 +148,7 @@ export default function Agent() {
 
         <section className="rounded-xl border border-stone-200 bg-white">
           <div className="flex items-center justify-between border-b border-stone-100 px-5 py-4"><div><h2 className="font-bold text-stone-900">Opportunity radar</h2><p className="text-xs text-stone-500">Pinterest signals help rank research ideas; they are not sales predictions.</p></div><button onClick={load} className="text-sm font-semibold text-orange-600">Refresh</button></div>
-          {loading ? <p className="p-6 text-sm text-stone-500">Loading opportunities...</p> : opportunities.length === 0 ? <div className="p-8 text-center"><p className="font-semibold text-stone-800">No research saved yet</p><p className="mt-1 text-sm text-stone-500">No Pinterest research has qualified as an opportunity yet. Run Pinterest discovery and check back after the worker finishes.</p></div> : <div className="divide-y divide-stone-100">{rankedOpportunities.map((item, index) => <article key={item.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusStyles[item.status] || statusStyles.archived}`}>{item.status}</span><span className="text-xs uppercase tracking-wide text-stone-400">{item.opportunity_type}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Recommended #{index + 1}</span></div><h3 className="mt-2 font-bold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-600">{item.niche}</p>
+          {loading ? <p className="p-6 text-sm text-stone-500">Loading opportunities...</p> : opportunities.length === 0 ? <div className="p-8 text-center"><p className="font-semibold text-stone-800">No research saved yet</p><p className="mt-1 text-sm text-stone-500">No Pinterest research has qualified as an opportunity yet. Run Pinterest discovery and check back after the worker finishes.</p></div> : <div className="divide-y divide-stone-100">{rankedOpportunities.map((item, index) => <article key={item.id} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${statusStyles[item.status] || statusStyles.archived}`}>{item.status}</span><span className="text-xs uppercase tracking-wide text-stone-400">{item.opportunity_type}</span><span className={`rounded-full px-2 py-1 text-xs font-semibold ${marketStageStyles[marketStage(item)] || marketStageStyles["new watch"]}`}>{marketStage(item)}</span><span className="rounded-full bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">Recommended #{index + 1}</span></div><h3 className="mt-2 font-bold text-stone-900">{item.opportunity_title}</h3><p className="mt-1 text-sm text-stone-600">{item.niche}</p>
               {item.score_explanation?.trend_direction && <p className="mt-2 text-xs font-semibold text-stone-600">Trend: {item.score_explanation.trend_direction}{item.score_explanation.average_observed_growth_pct != null ? ` · average observed change ${item.score_explanation.average_observed_growth_pct}%` : ""}{item.score_explanation.trend_acceleration && item.score_explanation.trend_acceleration !== "insufficient history" ? ` · ${item.score_explanation.trend_acceleration}` : ""}{item.score_explanation.trend_acceleration ? ` · momentum: ${item.score_explanation.trend_acceleration}` : ""}{item.score_explanation.trend_series_points ? ` · ${item.score_explanation.trend_series_points} history points` : ""}</p>}
               {item.score_explanation?.qualification_reason && <p className="mt-2 max-w-3xl text-sm text-stone-600">Why it surfaced: {item.score_explanation.qualification_reason}</p>}<p className="mt-2 text-xs text-stone-400">Last observed {new Date(item.last_seen_at).toLocaleString()}</p></div><div className="flex items-center justify-between gap-4 sm:justify-end">{item.status === "discovered" && <div className="flex gap-2"><button onClick={() => setOpportunityStatus(item.id, "approved")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approve</button><button onClick={() => setOpportunityStatus(item.id, "rejected")} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-600">Dismiss</button></div>}</div></article>)}</div>}
         </section>
