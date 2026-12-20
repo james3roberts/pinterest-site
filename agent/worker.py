@@ -943,7 +943,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             "pinterest_pins", "GET", None,
             "select=id,title,creative_angle,image_url,status,pin_type&opportunity_id=eq."
             + urllib.parse.quote(opportunity_id, safe="")
-            + "&agent_generated=eq.true&pin_type=eq.informational&order=created_at.asc",
+            + "&agent_generated=eq.true&order=created_at.asc",
         ) or []
         topic_remaining = remaining_topic_pin_capacity(len(existing))
         daily_target = min(daily_target, topic_remaining)
@@ -2048,7 +2048,7 @@ def ensure_daily_topic_pin_generation() -> dict:
     pins = db_all(
         "pinterest_pins",
         "select=id,opportunity_id,status,pin_type,agent_generated&opportunity_id=not.is.null"
-        "&agent_generated=eq.true&pin_type=eq.informational&order=id.asc",
+        "&agent_generated=eq.true&order=id.asc",
         max_rows=10000,
     )
     analytics = db_all(
