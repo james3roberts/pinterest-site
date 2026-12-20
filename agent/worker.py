@@ -676,6 +676,19 @@ def recover_stale_tasks() -> None:
 
 
 
+def pinterest_keyword_trends_enabled(options: dict | None = None) -> bool:
+    """Keep the restricted keyword endpoint opt-in until this app's access is confirmed."""
+    options = options or {}
+    if "include_keywords" in options:
+        value = options.get("include_keywords")
+        if isinstance(value, str):
+            return value.strip().casefold() in {"1", "true", "yes", "on"}
+        return bool(value)
+    return os.getenv("PINTEREST_TRENDS_KEYWORDS_ENABLED", "").strip().casefold() in {
+        "1", "true", "yes", "on"
+    }
+
+
 def process_pinterest_trends_scan(task: dict) -> None:
     """Collect Pinterest shopping categories, category details, and keyword trends."""
     run = get_or_create_research_run(task, "pinterest_trends_scan", 6)
@@ -684,6 +697,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
         options = task.get("input") or {}
         region = str(options.get("region") or "US").upper()
         source_errors = []
+        source_skips = []
         category_responses = []
         category_names = []
 
@@ -721,7 +735,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
 
         category_signals = to_product_category_items(category_responses, details, region=region)
         keyword_signals = []
-        if options.get("include_keywords", True):
+        if pinterest_keyword_trends_enabled(options):
             try:
                 keyword_response = fetch_trending_keywords(
                     region=region,
@@ -739,6 +753,11 @@ def process_pinterest_trends_scan(task: dict) -> None:
                 )
             except Exception as exc:
                 source_errors.append({"source": "Pinterest trending keywords", "error": str(exc)[:500]})
+        else:
+            source_skips.append({
+                "source": "Pinterest trending keywords",
+                "reason": "Optional endpoint is disabled until this app's access is confirmed; enable with PINTEREST_TRENDS_KEYWORDS_ENABLED=true.",
+            })
 
         featured_signals = []
         if options.get("include_featured_topics", True):
@@ -779,6 +798,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
                 "region": region,
                 "category_metrics_requested": ["ENGAGEMENT", "OUTBOUND_CLICK", "SAVE"],
                 "source_errors": source_errors,
+                "source_skips": source_skips,
                 "sources_attempted": 6,
             },
         }, f"id=eq.{run['id']}")
@@ -791,6 +811,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
                 "keyword_trends": len(keyword_signals),
                 "featured_topic_signals": len(featured_signals),
                 "source_errors": source_errors,
+                "source_skips": source_skips,
             },
             "completed_at": now(),
             "error_message": None,
@@ -800,6 +821,7 @@ def process_pinterest_trends_scan(task: dict) -> None:
             "categories": len(category_signals), "keywords": len(keyword_signals),
             "featured_topics": len(featured_signals),
             "qualified": qualified_count, "source_errors": source_errors,
+            "source_skips": source_skips,
         })
         print(f"[{now()}] Pinterest discovery complete: {len(category_signals)} shopping-category signals, {len(keyword_signals)} keywords, {len(featured_signals)} featured-topic signals")
     except Exception as exc:
