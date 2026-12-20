@@ -1880,21 +1880,23 @@ def ensure_daily_pin_plan() -> None:
     from datetime import date
     from zoneinfo import ZoneInfo
     today = datetime.now(ZoneInfo(os.getenv('JRC_TIMEZONE', 'America/Denver'))).date()
-    eligible = db(
-        "pinterest_pins", "GET", None,
+    eligible = db_all(
+        "pinterest_pins",
         "select=id,title,pin_type,created_at,opportunity_id&status=in.(draft,ready)&planned_publish_date=is.null"
-        "&order=created_at.asc&limit=500",
-    ) or []
+        "&order=created_at.asc",
+        max_rows=10000,
+    )
     if not eligible:
         return
-    planned = db(
-        "pinterest_pins", "GET", None,
+    planned = db_all(
+        "pinterest_pins",
         "select=id,title,pin_type,opportunity_id,planned_publish_date,daily_slot,daily_slot_position"
         "&status=in.(draft,ready,queued,publishing,published,manual_published,publish_failed,publish_unknown)"
         "&planned_publish_date=not.is.null"
         "&planned_publish_date=gte." + today.isoformat()
-        + "&order=planned_publish_date.asc&limit=1000",
-    ) or []
+        + "&order=planned_publish_date.asc",
+        max_rows=10000,
+    )
     # Resolve the parent opportunity once, then attach a broad family to both
     # new and already-planned Pins so the calendar can space related batches.
     opportunity_ids = sorted({
