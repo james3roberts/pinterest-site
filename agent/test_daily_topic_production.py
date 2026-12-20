@@ -130,5 +130,23 @@ class DailyTopicSchedulerTests(unittest.TestCase):
         self.assertEqual(task["input"]["daily_target"], 10)
 
 
+    def test_scheduler_loads_broad_market_inventory_not_only_top_one_hundred(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        opportunity_query = next(
+            query for table, method, _, query in calls
+            if table == "agent_opportunities" and method == "GET"
+        )
+        self.assertIn("limit=1000", opportunity_query)
+        self.assertEqual(result["topics_considered"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
