@@ -98,7 +98,7 @@ class PinterestTrendsTokenTests(unittest.TestCase):
 
         self.assertEqual(token, "pinc-analytics-token")
         request_token.assert_called_once_with(
-            client_id="app-id", client_secret="app-secret", scopes="boards:read pins:read"
+            client_id="app-id", client_secret="app-secret", scopes="boards:read,pins:read"
         )
         self.assertEqual(persist.call_args.args[0]["PINTEREST_ANALYTICS_ACCESS_TOKEN"], token)
         self.assertEqual(persist.call_args.args[0]["PINTEREST_ANALYTICS_GRANTED_SCOPES"], "boards:read pins:read")
