@@ -258,3 +258,32 @@ class PinterestCategoryCopyQualityTests(unittest.TestCase):
                 self.assertTrue(any(phrase in (row["title"] + " " + row["description"]).lower() for row in drafts))
                 self.assertTrue(all(20 <= len(row["title"]) <= 100 for row in drafts))
                 self.assertTrue(all(70 <= len(row["description"]) <= 500 for row in drafts))
+
+
+class FormerWeakMarketCopyTests(unittest.TestCase):
+    def test_previous_weak_rotation_markets_get_specific_buying_checks(self):
+        cases = {
+            "socks for men": "fabric blend and material feel",
+            "water filters": "exact filter and appliance compatibility",
+            "solar lights outdoor": "stated brightness and lighting coverage",
+            "stickers": "material and adhesive type",
+            "books and learning": "subject and reader level",
+            "bathroom organizers": "overall dimensions and available space",
+        }
+        for topic, expected in cases.items():
+            with self.subTest(topic=topic):
+                self.assertIn(expected, category_checks(topic))
+
+    def test_former_weak_markets_generate_specific_daily_copy(self):
+        for topic, phrase in [
+            ("socks for men", "fabric"),
+            ("water filters", "filter"),
+            ("solar lights outdoor", "brightness"),
+            ("stickers", "adhesive"),
+            ("books and learning", "reader level"),
+            ("bathroom organizers", "dimensions"),
+        ]:
+            with self.subTest(topic=topic):
+                drafts = build_daily_topic_pin_drafts(topic, max_drafts=5, production_date="2026-12-20")
+                self.assertTrue(drafts)
+                self.assertTrue(any(phrase in (row["title"] + " " + row["description"]).lower() for row in drafts))
