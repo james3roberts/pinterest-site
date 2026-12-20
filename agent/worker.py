@@ -237,7 +237,7 @@ from daily_topic_strategy import choose_active_topics, normalize_market_family
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import PinterestTrendsAuthError, request_trends_token
-from openverse_images import find_openverse_photo
+from openverse_images import OpenverseImageError, find_openverse_photo
 
 
 def collect_google_trends() -> list[dict]:
