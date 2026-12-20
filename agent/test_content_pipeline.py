@@ -74,9 +74,11 @@ class ContentPipelineTests(unittest.TestCase):
 
     def test_disposable_tableware_filters_and_printer_paper_get_precise_checks(self):
         tableware = category_checks("paper plates and napkins")
+        napkins = category_checks("paper napkins")
         filters = category_checks("coffee filters")
         printer = category_checks("printer paper")
         self.assertIn("plate and napkin size", tableware)
+        self.assertEqual(napkins, tableware)
         self.assertIn("food-contact suitability", " ".join(tableware))
         self.assertIn("basket or brewer size compatibility", filters)
         self.assertIn("cost per filter", " ".join(filters))
