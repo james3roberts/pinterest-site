@@ -77,10 +77,6 @@ Keep development on a non-production branch while the current hosting usage allo
 
 The public site is a product-discovery destination, not a blog. Public board pages are generated from `agent_board_settings` and published Pin records. The admin **Boards & Daily Targets** screen manages each board's daily informational Pin target (0–10). New approved markets can create board records automatically.
 
-Apply the migrations in timestamp order. The latest board and production-capacity changes are:
-
-- `202612190001_expand_informational_pin_capacity.sql`
-- `202612190002_agent_board_registry.sql`
-- `202612190003_affiliate_link_staging.sql`
+Apply the migrations in timestamp order. The consolidated `supabase/setup_all.sql` includes the current agent migrations through `202612190004_enable_jrc_finds_realtime.sql`. If applying migrations individually, use every file in `supabase/migrations/` in timestamp order; do not also run the consolidated setup file.
 
 The worker creates informational Pins with original artwork only. Product photography, retailer destinations, and affiliate links remain disabled in the current production path and are added only during the final authorized affiliate-integration stage.
