@@ -63,6 +63,7 @@ _PRODUCT_ANCHORS = {
     "eyeglass", "sunglass", "container", "candle", "diffuser", "keychain",
     "headwear", "hat", "beanie", "jewelry", "jewel", "charm", "pendant",
     "cup", "drinkware", "filter", "solar", "sticker", "book", "light",
+    "cap", "dryer", "straightener", "curling", "iron", "seed", "compost", "bin",
 }
 
 
