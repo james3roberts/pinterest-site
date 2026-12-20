@@ -188,6 +188,15 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in result], ["fresh"])
 
 
+    def test_automatic_rotation_groups_gift_budget_variants(self):
+        opportunities = [
+            {"id": "cheap", "opportunity_title": "Best gift ideas under 250", "niche": "Gifts", "status": "approved", "score": 100},
+            {"id": "expensive", "opportunity_title": "Best gift ideas under 1500", "niche": "Gifts", "status": "approved", "score": 99},
+            {"id": "compost", "opportunity_title": "Best compost bins", "niche": "Garden", "status": "approved", "score": 90},
+        ]
+        result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
+        self.assertEqual([row["id"] for row in result], ["cheap", "compost"])
+
     def test_automatic_rotation_groups_sock_audience_and_condition_variants(self):
         opportunities = [
             {"id": "men", "opportunity_title": "Common socks for men", "niche": "Footwear", "status": "approved", "score": 100},
