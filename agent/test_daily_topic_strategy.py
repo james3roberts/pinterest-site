@@ -123,5 +123,49 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         self.assertEqual({item["id"] for item in result}, {"shoes", "seniors", "wide"})
 
 
+    def test_declining_market_is_classified_as_fading(self):
+        opportunities = [{
+            "id": "fading", "opportunity_title": "Old product trend",
+            "niche": "Home", "status": "approved", "score": 90,
+            "last_seen_at": "2026-12-19T00:00:00+00:00",
+            "score_explanation": {
+                "trend_direction": "declining",
+                "trend_series_points": 8,
+                "trend_acceleration": "decelerating",
+            },
+        }]
+        result = choose_active_topics(opportunities, [], [])
+        self.assertEqual(result[0]["market_stage"], "fading")
+        self.assertEqual(result[0]["daily_target"], 0)
+
+    def test_accelerating_market_gets_early_entry_priority(self):
+        opportunities = [{
+            "id": "rising", "opportunity_title": "New product trend",
+            "niche": "Everyday Finds", "status": "discovered", "score": 50,
+            "last_seen_at": "2026-12-19T00:00:00+00:00",
+            "score_explanation": {
+                "trend_direction": "rising",
+                "trend_series_points": 8,
+                "trend_acceleration": "accelerating",
+            },
+        }]
+        result = choose_active_topics(opportunities, [], [])
+        self.assertEqual(result[0]["market_stage"], "accelerating")
+        self.assertGreater(result[0]["combined_score"], result[0]["base_score"])
+
+    def test_markets_without_recent_observations_are_removed_from_auto_rotation(self):
+        opportunities = [{
+            "id": "stale", "opportunity_title": "Stale product trend",
+            "niche": "Everyday Finds", "status": "approved", "score": 100,
+            "last_seen_at": "2026-09-01T00:00:00+00:00",
+        }, {
+            "id": "fresh", "opportunity_title": "Fresh product trend",
+            "niche": "Everyday Finds", "status": "approved", "score": 50,
+            "last_seen_at": "2026-12-19T00:00:00+00:00",
+        }]
+        result = choose_active_topics(opportunities, [], [])
+        self.assertEqual([row["id"] for row in result], ["fresh"])
+
+
 if __name__ == "__main__":
     unittest.main()
