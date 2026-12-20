@@ -286,9 +286,6 @@ class InformationalPinBudgetTests(unittest.TestCase):
         self.assertEqual(created[0]["input"]["daily_target"], 3)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TopicInventoryCapTests(unittest.TestCase):
     def test_topic_cap_defaults_to_twenty_five(self):
@@ -348,3 +345,6 @@ class TopicInventoryCapTests(unittest.TestCase):
         queued = next(payload for table, method, payload, query in calls if table == "agent_tasks" and method == "POST")
         self.assertEqual(queued["input"]["opportunity_id"], "topic-2")
         self.assertEqual(queued["input"]["daily_target"], 1)
+
+if __name__ == "__main__":
+    unittest.main()
