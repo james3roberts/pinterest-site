@@ -2038,7 +2038,7 @@ def ensure_daily_topic_pin_generation() -> dict:
             elif previous.get("status") == "completed" and should_replenish_completed_topic_task(previous):
                 # Top up when a previous batch actually produced Pins. If it
                 # produced zero, stop retrying the same exhausted creative set
-                # on every scheduler pass; new market evidence can reopen it.
+                # on every scheduler pass. A later production day starts a fresh task.
                 previous_input["daily_target"] = remaining_target
                 previous_input["batch_number"] = int(previous_input.get("batch_number") or 0) + 1
                 previous_input["requested_from"] = "automatic_daily_topic_replenishment"
