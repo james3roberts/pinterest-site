@@ -138,7 +138,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
              patch.object(worker, "remaining_informational_pin_budget", return_value=10), \\
              patch.object(worker, "ensure_board_setting", return_value={"board_name": "Dog Beds & Pet Comfort", "daily_target": 2}), \\
              patch.object(worker, "remaining_board_daily_pin_budget", return_value=2), \\
-             patch.object(worker, "build_daily_topic_pin_drafts") as build, \\
+             patch.object(worker, "build_daily_topic_pin_drafts", return_value=[]) as build, \\
              patch.object(worker, "upload_pin_asset") as upload:
             worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1", "daily_target": 2}})
 
