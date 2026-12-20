@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 MIGRATIONS = ROOT.parent / "supabase" / "migrations"
 
+BASE_SCHEMA_MIGRATION = "202611010001_initial_schema.sql"
+
 REQUIRED_MIGRATIONS = (
     "202612060001_agent_market_hunter.sql",
     "202612060002_product_scout.sql",
@@ -115,6 +117,13 @@ def main() -> int:
         return 1
 
     failures = 0
+    base_schema_path = MIGRATIONS / BASE_SCHEMA_MIGRATION
+    if base_schema_path.is_file():
+        print(f"PASS base schema prerequisite: {BASE_SCHEMA_MIGRATION} is present")
+    else:
+        failures += 1
+        print(f"FAIL base schema prerequisite: {BASE_SCHEMA_MIGRATION} is missing")
+
     missing_migrations = [name for name in REQUIRED_MIGRATIONS if not (MIGRATIONS / name).is_file()]
     if missing_migrations:
         failures += 1
