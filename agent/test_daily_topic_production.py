@@ -148,5 +148,35 @@ class DailyTopicSchedulerTests(unittest.TestCase):
         self.assertEqual(result["topics_considered"], 0)
 
 
+    def test_fading_markets_are_not_queued_for_new_pin_production(self):
+        calls = []
+        opportunity = {
+            "id": "fading-topic", "opportunity_title": "Old trend product",
+            "niche": "home", "status": "approved", "score": 90,
+            "last_seen_at": "2026-12-19T00:00:00+00:00",
+            "score_explanation": {
+                "trend_direction": "declining", "trend_series_points": 8,
+                "trend_acceleration": "decelerating",
+            },
+        }
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [opportunity]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table in {"pinterest_pins", "pinterest_pin_analytics"} and method == "GET":
+                return []
+            return [{"id": "updated"}] if method == "PATCH" else []
+
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "remaining_informational_pin_budget", return_value=40):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        self.assertEqual(result["tasks_queued"], 0)
+        self.assertFalse(any(table == "agent_tasks" and method == "POST" for table, method, _, _ in calls))
+
+
 if __name__ == "__main__":
     unittest.main()
