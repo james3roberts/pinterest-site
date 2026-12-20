@@ -101,6 +101,26 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertTrue(any("brewer" in row["title"].lower() or "coffee maker" in row["title"].lower() for row in filters))
         self.assertTrue(any("printer compatibility" in row["title"].lower() for row in printer))
 
+
+    def test_daily_headlines_cover_more_everyday_and_hobby_markets(self):
+        cases = [
+            ("walking shoes", "fit"),
+            ("phone accessories", "compatibility"),
+            ("power drills", "tool to the job"),
+            ("craft supplies", "project"),
+            ("basketball gear", "activity"),
+            ("camping equipment", "weight"),
+            ("baby strollers", "age"),
+        ]
+        for topic, expected in cases:
+            with self.subTest(topic=topic):
+                drafts = build_daily_topic_pin_drafts(
+                    topic, max_drafts=3, production_date="2026-12-20"
+                )
+                titles = " ".join(row["title"].lower() for row in drafts)
+                self.assertIn(expected, titles)
+
+
     def test_daily_headlines_remain_within_pinterest_copy_limits(self):
         for topic in ("paper towels", "dog beds", "car dashcam", "garden tools"):
             drafts = build_daily_topic_pin_drafts(
