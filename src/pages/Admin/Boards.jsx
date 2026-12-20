@@ -18,6 +18,7 @@ export default function Boards() {
   const [todayCounts, setTodayCounts] = useState({});
   const [publishedTodayCounts, setPublishedTodayCounts] = useState({});
   const [readyCounts, setReadyCounts] = useState({});
+  const [artworkCounts, setArtworkCounts] = useState({});
   const [targets, setTargets] = useState({});
   const [descriptions, setDescriptions] = useState({});
   const [newName, setNewName] = useState("");
@@ -36,7 +37,7 @@ export default function Boards() {
         .select("board_name,slug,description,daily_target,is_active")
         .order("board_name", { ascending: true }),
       supabase.from("pinterest_pins")
-        .select("board_name,pin_type,status,created_at,published_at,manual_published_at")
+        .select("board_name,pin_type,status,image_url,created_at,published_at,manual_published_at")
         .limit(5000),
     ]);
     if (boardResult.error) setError(boardResult.error.message);
@@ -51,6 +52,7 @@ export default function Boards() {
       const prepared = {};
       const published = {};
       const ready = {};
+      const artwork = {};
       const dayStart = new Date(localDayStart()).getTime();
       const readyStatuses = new Set(["draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown"]);
       for (const row of pinResult.data || []) {
@@ -58,8 +60,11 @@ export default function Boards() {
         if (new Date(row.created_at).getTime() >= dayStart) {
           prepared[row.board_name] = (prepared[row.board_name] || 0) + 1;
         }
-        if (readyStatuses.has(row.status)) {
+        if (readyStatuses.has(row.status) && row.image_url) {
           ready[row.board_name] = (ready[row.board_name] || 0) + 1;
+        }
+        if (row.status === "draft" && !row.image_url) {
+          artwork[row.board_name] = (artwork[row.board_name] || 0) + 1;
         }
         const publishedAt = row.status === "manual_published" ? row.manual_published_at : row.published_at;
         if (["manual_published", "published"].includes(row.status)
@@ -70,6 +75,7 @@ export default function Boards() {
       setTodayCounts(prepared);
       setPublishedTodayCounts(published);
       setReadyCounts(ready);
+      setArtworkCounts(artwork);
     }
     setLoading(false);
   }, []);
@@ -194,7 +200,8 @@ export default function Boards() {
                       <input type="number" min="0" max="10" step="1" value={targets[board.board_name] ?? "2"} onChange={(event) => setTargets((current) => ({ ...current, [board.board_name]: event.target.value }))} className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2" />
                     </label>
                     <p className="mt-2 text-xs font-semibold text-stone-700">Published today: {publishedTodayCounts[board.board_name] || 0} / {board.daily_target}</p>
-                    <p className="mt-1 text-xs text-stone-500">Ready queue: {readyCounts[board.board_name] || 0}</p>
+                    <p className="mt-1 text-xs text-stone-500">Ready to post (with artwork): {readyCounts[board.board_name] || 0}</p>
+                    <p className="mt-1 text-xs text-stone-500">Awaiting artwork: {artworkCounts[board.board_name] || 0}</p>
                     <p className="mt-1 text-xs text-stone-500">Prepared today: {todayCounts[board.board_name] || 0}</p>
                   </div>
                   <button onClick={() => saveBoard(board)} disabled={busy === board.board_name} className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 disabled:opacity-50">{busy === board.board_name ? "Saving…" : "Save target"}</button>
