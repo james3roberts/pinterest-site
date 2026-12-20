@@ -62,7 +62,7 @@ def main() -> int:
     # omit approved Pins or drafts after Supabase's first 1,000-row page.
     pins = worker.db_all(
         "pinterest_pins",
-        "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc",
+        "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc,id.asc",
         max_rows=50000,
     )
     if len(pins) >= 50000:
