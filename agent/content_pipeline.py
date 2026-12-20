@@ -13,6 +13,9 @@ CATEGORY_CHECKS = {
     "oral_care": ("fluoride and active-ingredient details on the label", "sensitivity and whitening needs", "flavor and texture preferences", "brush or replacement-head compatibility", "package size and cost per use"),
     "personal_hygiene": ("ingredient and fragrance preferences", "skin sensitivity and intended use", "format and application preferences", "package size and refill options", "cost per use and care instructions"),
     "paper_goods": ("sheet count and sheet size", "ply and package configuration", "roll size and storage space", "intended use and durability claims", "cost per sheet and package quantity"),
+    "paper_tableware": ("plate and napkin size", "material and food-contact suitability", "absorbency and intended use", "package quantity and storage", "disposal and local recycling guidance"),
+    "coffee_filters": ("basket or brewer size compatibility", "filter shape and fit", "paper thickness and filtration preferences", "bleaching and material details", "filter count and cost per filter"),
+    "printer_paper": ("paper size and printer compatibility", "weight and thickness", "brightness and finish", "single- or double-sided print use", "sheet count and cost per sheet"),
     "household_consumables": ("dimensions and capacity for the intended use", "material and thickness details", "closure, fit, and leak-resistance claims", "surface compatibility and cleaning needs", "package quantity and cost per unit"),
     "beauty": ("skin or hair type suitability", "ingredient and material lists", "fragrance and sensitivity preferences", "routine compatibility", "package size and cost per use"),
     "kitchen": ("capacity and dimensions", "controls and ease of use", "cleanup requirements", "counter or storage space", "included accessories and warranty"),
@@ -60,6 +63,12 @@ def category_checks(topic: str) -> tuple[str, ...]:
         return CATEGORY_CHECKS["oral_care"]
     if any(term in value for term in ("deodorant", "razor", "razors", "shaver", "shavers", "shaving", "toiletries", "hygiene", "body wash", "soap", "cotton swab", "cotton pad", "wipes", "hairbrush", "comb")):
         return CATEGORY_CHECKS["personal_hygiene"]
+    if any(term in value for term in ("paper plate", "paper plates", "disposable tableware", "disposable plates")):
+        return CATEGORY_CHECKS["paper_tableware"]
+    if any(term in value for term in ("coffee filter", "coffee filters")):
+        return CATEGORY_CHECKS["coffee_filters"]
+    if any(term in value for term in ("printer paper", "copy paper", "construction paper")):
+        return CATEGORY_CHECKS["printer_paper"]
     if any(term in value for term in ("paper towel", "paper towels", "toilet paper", "tissue", "tissues", "napkin", "napkins")):
         return CATEGORY_CHECKS["paper_goods"]
     if any(term in value for term in ("trash bag", "trash bags", "garbage bag", "garbage bags", "sponge", "sponges", "scrubber", "scrubbers", "dish soap", "dishwashing", "food wrap", "storage bag", "storage bags", "foil")):
