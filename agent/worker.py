@@ -1913,6 +1913,8 @@ def sync_pinterest_pin_analytics() -> dict:
         url = "https://api.pinterest.com/v5/pins/" + urllib.parse.quote(pinterest_pin_id, safe="") + "/analytics?" + query
         try:
             metrics = fetch_pinterest_pin_analytics(url, token)
+            # Carry a refreshed token forward for the remaining Pins in this batch.
+            token = os.getenv("PINTEREST_ANALYTICS_ACCESS_TOKEN", token).strip() or token
             db("pinterest_pin_analytics", "POST", {
                 "pin_id": pin["id"],
                 "pinterest_pin_id": pinterest_pin_id,
