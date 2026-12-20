@@ -37,6 +37,10 @@ def collect() -> dict:
         "select=id,opportunity_title,niche,status,score,score_explanation,last_seen_at"
         "&status=in.(discovered,approved)",
     )
+    all_opportunities = _rows(
+        "agent_opportunities",
+        "select=id,opportunity_title,niche,status",
+    )
     pins = _rows(
         "pinterest_pins",
         "select=id,title,description,creative_angle,keywords,image_url,destination_url,"
@@ -63,6 +67,7 @@ def collect() -> dict:
     active = choose_active_topics(
         opportunities, pins, analytics, max_topics=500,
         family_pin_limit=worker.topic_pin_limit(),
+        family_opportunities=all_opportunities,
     )
     recent_pins = [pin for pin in pins if _is_recent(pin.get("created_at"), since)]
     recent_drafts = [
