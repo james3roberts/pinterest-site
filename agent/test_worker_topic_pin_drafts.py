@@ -249,5 +249,47 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
                              for table, method, _ in writes))
 
 
+    def test_queued_topic_task_is_skipped_when_its_product_family_is_at_cap(self):
+        task_updates = []
+        opportunities = [
+            {"id": "men", "opportunity_title": "Socks for men", "niche": "Footwear", "score": 90, "status": "approved"},
+            {"id": "plantar", "opportunity_title": "Socks for plantar fasciitis", "niche": "Footwear", "score": 80, "status": "approved"},
+            {"id": "dog", "opportunity_title": "Orthopedic dog beds", "niche": "Pets", "score": 70, "status": "approved"},
+        ]
+        family_pins = [
+            {"id": f"pin-{index}", "opportunity_id": "men" if index < 13 else "plantar"}
+            for index in range(25)
+        ]
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_opportunities" and method == "GET":
+                if "id=eq.plantar" in query:
+                    return [opportunities[1]]
+                if "status=in.(discovered,approved)" in query:
+                    return opportunities
+            if table == "pinterest_pins" and method == "GET" and "opportunity_id=in." in query:
+                return family_pins
+            if table == "agent_tasks" and method == "PATCH":
+                task_updates.append(payload)
+            if table == "pinterest_pins" and method == "POST":
+                self.fail("A queued task must not exceed the product-family cap")
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "topic_pin_limit", return_value=25), \
+             patch.object(worker, "build_daily_topic_pin_drafts") as build, \
+             patch.object(worker, "upload_pin_asset") as upload:
+            worker.process_topic_pin_drafts({
+                "id": "task-family-cap",
+                "input": {"opportunity_id": "plantar", "daily_target": 2},
+            })
+
+        self.assertEqual(task_updates[-1]["status"], "completed")
+        self.assertEqual(task_updates[-1]["result"]["skip_reason"], "product_family_pin_limit_reached")
+        self.assertEqual(task_updates[-1]["result"]["family_pin_count"], 25)
+        build.assert_not_called()
+        upload.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
