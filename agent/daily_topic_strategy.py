@@ -16,6 +16,8 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
     rules = (
         # Specific product families must precede broad gift terminology.
         ("cycling accessories", ("cycling accessory", "cycling accessories", "bike accessory", "bike accessories")),
+        ("kids toys", ("kids toy", "kids toys", "children toy", "children toys")),
+        ("books & learning", ("book for learning", "books for learning", "stock market book", "stock market books")),
         ("winter gloves", ("winter glove", "winter gloves")),
         ("water filters", ("water filter", "water filters")),
         ("stickers", ("sticker", "stickers")),
