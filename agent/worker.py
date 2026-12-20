@@ -2107,7 +2107,10 @@ def ensure_daily_topic_pin_generation() -> dict:
         "select=pin_id,metrics,period_end&period_end=gte." + lookback + "&order=pin_id.asc,period_end.asc",
         max_rows=10000,
     )
-    active = choose_active_topics(opportunities, pins, analytics, max_topics=500)
+    active = choose_active_topics(
+        opportunities, pins, analytics, max_topics=500,
+        family_pin_limit=topic_pin_limit(),
+    )
     topic_pin_counts: dict[str, int] = {}
     for pin in pins:
         topic_id = str(pin.get("opportunity_id") or "")
