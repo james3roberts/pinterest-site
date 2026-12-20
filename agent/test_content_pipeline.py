@@ -238,6 +238,7 @@ class PinterestCategoryCopyQualityTests(unittest.TestCase):
             "keychains": "attachment style and hardware",
             "hair tools": "heat settings and control range",
             "baseball hats": "head measurement and adjustability",
+            "charms and pendants": "metal type and material details",
         }
         for topic, expected in cases.items():
             with self.subTest(topic=topic):
