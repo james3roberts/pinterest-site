@@ -25,7 +25,9 @@ def _safe_pinterest_error_detail(raw: bytes) -> str:
         return ""
     if not isinstance(payload, dict):
         return ""
-    detail = payload.get("error_description") or payload.get("message") or payload.get("error")
+    code = payload.get("error")
+    description = payload.get("error_description") or payload.get("message")
+    detail = f"{code}: {description}" if code and description else description or code
     return " ".join(str(detail or "").split())[:300]
 
 
