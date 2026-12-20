@@ -30,6 +30,10 @@ REQUIRED_MIGRATIONS = (
     "202612060011_manual_pin_uploads.sql",
     "202612060012_daily_pin_plan.sql",
     "202612160001_manual_upload_copy_tracking.sql",
+    "202612190001_expand_informational_pin_capacity.sql",
+    "202612190002_agent_board_registry.sql",
+    "202612190003_affiliate_link_staging.sql",
+    "202612190004_enable_jrc_finds_realtime.sql",
 )
 
 # A zero-row select validates the columns without reading user content.
@@ -45,6 +49,7 @@ REQUIRED_COLUMNS = {
     "media_assets": "id,bucket,storage_path,public_url,alt_text,mime_type,file_size",
     "agent_activity_logs": "id,task_id,actor_type,action,details",
     "agent_decision_feedback": "id,opportunity_id,pin_id,decision,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at",
+    "agent_board_settings": "board_name,slug,description,daily_target,is_active,created_at,updated_at",
 }
 
 
