@@ -142,7 +142,7 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         self.assertEqual(result[0]["id"], "quiet-market")
         self.assertEqual(result[0]["daily_target"], 1)
         self.assertEqual(result[0]["engagement_status"], "low_engagement_retest")
-        self.assertLess(result[0]["combined_score"], result[0]["base_score"] + 8)
+        self.assertLess(result[0]["combined_score"], result[0]["base_score"])
 
     def test_declining_market_is_classified_as_fading(self):
         opportunities = [{
