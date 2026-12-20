@@ -20,6 +20,7 @@ on:
       - main
       - agent-foundation
       - pinterest-related-search-discovery
+      - work/jrc-finds-repositioning
     paths:
       - "agent/**"
       - "src/**"
