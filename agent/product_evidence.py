@@ -40,13 +40,14 @@ AUTO_SCOUT_SOURCES = frozenset({
 })
 
 
-def should_auto_scout(score: float, source_name: str) -> bool:
-    """Require a trend source before automatically creating product-topic batches.
+def should_auto_scout(score: float, source_name: str, enabled: bool = False) -> bool:
+    """Keep product-scout queues off until the owner reaches the Amazon stage.
 
-    Autocomplete is useful for expanding queries, but is not independent demand
-    evidence. It remains visible as research and can be manually investigated.
-    Unknown sources default to manual review until explicitly assessed.
+    Trend sources may qualify for scouting later, but market discovery and
+    save-first Pin production must not create a second product-research queue.
     """
+    if not enabled:
+        return False
     try:
         numeric_score = float(score)
     except (TypeError, ValueError):
