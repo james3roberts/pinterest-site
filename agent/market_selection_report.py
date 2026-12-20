@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Read-only audit of JRC Market Hunter market selection and product-family rotation."""
+from __future__ import annotations
+
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import worker
+from daily_topic_strategy import choose_active_topics, normalize_market_family
+
+
+def collect_report(db_all, db_call, family_limit: int) -> dict:
+    lookback = (datetime.now(timezone.utc) - timedelta(days=90)).date().isoformat()
+    opportunities = db_all(
+        "agent_opportunities",
+        "select=id,opportunity_title,niche,status,score,score_explanation,evidence,last_seen_at"
+        "&status=in.(discovered,approved)",
+        max_rows=10000,
+    )
+    pins = db_all(
+        "pinterest_pins",
+        "select=id,opportunity_id,pin_type,status,agent_generated"
+        "&agent_generated=eq.true&opportunity_id=not.is.null",
+        max_rows=10000,
+    )
+    analytics = db_all(
+        "pinterest_pin_analytics",
+        "select=pin_id,metrics,period_end&period_end=gte." + lookback,
+        max_rows=10000,
+    )
+    by_id = {str(row.get("id") or ""): row for row in opportunities}
+    pin_counts: dict[str, int] = {}
+    family_counts: dict[str, int] = {}
+    for pin in pins:
+        opportunity_id = str(pin.get("opportunity_id") or "")
+        if not opportunity_id:
+            continue
+        pin_counts[opportunity_id] = pin_counts.get(opportunity_id, 0) + 1
+        opportunity = by_id.get(opportunity_id) or {}
+        family = normalize_market_family(
+            str(opportunity.get("opportunity_title") or ""),
+            str(opportunity.get("niche") or ""),
+        )
+        if family:
+            family_counts[family] = family_counts.get(family, 0) + 1
+
+    active = choose_active_topics(
+        opportunities, pins, analytics, max_topics=500, family_pin_limit=family_limit
+    )
+    latest_scan = db_call(
+        "agent_research_runs", "GET", None,
+        "select=id,status,created_at,summary,metrics&run_type=eq.pinterest_trends_scan"
+        "&order=created_at.desc&limit=1",
+    ) or []
+    tasks = db_call(
+        "agent_tasks", "GET", None,
+        "select=id,task_type,status,created_at,error_message,result"
+        "&task_type=in.(pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync)"
+        "&order=created_at.desc&limit=40",
+    ) or []
+    return {
+        "opportunities": opportunities,
+        "pins": pins,
+        "analytics": analytics,
+        "pin_counts": pin_counts,
+        "family_counts": family_counts,
+        "active": active,
+        "latest_scan": latest_scan[0] if latest_scan else None,
+        "tasks": tasks,
+        "family_limit": family_limit,
+    }
+
+
+def main() -> int:
+    worker.load_env()
+    report = collect_report(worker.db_all, worker.db, worker.topic_pin_limit())
+    print("JRC MARKET SELECTION AUDIT — READ ONLY")
+    print("No records are changed, approved, deleted, or published.")
+    print(
+        f"Active opportunities: {len(report['opportunities'])} | "
+        f"Agent-generated Pins: {len(report['pins'])} | "
+        f"Analytics snapshots: {len(report['analytics'])} | "
+        f"Family production cap: {report['family_limit']}"
+    )
+    print("\nPRODUCT FAMILIES")
+    if report["family_counts"]:
+        for family, count in sorted(report["family_counts"].items(), key=lambda row: (-row[1], row[0])):
+            status = "AT/OVER CAP" if count >= report["family_limit"] else "under cap"
+            print(f"  - {family}: {count} Pins ({status})")
+    else:
+        print("  - No recognized product families in the current opportunity inventory.")
+
+    print("\nCURRENT AUTOMATIC ROTATION — TOP 20")
+    if not report["active"]:
+        print("  - No active topics currently qualify for automatic production.")
+    for index, topic in enumerate(report["active"][:20], 1):
+        explanation = topic.get("score_explanation") or {}
+        # The selected topic payload intentionally carries only performance data;
+        # read the original opportunity for the stored Pinterest market signal.
+        original = next((row for row in report["opportunities"] if str(row.get("id")) == str(topic["id"])), {})
+        score_data = original.get("score_explanation") or {}
+        family = normalize_market_family(topic.get("topic") or "", topic.get("niche") or "") or "unclassified"
+        family_count = report["family_counts"].get(family, 0)
+        sources = sorted({
+            str(item.get("source") or "")
+            for item in (original.get("evidence") or [])
+            if isinstance(item, dict) and item.get("source")
+        })
+        print(
+            f"  {index:02d}. score={topic['combined_score']:.1f} | "
+            f"{family} {family_count}/{report['family_limit']} | "
+            f"topic Pins={report['pin_counts'].get(str(topic['id']), 0)} | "
+            f"own outbound clicks={topic['performance']['outbound_clicks']:.0f} | "
+            f"impressions={topic['performance']['impressions']:.0f}"
+        )
+        print(f"      {topic['topic']}")
+        print(
+            "      Pinterest category outbound-click MoM="
+            f"{score_data.get('pinterest_category_outbound_click_mom_pct', 'not recorded')}% | "
+            "evidence count="
+            f"{score_data.get('pinterest_outbound_click_evidence_count', 0)} | "
+            f"sources={', '.join(sources) or 'none'}"
+        )
+
+    print("\nLATEST PINTEREST TRENDS SCAN")
+    scan = report["latest_scan"]
+    if scan:
+        print(f"  Status: {scan.get('status')} | Created: {scan.get('created_at')}")
+        print(f"  Summary: {scan.get('summary') or '(none)'}")
+        metrics = scan.get("metrics") or {}
+        print(
+            "  Signals: "
+            f"categories={metrics.get('shopping_categories', 0)}, "
+            f"keywords={metrics.get('keyword_trends', 0)}, "
+            f"featured topics={metrics.get('featured_topic_signals', 0)}, "
+            f"qualified={metrics.get('qualified_opportunities', 0)}"
+        )
+        print(f"  Source errors: {metrics.get('source_errors') or 'none'}")
+        print(f"  Source skips: {metrics.get('source_skips') or 'none'}")
+    else:
+        print("  No Pinterest Trends scan is recorded.")
+
+    print("\nRECENT PIPELINE TASKS")
+    for task in report["tasks"][:20]:
+        result = task.get("result") if isinstance(task.get("result"), dict) else {}
+        line = f"  - {task.get('task_type')}: {task.get('status')}"
+        if task.get("task_type") == "product_scout" and result:
+            line += (
+                f" | commercial ready={result.get('commercial_drafts_ready', 0)}"
+                f" | listing review required={result.get('commercial_drafts_blocked_pending_listing_verification', False)}"
+            )
+        elif task.get("task_type") == "pin_analytics_sync" and result:
+            line += (
+                f" | snapshots={result.get('snapshots_saved', 0)}/{result.get('pins_checked', 0)}"
+                f" | errors={len(result.get('errors') or [])}"
+            )
+        if task.get("error_message"):
+            line += " | " + str(task["error_message"]).replace("\n", " ")[:180]
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"Market selection audit failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        raise SystemExit(1)
