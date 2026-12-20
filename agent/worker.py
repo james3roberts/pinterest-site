@@ -993,6 +993,8 @@ def process_topic_pin_drafts(task: dict) -> None:
             )
             family_owner = next((row for row in family_ranked
                                  if normalize_market_family(row.get("topic") or "", row.get("niche") or "") == family), None)
+            if family_owner and family_owner.get("market_stage") == "fading":
+                family_owner = None
             owner_id = family_owner.get("id") if family_owner else None
             if str(owner_id or "") != opportunity_id:
                 result = {
