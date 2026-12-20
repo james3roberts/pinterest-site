@@ -392,7 +392,9 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
             "observed_at": observed_at,
             "first_seen_at": observed_at,
             "last_seen_at": observed_at,
-            "metadata": compact_evidence_metadata(item.get("metadata")),
+            "metadata": merge_evidence_metadata(
+                {}, item.get("metadata"), observed_at, str(item.get("source") or "")
+            ),
         }
         if existing:
             opportunity_id = existing[0]["id"]
@@ -421,7 +423,10 @@ def upsert_opportunity(item: dict, run_id: str) -> bool:
                         entry.setdefault("first_seen_at", entry.get("observed_at") or observed_at)
                         entry["last_seen_at"] = observed_at
                         entry["observed_at"] = observed_at
-                        entry["metadata"] = compact_evidence_metadata(item.get("metadata")) or entry.get("metadata") or {}
+                        entry["metadata"] = merge_evidence_metadata(
+                            entry.get("metadata"), item.get("metadata"), observed_at,
+                            str(item.get("source") or ""),
+                        )
                         break
             evidence = evidence[-30:]
             source_urls = list(existing[0].get("source_urls") or [])
