@@ -222,9 +222,28 @@ def _trend_evidence(evidence: list[dict]) -> dict:
         metadata = entry.get("metadata") or {}
         if not isinstance(metadata, dict):
             continue
-        # Some Pinterest endpoints expose growth at the metadata root; others
-        # nest it under metrics or metrics_highlights.
-        collect_growth(metadata)
+        # Category outbound-click momentum is scored in its own dimension
+        # below; exclude it here to avoid counting the same signal twice.
+        growth_metadata = dict(metadata)
+        metrics = growth_metadata.get("metrics")
+        if isinstance(metrics, dict):
+            metrics = dict(metrics)
+            outbound = metrics.get("OUTBOUND_CLICK")
+            if isinstance(outbound, dict):
+                outbound = dict(outbound)
+                outbound.pop("pct_change_mom", None)
+                metrics["OUTBOUND_CLICK"] = outbound
+            growth_metadata["metrics"] = metrics
+        highlights = growth_metadata.get("metrics_highlights")
+        if isinstance(highlights, dict):
+            highlights = dict(highlights)
+            outbound = highlights.get("outbound_clicks")
+            if isinstance(outbound, dict):
+                outbound = dict(outbound)
+                outbound.pop("pct_change_mom", None)
+                highlights["outbound_clicks"] = outbound
+            growth_metadata["metrics_highlights"] = highlights
+        collect_growth(growth_metadata)
         raw_series = metadata.get("time_series")
         points = []
         if isinstance(raw_series, dict):
