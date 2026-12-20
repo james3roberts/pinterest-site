@@ -27,7 +27,7 @@ def _metric_value(node, key: str) -> float:
     return 0.0
 
 def choose_active_topics(opportunities: list[dict], pins: list[dict],
-                         analytics: list[dict], max_topics: int = 200) -> list[dict]:
+                         analytics: list[dict], max_topics: int = 500) -> list[dict]:
     """Choose topics using each Pin's latest cumulative analytics snapshot.
 
     Pinterest's Pin analytics endpoint returns a cumulative window (the worker
