@@ -151,12 +151,35 @@ class BoardStrategyTests(unittest.TestCase):
         self.assertLessEqual(len(name), 50)
         self.assertTrue(name.endswith("Finds"))
 
-    def test_unknown_topics_propose_a_dedicated_board(self):
+    def test_unknown_topics_share_one_stable_catch_all_board(self):
         plan = board_plan_for_topic("something unusual")
-        self.assertEqual(plan["action"], "CREATE PUBLIC BOARD")
-        self.assertEqual(plan["board_name"], "Something Unusual Finds")
-        self.assertIn("something unusual", plan["description"].lower())
+        self.assertEqual(plan["board_name"], "Everyday Finds")
+        self.assertIn("stable catch-all", plan["rationale"].lower())
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PinterestMomentumBoardRoutingTests(unittest.TestCase):
+    def test_new_pinterest_markets_are_grouped_into_stable_boards(self):
+        cases = {
+            "wallets and card cases": "Fashion & Everyday Accessories",
+            "glasses and sunglasses": "Fashion & Everyday Accessories",
+            "keychains": "Fashion & Everyday Accessories",
+            "baseball hats": "Fashion & Everyday Accessories",
+            "hair tools": "Beauty & Personal Care Finds",
+            "home fragrance candles": "Affordable Home Upgrades & Decor",
+            "bags and luggage": "Travel Organizers & Accessories",
+            "food storage containers": "Food & Drink Accessories",
+        }
+        for topic, expected in cases.items():
+            with self.subTest(topic=topic):
+                self.assertEqual(board_for_topic(topic), expected)
+
+    def test_unmapped_searches_do_not_create_topic_specific_board_names(self):
+        names = {
+            board_for_topic("unusual product market alpha"),
+            board_for_topic("unusual product market beta"),
+        }
+        self.assertEqual(names, {"Everyday Finds"})
