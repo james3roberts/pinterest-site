@@ -99,6 +99,33 @@ class CommercialScoringTests(unittest.TestCase):
         self.assertTrue(updated["qualified"])
 
 
+    def test_pinterest_category_outbound_click_momentum_increases_market_score(self):
+        evidence = [{
+            "source": "Pinterest Shopping Categories API",
+            "metadata": {
+                "record_type": "pinterest_shopping_category",
+                "metrics": {"OUTBOUND_CLICK": {"pct_change_mom": 40}},
+            },
+        }]
+        score, explanation = score_with_evidence(50, {}, evidence)
+        self.assertEqual(explanation["pinterest_category_outbound_click_mom_pct"], 40)
+        self.assertEqual(explanation["pinterest_outbound_click_evidence_count"], 1)
+        self.assertEqual(explanation["pinterest_outbound_click_score"], 2)
+        self.assertGreater(score, 50)
+
+    def test_unrelated_or_pin_level_evidence_does_not_get_category_click_bonus(self):
+        evidence = [{
+            "source": "Pinterest Trends API",
+            "metadata": {
+                "record_type": "pinterest_trending_keyword",
+                "metrics": {"OUTBOUND_CLICK": {"pct_change_mom": 90}},
+            },
+        }]
+        score, explanation = score_with_evidence(50, {}, evidence)
+        self.assertIsNone(explanation["pinterest_category_outbound_click_mom_pct"])
+        self.assertEqual(explanation["pinterest_outbound_click_score"], 0)
+        self.assertEqual(score, 50)
+
     def test_repeated_google_traffic_points_produce_a_trend_direction(self):
         evidence = [{
             "source": "Google Trends RSS",
