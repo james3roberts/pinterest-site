@@ -21,6 +21,20 @@ class BoardInventoryReportTests(unittest.TestCase):
         self.assertEqual(status, "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED")
         self.assertEqual(name, "Gifts for Her")
 
+    def test_report_warns_when_pagination_safety_limit_is_reached(self):
+        output = []
+        with (
+            patch.object(report.worker, "load_env"),
+            patch.object(report.worker, "get_pinterest_access_token", return_value="token"),
+            patch.object(report, "list_boards", return_value=[]),
+            patch.object(report.worker, "db_all", return_value=[{}] * 50000),
+            patch("builtins.print", side_effect=lambda *args, **kwargs: output.append(" ".join(map(str, args)))),
+        ):
+            result = report.main()
+
+        self.assertEqual(result, 0)
+        self.assertTrue(any("50,000-Pin safety limit" in line for line in output))
+
     def test_report_reads_all_pages_through_worker_pagination(self):
         with (
             patch.object(report.worker, "load_env"),
