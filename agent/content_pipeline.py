@@ -471,6 +471,8 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
             description = description_template.format(
                 term=term, a=values[0], b=values[1], c=values[2], d=values[3], e=values[4]
             )
+            if term.casefold() not in description.casefold():
+                description = f"For {term}, {description[0].lower() + description[1:] if description else ''}"
             pool.append({
                 "title": title[:100], "description": description[:500],
                 "creative_angle": f"{angle} — {term}",
