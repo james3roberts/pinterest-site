@@ -277,6 +277,8 @@ class PinterestMomentumMarketFamilyTests(unittest.TestCase):
             "Hair Tools": "hair tools",
             "Bags And Luggage": "bags & luggage",
             "Headwear": "headwear",
+            "Charms And Pendants": "jewelry & charms",
+            "Coffee And Tea Cups": "drinkware",
         }
         for topic, expected in cases.items():
             with self.subTest(topic=topic):
