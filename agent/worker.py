@@ -1706,9 +1706,43 @@ def process_pin_publish(task: dict) -> None:
 
 
 
+
+def get_pinterest_analytics_access_token() -> str:
+    """Use a read-only app token for owned-Pin analytics, or an authorized user token."""
+    token = os.getenv("PINTEREST_ANALYTICS_ACCESS_TOKEN", "").strip()
+    client_id = os.getenv("PINTEREST_CLIENT_ID", "").strip()
+    client_secret = os.getenv("PINTEREST_CLIENT_SECRET", "").strip()
+    expires_raw = os.getenv("PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT", "").strip()
+    try:
+        expires_at = float(expires_raw) if expires_raw else 0
+    except ValueError:
+        expires_at = 0
+
+    if client_id and client_secret and (
+        not token or not expires_at or expires_at <= time.time() + 300
+    ):
+        refreshed = request_trends_token(
+            client_id=client_id,
+            client_secret=client_secret,
+            scopes="boards:read pins:read",
+        )
+        values = {
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN": str(refreshed["access_token"]),
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
+            "PINTEREST_ANALYTICS_GRANTED_SCOPES": str(refreshed.get("scope") or ""),
+        }
+        persist_local_env(values)
+        token = str(refreshed["access_token"])
+
+    if not token:
+        # Preserve support for existing user-authorized installs.
+        token = get_pinterest_access_token()
+    return token
+
+
 def sync_pinterest_pin_analytics() -> dict:
     """Fetch a 90-day organic performance snapshot for recently published Pins."""
-    token = get_pinterest_access_token()
+    token = get_pinterest_analytics_access_token()
     end_date = datetime.now(timezone.utc).date()
     start_date = end_date - timedelta(days=89)
     pins = db(
