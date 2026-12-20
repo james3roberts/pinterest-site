@@ -253,6 +253,8 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
             ("best wall decoration ideas", "Home & Decor", "wall decor"),
             ("what is the best garden tool brand", "Garden & Outdoor Living", "garden tools"),
             ("best cycling accessories gifts", "Toys & Gifts", "cycling accessories"),
+            ("best kids toys black friday deals", "Baby & Kids", "kids toys"),
+            ("which book is best for learning stock market", "Books & Learning", "books & learning"),
         ]
         for topic, niche, expected in cases:
             with self.subTest(topic=topic):
