@@ -1833,7 +1833,7 @@ def get_pinterest_analytics_access_token() -> str:
         refreshed = request_trends_token(
             client_id=client_id,
             client_secret=client_secret,
-            scopes="boards:read pins:read",
+            scopes="boards:read,pins:read",
         )
         values = {
             "PINTEREST_ANALYTICS_ACCESS_TOKEN": str(refreshed["access_token"]),
