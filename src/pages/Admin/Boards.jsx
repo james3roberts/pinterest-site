@@ -32,14 +32,25 @@ export default function Boards() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [boardResult, pinResult] = await Promise.all([
-      supabase.from("agent_board_settings")
-        .select("board_name,slug,description,daily_target,is_active")
-        .order("board_name", { ascending: true }),
-      supabase.from("pinterest_pins")
+    const boardResult = await supabase.from("agent_board_settings")
+      .select("board_name,slug,description,daily_target,is_active")
+      .order("board_name", { ascending: true });
+    const pinRows = [];
+    let pinError = null;
+    for (let offset = 0; ; offset += 1000) {
+      const page = await supabase.from("pinterest_pins")
         .select("board_name,pin_type,status,image_url,created_at,published_at,manual_published_at")
-        .limit(5000),
-    ]);
+        .eq("pin_type", "informational")
+        .order("created_at", { ascending: true })
+        .range(offset, offset + 999);
+      if (page.error) {
+        pinError = page.error;
+        break;
+      }
+      const rows = page.data || [];
+      pinRows.push(...rows);
+      if (rows.length < 1000) break;
+    }
     if (boardResult.error) setError(boardResult.error.message);
     else {
       const rows = boardResult.data || [];
@@ -47,7 +58,7 @@ export default function Boards() {
       setTargets(Object.fromEntries(rows.map((row) => [row.board_name, String(row.daily_target)])));
       setDescriptions(Object.fromEntries(rows.map((row) => [row.board_name, row.description || ""])));
     }
-    if (pinResult.error) setError((current) => current || pinResult.error.message);
+    if (pinError) setError((current) => current || pinError.message);
     else {
       const prepared = {};
       const published = {};
@@ -55,7 +66,7 @@ export default function Boards() {
       const artwork = {};
       const dayStart = new Date(localDayStart()).getTime();
       const readyStatuses = new Set(["draft", "ready", "queued", "publishing", "publish_failed", "publish_unknown"]);
-      for (const row of pinResult.data || []) {
+      for (const row of pinRows) {
         if (row.pin_type !== "informational") continue;
         if (new Date(row.created_at).getTime() >= dayStart) {
           prepared[row.board_name] = (prepared[row.board_name] || 0) + 1;
