@@ -230,7 +230,7 @@ from pinterest_trends import (fetch_trending_keywords, to_research_items,
                               to_product_category_items, fetch_featured_topics,
                               to_featured_topic_items)
 from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
-from research_sources import collect_google_suggestions
+from research_sources import collect_google_suggestions, parse_google_approx_traffic
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, verified_amazon_affiliate_url, is_amazon_host
 from daily_pin_plan import build_daily_assignments, normalize_topic_family
 from daily_topic_strategy import choose_active_topics
@@ -251,7 +251,26 @@ def collect_google_trends() -> list[dict]:
         description = re.sub(r"<[^>]+>", " ", item.findtext("description") or "")
         description = re.sub(r"\s+", " ", description).strip()
         if title:
-            items.append({"title": title, "url": link, "summary": description[:900], "source": "Google Trends RSS"})
+            traffic_node = next(
+                (node for node in item if str(node.tag).rsplit("}", 1)[-1] == "approx_traffic"),
+                None,
+            )
+            approx_traffic = parse_google_approx_traffic(
+                traffic_node.text if traffic_node is not None else None
+            )
+            metadata = {
+                "record_type": "google_trending_topic",
+                "evidence_limit": (
+                    "Approximate Google Trends RSS traffic; not category search volume, "
+                    "purchase intent, or sales confirmation."
+                ),
+            }
+            if approx_traffic is not None:
+                metadata["approx_traffic"] = approx_traffic
+            items.append({
+                "title": title, "url": link, "summary": description[:900],
+                "source": "Google Trends RSS", "metadata": metadata,
+            })
     return items
 
 
@@ -312,7 +331,7 @@ def compact_evidence_metadata(metadata: dict | None) -> dict:
     if not isinstance(metadata, dict):
         return {}
     compact = {}
-    for key in ("record_type", "metrics", "metrics_highlights"):
+    for key in ("record_type", "metrics", "metrics_highlights", "approx_traffic", "evidence_limit"):
         value = metadata.get(key)
         if value is not None:
             compact[key] = value
@@ -324,6 +343,20 @@ def compact_evidence_metadata(metadata: dict | None) -> dict:
     elif isinstance(series, list):
         compact["time_series"] = series[-24:]
     return compact
+
+
+def merge_evidence_metadata(previous: dict | None, incoming: dict | None,
+                            observed_at: str, source: str) -> dict:
+    """Preserve compact metadata and build a bounded daily traffic series."""
+    old = compact_evidence_metadata(previous)
+    new = compact_evidence_metadata(incoming)
+    merged = {**old, **new}
+    if source == "Google Trends RSS" and isinstance(new.get("approx_traffic"), (int, float)):
+        series = old.get("time_series")
+        series = dict(series) if isinstance(series, dict) else {}
+        series[str(observed_at)] = float(new["approx_traffic"])
+        merged["time_series"] = dict(sorted(series.items(), key=lambda item: str(item[0]))[-24:])
+    return compact_evidence_metadata(merged)
 
 
 def upsert_opportunity(item: dict, run_id: str) -> bool:
