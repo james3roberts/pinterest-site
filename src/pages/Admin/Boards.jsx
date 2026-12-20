@@ -80,7 +80,18 @@ export default function Boards() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const channel = supabase.channel("jrc-finds-admin-boards")
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_board_settings",
+      }, load)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "pinterest_pins",
+      }, load)
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [load]);
 
   async function saveBoard(board) {
     setBusy(board.board_name);
