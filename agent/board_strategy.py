@@ -138,13 +138,13 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
         else:
             target = "Gift Ideas"
         rationale = "The opportunity is explicitly gift-led; keep gift audiences together on a relevant board."
-    elif re.search(r"\b(?:car phone mounts?|car chargers?|car seat covers?|trunk organizers?|car trunk organizers?|car organizers?|vehicle storage|dashcams?|dash cams?|floor mats?|car mats?|bike racks?|bicycle racks?|bike storage|bicycle storage|motorcycle accessories|auto accessories)\b", value):
+    elif re.search(r"\b(?:car phone mounts?|car chargers?|car seat covers?|trunk organizers?|car trunk organizers?|car organizers?|vehicle storage|dashcams?|dash cams?|floor mats?|car mats?|car bike racks?|motorcycle accessories|auto accessories)\b", value):
         target = "Automotive & Car Accessories"
         rationale = "Vehicle-specific accessories should stay together even when their names include storage or organization terms."
     elif re.search(r"\b(?:packing cubes?|luggage organizers?|travel toiletry bags?|travel organizers?|suitcase organizers?|passport holders?|travel accessories)\b", value):
         target = "Travel Organizers & Accessories"
         rationale = "Travel-specific organizers belong with travel accessories rather than general home storage."
-    elif re.search(r"\b(?:cycling accessories|bicycle accessories|bike accessories|cycling gear|bike lights?|bicycle lights?|bike helmets?|bicycle helmets?)\b", value):
+    elif re.search(r"\b(?:cycling accessories|bicycle accessories|bike accessories|cycling gear|bike storage|bicycle storage|bike racks?|bicycle racks?|bike lights?|bicycle lights?|bike helmets?|bicycle helmets?)\b", value):
         target = "Cycling Accessories"
         rationale = "Bicycle-specific accessories form a distinct activity market."
     elif re.search(r"\b(?:work glove|work gloves|workwear|construction|jobsite|drill|saw|safety vest|toolbox|hand tools?|power tools?|cordless tools?|impact driver)\b", value):
