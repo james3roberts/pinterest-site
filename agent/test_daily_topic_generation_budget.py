@@ -233,7 +233,11 @@ class InformationalPinBudgetTests(unittest.TestCase):
         with patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "ensure_board_setting", return_value={"board_name": "Dog Beds & Pet Comfort", "daily_target": 5}), \
              patch.object(worker, "remaining_board_daily_pin_budget", return_value=3), \
-             patch.object(worker, "remaining_informational_pin_budget", return_value=10):
+             patch.object(worker, "remaining_informational_pin_budget", return_value=10), \
+             patch.object(worker, "choose_active_topics", return_value=[{
+                 "id": "topic-1", "topic": "Dog Beds", "niche": "pets",
+                 "status": "approved", "market_stage": "new watch", "performance": {},
+             }]):
             result = worker.ensure_daily_topic_pin_generation()
 
         self.assertEqual(result["tasks_queued"], 1)
