@@ -97,5 +97,35 @@ class DailyTopicSchedulerTests(unittest.TestCase):
         self.assertEqual(task["input"]["opportunity_id"], "topic-1")
 
 
+    def test_scheduler_can_fill_ten_pin_board_target(self):
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "topic-wide", "opportunity_title": "Pet travel carriers",
+                    "niche": "pets", "status": "approved", "score": 90,
+                }]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table in {"pinterest_pins", "pinterest_pin_analytics"} and method == "GET":
+                return []
+            if method == "POST":
+                return [{"id": "created-task"}]
+            return [{"id": "updated"}] if method == "PATCH" else []
+
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_board_setting", return_value={
+                 "board_name": "Pet Travel Carriers", "daily_target": 10
+             }), \
+             patch.object(worker, "remaining_board_daily_pin_budget", return_value=10), \
+             patch.object(worker, "remaining_informational_pin_budget", return_value=40):
+            worker.ensure_daily_topic_pin_generation()
+
+        task = next(
+            payload for table, method, payload, _ in worker.db.call_args_list
+            if table == "agent_tasks" and method == "POST"
+        )
+        self.assertEqual(task["input"]["daily_target"], 10)
+
+
 if __name__ == "__main__":
     unittest.main()
