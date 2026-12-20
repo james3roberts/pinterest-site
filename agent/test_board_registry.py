@@ -52,5 +52,24 @@ class BoardRegistryTests(unittest.TestCase):
         self.assertTrue(any("published_at" in query and "manual_published_at" in query for query in captured))
 
 
+    def test_information_pin_budget_defaults_to_multi_board_capacity(self):
+        with patch.dict("os.environ", {}, clear=True), patch.object(
+            worker, "_daily_pin_created_count", return_value=7
+        ):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 33)
+
+    def test_information_pin_budget_has_a_safe_configurable_ceiling(self):
+        with patch.dict("os.environ", {"INFO_PIN_DAILY_LIMIT": "250"}), patch.object(
+            worker, "_daily_pin_created_count", return_value=0
+        ):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 100)
+
+    def test_information_pin_budget_never_goes_below_zero(self):
+        with patch.dict("os.environ", {"INFO_PIN_DAILY_LIMIT": "12"}), patch.object(
+            worker, "_daily_pin_created_count", return_value=15
+        ):
+            self.assertEqual(worker.remaining_informational_pin_budget(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
