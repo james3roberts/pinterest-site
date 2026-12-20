@@ -21,6 +21,32 @@ class BoardInventoryReportTests(unittest.TestCase):
         self.assertEqual(status, "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED")
         self.assertEqual(name, "Gifts for Her")
 
+    def test_unknown_live_board_status_is_not_mislabeled_as_public_or_missing(self):
+        status, name = report.board_match_status(
+            "Construction Gear That Works",
+            [{"name": "Construction Gear That Works", "privacy": "UNKNOWN"}],
+        )
+        self.assertEqual(status, "LIVE STATUS NOT VERIFIED — CHECK MANUALLY")
+        self.assertEqual(name, "Construction Gear That Works")
+
+    def test_offline_fallback_boards_are_marked_unknown(self):
+        output = []
+        with (
+            patch.object(report.worker, "load_env"),
+            patch.object(report.worker, "get_pinterest_access_token", side_effect=RuntimeError("no OAuth")),
+            patch.object(report.worker, "db_all", return_value=[]),
+            patch("builtins.print", side_effect=lambda *args, **kwargs: output.append(" ".join(map(str, args)))),
+        ):
+            result = report.main()
+
+        self.assertEqual(result, 0)
+        self.assertTrue(any("LIVE STATUS NOT VERIFIED" in line for line in output))
+        status, _ = report.board_match_status(
+            report.KNOWN_EXISTING_BOARDS[0],
+            [{"name": report.KNOWN_EXISTING_BOARDS[0], "privacy": "UNKNOWN"}],
+        )
+        self.assertEqual(status, "LIVE STATUS NOT VERIFIED — CHECK MANUALLY")
+
     def test_report_warns_when_pagination_safety_limit_is_reached(self):
         output = []
         with (
