@@ -264,3 +264,20 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PinterestMomentumMarketFamilyTests(unittest.TestCase):
+    def test_current_pinterest_click_categories_are_classified_for_rotation(self):
+        cases = {
+            "Wallets And Card Cases": "wallets & card cases",
+            "Glasses And Sunglasses": "eyewear",
+            "Food Storage Supplies": "food storage",
+            "Home Fragrances": "home fragrance",
+            "Keychains": "keychains",
+            "Hair Tools": "hair tools",
+            "Bags And Luggage": "bags & luggage",
+            "Headwear": "headwear",
+        }
+        for topic, expected in cases.items():
+            with self.subTest(topic=topic):
+                self.assertEqual(normalize_market_family(topic), expected)
