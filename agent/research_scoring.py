@@ -203,7 +203,7 @@ def _trend_evidence(evidence: list[dict]) -> dict:
     accelerations = []
     series_point_count = 0
     growth_keys = {
-        "pct_growth_wow", "pct_growth_mom", "pct_growth_yoy",
+        "pct_growth_wow", "pct_growth_mom", "pct_growth_yoy", "pct_change_mom",
         "percent_growth_wow", "percent_growth_mom", "percent_growth_yoy",
     }
 
