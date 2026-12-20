@@ -125,7 +125,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
                          "niche": "pets", "status": "approved", "score": 82, "evidence": []}]
             if table == "agent_decision_feedback" and method == "GET": return []
             if table == "pinterest_pins" and method == "GET":
-                if "pin_type=eq.informational" in query:
+                if "agent_generated=eq.true" in query and "pin_type=eq.commercial" not in query:
                     return [{"id": f"pin-{index}", "title": f"Existing {index}", "status": "draft"} for index in range(25)]
                 return []
             if table == "agent_tasks" and method == "PATCH": task_updates.append(payload)
