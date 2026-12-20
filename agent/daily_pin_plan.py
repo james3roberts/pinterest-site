@@ -16,6 +16,11 @@ def normalize_topic_family(topic: str) -> str:
     import re
     value = re.sub(r"[^a-z0-9]+", " ", str(topic or "").casefold()).strip()
     rules = (
+        ("gift ideas", ("gift idea", "gift ideas", "gift guide", "gift guides")),
+        ("compost bins", ("compost bin", "compost bins")),
+        ("garden seeds", ("garden seed", "garden seeds")),
+        ("car accessories", ("car accessory", "car accessories", "auto accessories")),
+        ("party favors", ("party favor", "party favors")),
         ("socks", ("sock", "socks")),
         ("shoes", ("shoe", "shoes", "sneaker", "sneakers", "boot", "boots", "footwear")),
         ("handbags", ("handbag", "handbags", "purse", "purses", "crossbody")),
