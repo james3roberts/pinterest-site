@@ -269,10 +269,11 @@ export default function PinReview() {
   }
 
   async function markManualPackageCopied(pin) {
-    const { error: copyError } = await supabase.from("pinterest_pins")
+    const { data: updated, error: copyError } = await supabase.from("pinterest_pins")
       .update({ manual_upload_copied_at: new Date().toISOString() })
-      .eq("id", pin.id).eq("status", "ready");
+      .eq("id", pin.id).eq("status", "ready").select("id").maybeSingle();
     if (copyError) setError("Market Hunter could not record the copied state: " + copyError.message);
+    else if (!updated) setError("This Pin is no longer ready to copy. Refresh the queue before continuing.");
     else {
       setNotice("Moved to Copied — awaiting upload. It will not return to the new-copy queue.");
       await load();
@@ -309,15 +310,16 @@ export default function PinReview() {
       setBusy("");
       return;
     }
-    const { error: updateError } = await supabase.from("pinterest_pins").update({
+    const { data: updated, error: updateError } = await supabase.from("pinterest_pins").update({
       title, description, image_url, destination_url: destination_url || null,
       status: "manual_published",
       board_name: boardForPin(pin),
       manual_published_at: new Date().toISOString(),
       manual_pinterest_url: manualUrl || null,
       pinterest_pin_id: verifiedPinterestId,
-    }).eq("id", pin.id).in("status", ["draft", "ready"]);
+    }).eq("id", pin.id).in("status", ["draft", "ready"]).select("id").maybeSingle();
     if (updateError) setError("Could not record the manual upload: " + updateError.message);
+    else if (!updated) setError("This Pin was already updated or is no longer in the manual publishing queue. Refresh before retrying.");
     else {
       setNotice("Manual upload recorded. Analytics sync will use the Pinterest Pin ID you provided to fetch this Pin's metrics; manual uploads remain labeled separately from API-published Pins.");
       await load();
