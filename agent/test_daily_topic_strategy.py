@@ -1,6 +1,6 @@
 import unittest
 
-from daily_topic_strategy import choose_active_topics
+from daily_topic_strategy import choose_active_topics, normalize_market_family
 
 
 class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
@@ -217,13 +217,46 @@ class LatestPinterestAnalyticsSnapshotTests(unittest.TestCase):
         result = choose_active_topics(opportunities, pins, [], family_pin_limit=25)
         self.assertEqual([row["id"] for row in result], ["dog"])
 
-    def test_family_rotation_leaves_unknown_markets_independent(self):
+    def test_unknown_markets_are_held_out_of_automatic_rotation(self):
         opportunities = [
             {"id": "a", "opportunity_title": "Unique market alpha", "niche": "Other", "status": "approved", "score": 100},
             {"id": "b", "opportunity_title": "Unique market beta", "niche": "Other", "status": "approved", "score": 99},
         ]
         result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
-        self.assertEqual([row["id"] for row in result], ["a", "b"])
+        self.assertEqual(result, [])
+
+    def test_unclassified_market_cannot_bypass_family_cap(self):
+        opportunities = [
+            {"id": "known", "opportunity_title": "Winter gloves for women", "niche": "Outdoor", "status": "approved", "score": 100},
+            {"id": "unknown", "opportunity_title": "Unique market alpha", "niche": "Other", "status": "approved", "score": 99},
+        ]
+        result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
+        self.assertEqual([row["id"] for row in result], ["known"])
+
+    def test_market_family_variants_collapse_as_expected(self):
+        cases = [
+            ("best gifts for women under $50", "Toys & Gifts", "gift ideas"),
+            ("best gifts for men under $100", "Toys & Gifts", "gift ideas"),
+            ("best winter gloves for construction workers", "Outdoor & Seasonal Gear", "winter gloves"),
+            ("best winter gloves for toddlers", "Outdoor & Seasonal Gear", "winter gloves"),
+            ("best water filters for well water", "Food & Drink Accessories", "water filters"),
+            ("best water filters for camping", "Outdoor & Seasonal Gear", "water filters"),
+            ("best stickers for iMessage", "Arts, Crafts & Hobbies", "stickers"),
+            ("best stickers for water bottles", "Arts, Crafts & Hobbies", "stickers"),
+            ("best way to wash hair brushes and combs", "Beauty & Personal Care", "hair-brush cleaning"),
+            ("best solution for cleaning hair brushes and combs", "Beauty & Personal Care", "hair-brush cleaning"),
+            ("best workwear jackets men", "Tools & Workwear", "workwear jackets"),
+            ("best travel accessories under $20", "Fitness & Outdoors", "travel accessories"),
+            ("best solar lights outdoor", "Outdoor & Seasonal Gear", "solar lights"),
+            ("best cookware for glass top stove", "Kitchen & Appliances", "cookware"),
+            ("best bathroom organizer under sink", "Organization & Cleaning", "bathroom organizers"),
+            ("best wall decoration ideas", "Home & Decor", "wall decor"),
+            ("what is the best garden tool brand", "Garden & Outdoor Living", "garden tools"),
+            ("best cycling accessories gifts", "Toys & Gifts", "cycling accessories"),
+        ]
+        for topic, niche, expected in cases:
+            with self.subTest(topic=topic):
+                self.assertEqual(normalize_market_family(topic, niche), expected)
 
 
 if __name__ == "__main__":
