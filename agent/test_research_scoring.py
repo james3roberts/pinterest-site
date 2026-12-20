@@ -1,6 +1,6 @@
 import unittest
 
-from research_scoring import score_term, qualify_trend_led_market
+from research_scoring import score_term, qualify_trend_led_market, score_with_evidence
 
 
 class CommercialScoringTests(unittest.TestCase):
@@ -98,6 +98,25 @@ class CommercialScoringTests(unittest.TestCase):
         self.assertEqual(promoted, "Garden & Outdoor Living")
         self.assertTrue(updated["qualified"])
 
+
+    def test_repeated_google_traffic_points_produce_a_trend_direction(self):
+        evidence = [{
+            "source": "Google Trends RSS",
+            "observed_at": "2026-12-19T12:00:00+00:00",
+            "metadata": {
+                "record_type": "google_trending_topic",
+                "approx_traffic": 3000,
+                "time_series": {
+                    "2026-12-17T12:00:00+00:00": 1000,
+                    "2026-12-18T12:00:00+00:00": 1800,
+                    "2026-12-19T12:00:00+00:00": 3000,
+                },
+            },
+        }]
+        score, explanation = score_with_evidence(50, {}, evidence)
+        self.assertEqual(explanation["trend_direction"], "rising")
+        self.assertEqual(explanation["trend_series_points"], 3)
+        self.assertGreater(score, 50)
 
     def test_google_trends_product_spike_can_qualify_without_buyer_words(self):
         _, _, explanation, niche = score_term("dog beds")
