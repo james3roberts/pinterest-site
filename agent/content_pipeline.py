@@ -307,7 +307,7 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
         pool.sort(key=lambda row: priority.get(row["creative_angle"].split(" — ", 1)[0], len(priority)))
 
     try:
-        target = max(1, min(5, int(max_drafts)))
+        target = max(1, min(10, int(max_drafts)))
     except (TypeError, ValueError):
         target = 3
     try:
