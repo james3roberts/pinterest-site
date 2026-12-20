@@ -167,6 +167,21 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         low_engagement = impressions >= 1500 and saves == 0 and clicks == 0
         base = float(opportunity.get("score") or 0)
         bonus = min(25.0, clicks * 5.0) + min(15.0, saves * 1.5) + min(8.0, impressions / 500.0)
+        # Give Pinterest shopping-category click momentum a bounded, explicit
+        # preference so generic autocomplete scores do not crowd out platform signals.
+        pinterest_click_mom = explanation.get("pinterest_category_outbound_click_mom_pct")
+        pinterest_evidence_count = int(explanation.get("pinterest_outbound_click_evidence_count") or 0)
+        try:
+            pinterest_click_mom = float(pinterest_click_mom) if pinterest_click_mom is not None else None
+        except (TypeError, ValueError):
+            pinterest_click_mom = None
+        pinterest_adjustment = 0.0
+        if pinterest_evidence_count > 0 and pinterest_click_mom is not None:
+            pinterest_adjustment = (
+                min(20.0, 15.0 + max(0.0, pinterest_click_mom) * 0.15)
+                if pinterest_click_mom > 0 else
+                max(-10.0, pinterest_click_mom * 0.25)
+            )
         lifecycle_adjustment = -12.0 if market_stage == "fading" else -4.0 if market_stage == "cooling" else 3.0 if market_stage == "accelerating" else 0.0
         engagement_adjustment = -8.0 if low_engagement else 0.0
         target = 0 if market_stage == "fading" else 1 if low_engagement else 5 if clicks >= 3 or saves >= 12 else 3 if clicks >= 1 or saves >= 4 else 1
@@ -174,7 +189,9 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
             "id": topic_id, "topic": str(opportunity.get("opportunity_title") or ""),
             "niche": str(opportunity.get("niche") or ""),
             "status": str(opportunity.get("status") or "discovered"),
-            "base_score": base, "combined_score": base + bonus + lifecycle_adjustment + engagement_adjustment,
+            "base_score": base, "combined_score": base + bonus + pinterest_adjustment + lifecycle_adjustment + engagement_adjustment,
+            "pinterest_category_outbound_click_mom_pct": pinterest_click_mom,
+            "pinterest_market_adjustment": round(pinterest_adjustment, 2),
             "daily_target": target, "performance": stats,
             "engagement_status": "low_engagement_retest" if low_engagement else "normal",
             "market_stage": market_stage, "trend_direction": trend_direction,
