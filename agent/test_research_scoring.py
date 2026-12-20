@@ -113,6 +113,24 @@ class CommercialScoringTests(unittest.TestCase):
         self.assertEqual(explanation["pinterest_outbound_click_score"], 2)
         self.assertGreater(score, 50)
 
+    def test_pinterest_related_search_uses_parent_category_outbound_click_metrics(self):
+        evidence = [{
+            "source": "Pinterest Trends API",
+            "metadata": {
+                "record_type": "pinterest_category_related_search",
+                "parent_product_category": "FOOD_STORAGE_SUPPLIES",
+                "category_metrics": {
+                    "OUTBOUND_CLICK": {"pct_change_mom": 28},
+                    "ENGAGEMENT": {"pct_change_mom": 12},
+                },
+            },
+        }]
+        score, explanation = score_with_evidence(50, {}, evidence)
+        self.assertEqual(explanation["pinterest_category_outbound_click_mom_pct"], 28)
+        self.assertEqual(explanation["pinterest_outbound_click_evidence_count"], 1)
+        self.assertEqual(explanation["pinterest_outbound_click_score"], 1.4)
+        self.assertGreater(score, 50)
+
     def test_unrelated_or_pin_level_evidence_does_not_get_category_click_bonus(self):
         evidence = [{
             "source": "Pinterest Trends API",
