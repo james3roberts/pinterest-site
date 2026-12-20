@@ -70,10 +70,10 @@ def request_trends_token(
     if not isinstance(result, dict) or not result.get("access_token"):
         raise PinterestTrendsAuthError("Pinterest did not return an access token.")
 
-    scopes = set(str(result.get("scope") or "").replace(",", " ").split())
+    granted_scopes = set(str(result.get("scope") or "").replace(",", " ").split())
     required_scopes = set(str(scopes).replace(",", " ").split())
-    if not required_scopes.issubset(scopes):
-        missing = ", ".join(sorted(required_scopes - scopes))
+    if not required_scopes.issubset(granted_scopes):
+        missing = ", ".join(sorted(required_scopes - granted_scopes))
         raise PinterestTrendsAuthError(
             "Pinterest did not grant the requested scope(s): " + missing
         )
