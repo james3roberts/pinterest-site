@@ -146,7 +146,7 @@ export default function Boards() {
           <div>
             <Link to="/admin" className="text-sm font-semibold text-orange-600">JRC FINDS / ADMIN</Link>
             <h1 className="mt-1 text-2xl font-bold text-stone-900">Boards & daily targets</h1>
-            <p className="mt-1 text-sm text-stone-500">Manage market boards and the daily publishing target for each board. Market Hunter prepares enough Pins to cover the target and maintain a review queue. The current global preparation cap is 10 new Pins per day across all boards.</p>
+            <p className="mt-1 text-sm text-stone-500">Manage market boards and the daily publishing target for each board. Market Hunter prepares enough Pins to cover the target and maintain a review queue. The default global preparation allowance is 40 new Pins per day across all boards (configurable by the worker); each board's own target still controls its queue.</p>
           </div>
           <Link to="/admin/agent" className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700">Market Hunter</Link>
         </div>
