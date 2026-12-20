@@ -42,6 +42,7 @@ export default function Boards() {
         .select("board_name,pin_type,status,image_url,created_at,published_at,manual_published_at")
         .eq("pin_type", "informational")
         .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
         .range(offset, offset + 999);
       if (page.error) {
         pinError = page.error;
