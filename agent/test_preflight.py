@@ -47,6 +47,13 @@ class StoragePreflightTests(unittest.TestCase):
         self.assertIn("task_type, status, input, requested_by, approved_by, approved_at", sql)
 
 
+    def test_preflight_declares_existing_base_schema_prerequisite(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(preflight.BASE_SCHEMA_MIGRATION, "202611010001_initial_schema.sql")
+        self.assertTrue((root / "supabase" / "migrations" / preflight.BASE_SCHEMA_MIGRATION).is_file())
+        setup = (root / "supabase" / "setup_all.sql").read_text(encoding="utf-8")
+        self.assertIn(preflight.BASE_SCHEMA_MIGRATION, setup.splitlines()[3])
+
     def test_preflight_requires_current_board_and_capacity_migrations(self):
         required = set(preflight.REQUIRED_MIGRATIONS)
         self.assertIn("202612190001_expand_informational_pin_capacity.sql", required)
