@@ -66,6 +66,8 @@ class BoardStrategyTests(unittest.TestCase):
             "printer paper for construction plans": "Office & School Essentials",
             "copy paper": "Office & School Essentials",
             "food storage containers": "Food & Drink Accessories",
+            "charms and pendants": "Fashion & Everyday Accessories",
+            "coffee and tea cups": "Food & Drink Accessories",
             "meal prep containers": "Food & Drink Accessories",
             "lunch containers": "Food & Drink Accessories",
         }
