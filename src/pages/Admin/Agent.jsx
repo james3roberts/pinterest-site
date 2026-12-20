@@ -128,7 +128,7 @@ export default function Agent() {
         </section>
 
         <section className="flex flex-col justify-between gap-4 rounded-xl border border-orange-200 bg-white p-5 sm:flex-row sm:items-center">
-          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Run broad market discovery across free trend/search sources and Pinterest shopping signals. We keep both emerging and established product markets in view; a trend is a research lead, not proof of sales.</p>
+          <div><h2 className="text-lg font-bold text-stone-900">Market research</h2><p className="mt-1 max-w-2xl text-sm text-stone-600">Free-source market discovery also runs automatically about once a day, even without Pinterest API access. When Pinterest API access is configured, official shopping and trend signals are added on their own schedule. We keep emerging and established product markets in view; a trend is a research lead, not proof of sales.</p>
             {latestRun && <div className="mt-2 text-xs text-stone-400"><p>Last research run: {new Date(latestRun.created_at).toLocaleString()} · {latestRun.status}</p><p className="mt-1">Signals saved: {latestRun.metrics?.raw_signals_saved ?? latestRun.metrics?.signals_collected ?? "—"} · Featured-topic signals: {latestRun.metrics?.featured_topic_signals ?? "—"} · Qualified opportunities: {latestRun.metrics?.qualified_opportunities ?? "—"}</p></div>}
           </div>
           <div className="flex shrink-0 flex-col gap-2">
