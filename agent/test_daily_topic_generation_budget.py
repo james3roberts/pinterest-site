@@ -240,7 +240,6 @@ class InformationalPinBudgetTests(unittest.TestCase):
              }]):
             result = worker.ensure_daily_topic_pin_generation()
 
-        print("DEBUG completed replenishment", result, calls)
         self.assertEqual(result["tasks_queued"], 1)
         update = next(payload for table, method, payload, query in calls
                       if table == "agent_tasks" and method == "PATCH")
