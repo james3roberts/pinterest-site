@@ -57,6 +57,8 @@ class StoragePreflightTests(unittest.TestCase):
             "board_name,slug,description,daily_target,is_active,created_at,updated_at",
             preflight.REQUIRED_COLUMNS["agent_board_settings"],
         )
+        self.assertIn("affiliate_url", preflight.REQUIRED_COLUMNS["agent_product_candidates"])
+        self.assertIn("affiliate_link_verified_at", preflight.REQUIRED_COLUMNS["agent_product_candidates"])
 
     def test_consolidated_setup_contains_every_required_agent_migration(self):
         setup = Path(__file__).resolve().parents[1] / "supabase" / "setup_all.sql"
