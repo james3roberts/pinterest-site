@@ -14,6 +14,11 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
     """
     value = re.sub(r"[^a-z0-9]+", " ", f"{topic or ''} {niche or ''}".casefold()).strip()
     rules = (
+        ("gift ideas", ("gift idea", "gift ideas", "gift guide", "gift guides")),
+        ("compost bins", ("compost bin", "compost bins")),
+        ("garden seeds", ("garden seed", "garden seeds")),
+        ("car accessories", ("car accessory", "car accessories", "auto accessories")),
+        ("party favors", ("party favor", "party favors")),
         ("socks", ("sock", "socks")),
         ("shoes", ("shoe", "shoes", "sneaker", "sneakers", "boot", "boots", "footwear", "sandals", "slippers")),
         ("dog beds", ("dog bed", "dog beds", "pet bed", "pet beds")),
