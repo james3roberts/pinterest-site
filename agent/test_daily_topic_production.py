@@ -171,6 +171,10 @@ class DailyTopicSchedulerTests(unittest.TestCase):
             return [{"id": "updated"}] if method == "PATCH" else []
 
         with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_board_setting", return_value={
+                 "board_name": "Old Trend Product", "daily_target": 2
+             }), \
+             patch.object(worker, "remaining_board_daily_pin_budget", return_value=2), \
              patch.object(worker, "remaining_informational_pin_budget", return_value=40):
             result = worker.ensure_daily_topic_pin_generation()
 
