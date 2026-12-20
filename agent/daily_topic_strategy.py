@@ -1,6 +1,8 @@
 """Rank active Pinterest topics and choose daily production volume from performance."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 
 def _metric_value(node, key: str) -> float:
     if not isinstance(node, dict):
@@ -61,12 +63,43 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         totals["outbound_clicks"] += _metric_value(metrics, "OUTBOUND_CLICK")
         totals["pin_clicks"] += _metric_value(metrics, "PIN_CLICK")
     ranked = []
+    reference_time = datetime.now(timezone.utc)
     for opportunity in opportunities:
         if str(opportunity.get("status") or "discovered") not in {"discovered", "approved"}:
             continue
         topic_id = str(opportunity.get("id") or "")
         if not topic_id:
             continue
+        last_seen = opportunity.get("last_seen_at")
+        age_days = None
+        if last_seen:
+            try:
+                parsed = datetime.fromisoformat(str(last_seen).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                age_days = max(0.0, (reference_time - parsed.astimezone(timezone.utc)).total_seconds() / 86400)
+            except (TypeError, ValueError):
+                age_days = None
+        # A market with no observed signal for 60 days is no longer auto-produced.
+        # It remains in the research inventory and can return when seen again.
+        if age_days is not None and age_days > 60:
+            continue
+        explanation = opportunity.get("score_explanation") or {}
+        trend_direction = str(explanation.get("trend_direction") or "insufficient history")
+        trend_points = int(explanation.get("trend_series_points") or 0)
+        acceleration = str(explanation.get("trend_acceleration") or "insufficient history")
+        if trend_direction == "declining" and trend_points >= 3:
+            market_stage = "fading"
+        elif trend_direction == "rising" and acceleration == "accelerating":
+            market_stage = "accelerating"
+        elif trend_direction == "rising":
+            market_stage = "rising"
+        elif age_days is not None and age_days > 30:
+            market_stage = "cooling"
+        elif trend_direction == "stable":
+            market_stage = "steady"
+        else:
+            market_stage = "new watch"
         stats = performance.get(topic_id, {
             "impressions": 0.0, "saves": 0.0, "outbound_clicks": 0.0, "pin_clicks": 0.0,
         })
@@ -75,13 +108,16 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
             continue
         base = float(opportunity.get("score") or 0)
         bonus = min(25.0, clicks * 5.0) + min(15.0, saves * 1.5) + min(8.0, impressions / 500.0)
-        target = 5 if clicks >= 3 or saves >= 12 else 3 if clicks >= 1 or saves >= 4 else 1
+        lifecycle_adjustment = -12.0 if market_stage == "fading" else -4.0 if market_stage == "cooling" else 3.0 if market_stage == "accelerating" else 0.0
+        target = 0 if market_stage == "fading" else 5 if clicks >= 3 or saves >= 12 else 3 if clicks >= 1 or saves >= 4 else 1
         ranked.append({
             "id": topic_id, "topic": str(opportunity.get("opportunity_title") or ""),
             "niche": str(opportunity.get("niche") or ""),
             "status": str(opportunity.get("status") or "discovered"),
-            "base_score": base, "combined_score": base + bonus,
+            "base_score": base, "combined_score": base + bonus + lifecycle_adjustment,
             "daily_target": target, "performance": stats,
+            "market_stage": market_stage, "trend_direction": trend_direction,
+            "trend_acceleration": acceleration, "last_seen_age_days": round(age_days, 1) if age_days is not None else None,
         })
     ranked.sort(key=lambda item: (item["combined_score"], item["base_score"], item["topic"]), reverse=True)
 
