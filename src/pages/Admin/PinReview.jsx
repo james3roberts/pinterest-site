@@ -85,7 +85,29 @@ export default function PinReview() {
     else setRegisteredBoards((boardRows || []).map((row) => row.board_name));
     setLoading(false);
   }, [feedbackWindow]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    let refreshTimer;
+    const scheduleRefresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => load(), 350);
+    };
+    const channel = supabase.channel("jrc-finds-admin-pin-review")
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "pinterest_pins",
+      }, scheduleRefresh)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_decision_feedback",
+      }, scheduleRefresh)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_board_settings",
+      }, scheduleRefresh)
+      .subscribe();
+    return () => {
+      window.clearTimeout(refreshTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [load]);
 
   const analyticsSummary = summarizePinterestPinAnalytics(analyticsRows);
   const analyticsPins = latestPinterestPinAnalytics(analyticsRows)
