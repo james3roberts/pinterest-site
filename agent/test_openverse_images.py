@@ -176,7 +176,7 @@ class ExpandedPinterestProductPhotoSearchTests(unittest.TestCase):
     def test_high_momentum_market_searches_expand_to_product_specific_phrases(self):
         photo = io.BytesIO()
         Image.new("RGB", (40, 30), (20, 40, 60)).save(photo, format="JPEG")
-        with patch.object(openverse_images, "_search", side_effect=[[], [], [], [], [{"image_url": "https://cdn.example.test/candle.jpg", "title": "Scented Candle"}]]) as search:
+        with patch.object(openverse_images, "_search", side_effect=[[], [], [{"image_url": "https://cdn.example.test/candle.jpg", "title": "Scented Candle"}]]) as search:
             with patch.object(openverse_images.urllib.request, "urlopen", return_value=FakeResponse(photo.getvalue())):
                 openverse_images.find_openverse_photo("home fragrance", variant=0)
         searched = [call.args[0] for call in search.call_args_list]
