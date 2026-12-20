@@ -192,7 +192,7 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         for item in ranked:
             family = normalize_market_family(item["topic"], item.get("niche") or "")
             if not family:
-                selected.append(item)
+                # Fail closed: unknown families must never bypass the lifetime cap.
                 continue
             if family_counts.get(family, 0) >= limit or family in selected_families:
                 continue
