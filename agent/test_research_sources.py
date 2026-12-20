@@ -23,6 +23,9 @@ class BroadResearchSourceTests(unittest.TestCase):
         self.assertIn("best toiletries under $15", lowered)
         self.assertIn("best trash bags and liners", lowered)
         self.assertIn("best household consumables", lowered)
+        self.assertIn("best useful products under $5", lowered)
+        self.assertIn("best small add-on purchases", lowered)
+        self.assertIn("best low cost replacement parts", lowered)
 
     def test_google_suggestions_are_normalized_and_deduplicated(self):
         payload = ["best dog beds", [
