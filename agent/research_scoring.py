@@ -18,7 +18,10 @@ NICHE_TERMS = {
     "Beauty & Personal Care": {
         "beauty", "skincare", "skin", "makeup", "cosmetic", "hair", "shampoo",
         "serum", "fragrance", "perfume", "nail", "mascara", "lipstick", "moisturizer",
-        "sunscreen", "hairdryer", "curling", "straightener",
+        "sunscreen", "hairdryer", "curling", "straightener", "deodorant", "toothpaste",
+        "toothbrush", "razor", "razors", "shaver", "shavers", "floss", "mouthwash",
+        "soap", "bodywash", "hygiene", "toiletry", "toiletries", "comb", "hairbrush",
+        "nailclipper", "nailclippers", "cottonswabs", "cottonpads", "wipes",
     },
     "Fashion & Accessories": {
         "fashion", "clothing", "dress", "coat", "jacket", "boots", "shoes",
@@ -97,6 +100,8 @@ NICHE_TERMS = {
     "Household & Cleaning": {
         "cleaning", "vacuum", "mop", "detergent", "broom", "washer", "dryer",
         "laundry", "steamer", "iron", "trash", "bin", "bins", "airpurifier",
+        "sponge", "sponges", "trashbag", "trashbags", "papertowel", "papertowels",
+        "dishsoap", "dishwasher", "toiletpaper", "tissue", "tissues", "foil", "wrap",
     },
     "Food & Drink Accessories": {
         "coffee", "espresso", "tea", "water", "bottle", "tumbler", "food",
@@ -138,7 +143,12 @@ PRODUCT_TERMS = {
     "plant", "pot", "pots", "compost", "waterfilter", "filter", "filters",
     "baking", "utensil", "utensils", "ice", "tray", "trays", "brush", "brushes",
     "microfiber", "cloth", "cloths", "shower", "bath", "bathmat", "bathmats",
-    "curtains", "wall", "furniture", "decor",
+    "curtains", "wall", "furniture", "decor", "deodorant", "toothpaste",
+    "toothbrush", "razor", "razors", "shaver", "shavers", "floss", "mouthwash",
+    "soap", "bodywash", "hygiene", "toiletry", "toiletries", "comb", "hairbrush",
+    "nailclipper", "nailclippers", "cottonswabs", "cottonpads", "wipes", "sponge",
+    "sponges", "trashbag", "trashbags", "papertowel", "papertowels", "toiletpaper",
+    "tissue", "tissues", "dishsoap", "dishwasher", "foil", "wrap", "bag", "bags",
 }
 
 # Scores are independent dimensions. Affiliate fit stays zero until an actual
