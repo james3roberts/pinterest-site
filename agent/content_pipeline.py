@@ -265,7 +265,7 @@ def daily_title_templates(checks: tuple[str, ...]) -> list[tuple[str, str, str]]
             ("Storage check", "{term}: Will It Fit Your Space and Routine?", "Check {a}, {d}, and {e} before deciding."),
         ],
         "pet size and sleeping style": [
-            ("Pet fit", "{term}: Size and Sleeping Style Checklist", "Match {term} to your pet by comparing {a}, {b}, and {c}."),
+            ("Feature comparison", "{term}: Size, Support, and Cleaning Compared", "Match {term} to your pet by comparing {a}, {b}, and {c}."),
             ("Cleaning check", "What to Check Before Choosing {term}", "Review {a}, {c}, and {d}, especially cover removal and cleaning."),
             ("Durability check", "{term}: Materials, Support, and Care", "Compare {b}, {d}, and {e} across the options you are researching."),
         ],
