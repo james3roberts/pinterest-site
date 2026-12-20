@@ -117,9 +117,10 @@ def board_match_names(canonical_name: str) -> set[str]:
 def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...] | None = None) -> dict:
     """Return the exact board to use or create for a commercial market topic.
 
-    With no live account inventory, use only the three boards the owner has
-    confirmed. Supplying an inventory lets the report verify actual account
-    boards without changing the deterministic market-to-board recommendation.
+    With no live account inventory, only the three owner-confirmed boards are
+    treated as existing. Other topics map to stable board proposals rather than
+    being assumed to exist or creating one board per search phrase. Supplying
+    inventory lets reports verify actual account boards.
     """
     value = re.sub(r"\s+", " ", str(topic or "")).casefold()
     # Resolve specific product phrases before broad keywords such as
