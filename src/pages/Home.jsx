@@ -27,13 +27,19 @@ export default function Home() {
       if (active) setBoards(data || []);
     };
     loadBoards();
+    let refreshTimer;
+    const scheduleRefresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(loadBoards, 350);
+    };
     const channel = supabase.channel("jrc-finds-home-boards")
       .on("postgres_changes", {
         event: "*", schema: "public", table: "agent_board_settings",
-      }, loadBoards)
+      }, scheduleRefresh)
       .subscribe();
     return () => {
       active = false;
+      window.clearTimeout(refreshTimer);
       supabase.removeChannel(channel);
     };
   }, []);
