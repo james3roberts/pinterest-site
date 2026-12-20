@@ -200,8 +200,8 @@ def main() -> int:
         print("  Top Pinterest categories by outbound-click momentum:")
         for item in sorted(category_items, key=category_click, reverse=True)[:15]:
             metadata = _as_dict(item.get("metadata"))
-            metrics = metadata.get("metrics") or {}
-            outbound = metrics.get("OUTBOUND_CLICK") or {}
+            metrics = _as_dict(metadata.get("metrics"))
+            outbound = _as_dict(metrics.get("OUTBOUND_CLICK"))
             growth = category_click(item)
             engagement = _as_dict(metrics.get("ENGAGEMENT")).get("pct_change_mom")
             saves = _as_dict(metrics.get("SAVE")).get("pct_change_mom")
