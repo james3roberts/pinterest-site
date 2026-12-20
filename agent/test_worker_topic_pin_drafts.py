@@ -116,6 +116,38 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertEqual(inserted[0]["pin_type"], "informational")
         self.assertIsNone(inserted[0]["destination_url"])
 
+    def test_topic_at_lifetime_cap_is_not_given_another_batch(self):
+        task_updates = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_opportunities" and method == "GET":
+                return [{"id": "opportunity-1", "opportunity_title": "Dog Beds",
+                         "niche": "pets", "status": "approved", "score": 82, "evidence": []}]
+            if table == "agent_decision_feedback" and method == "GET": return []
+            if table == "pinterest_pins" and method == "GET":
+                if "pin_type=eq.informational" in query:
+                    return [{"id": f"pin-{index}", "title": f"Existing {index}", "status": "draft"} for index in range(25)]
+                return []
+            if table == "agent_tasks" and method == "PATCH": task_updates.append(payload)
+            if table == "pinterest_pins" and method == "POST":
+                self.fail("A topic at its lifetime cap must not create more Pins")
+            return [{"id": "ok"}]
+
+        with patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "topic_pin_limit", return_value=25), \\
+             patch.object(worker, "remaining_informational_pin_budget", return_value=10), \\
+             patch.object(worker, "ensure_board_setting", return_value={"board_name": "Dog Beds & Pet Comfort", "daily_target": 2}), \\
+             patch.object(worker, "remaining_board_daily_pin_budget", return_value=2), \\
+             patch.object(worker, "build_daily_topic_pin_drafts", return_value=[]) as build, \\
+             patch.object(worker, "upload_pin_asset") as upload:
+            worker.process_topic_pin_drafts({"id": "task-1", "input": {"opportunity_id": "opportunity-1", "daily_target": 2}})
+
+        build.assert_called_once()
+        self.assertEqual(build.call_args.kwargs["max_drafts"], 0)
+        upload.assert_not_called()
+        self.assertEqual(task_updates[-1]["status"], "completed")
+        self.assertEqual(task_updates[-1]["result"]["topic_pin_capacity_remaining_before_batch"], 0)
+
     def test_legacy_topic_repair_only_matches_unpublished_save_first_search_drafts(self):
         legacy = {
             "status": "draft", "pin_type": "commercial", "agent_generated": True,
