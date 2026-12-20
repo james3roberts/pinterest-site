@@ -219,10 +219,15 @@ def find_openverse_photo(query: str, variant: int = 0) -> dict:
         raise OpenverseImageError(
             f"Only {len(results)} suitable non-Wikimedia Openverse photos matched '{query}'."
         )
-    # Prefer a distinct relevant photo for every Pin. If the provider has
-    # fewer suitable photos than the batch, reuse only after exhausting the
-    # distinct results; the renderer still varies layout/crop by Pin variant.
-    item = results[variant % len(results)]
+    # Never repeat a source photograph within a topic batch. If the provider
+    # has fewer distinct relevant photos than requested variants, let the caller
+    # fall back to original topic artwork rather than reusing an awkward image.
+    if variant >= len(results):
+        raise OpenverseImageError(
+            f"Only {len(results)} distinct suitable photos matched '{query}'; "
+            "refusing to reuse a photograph for another Pin."
+        )
+    item = results[variant]
     request = urllib.request.Request(
         item["image_url"],
         headers={"User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project)"},
