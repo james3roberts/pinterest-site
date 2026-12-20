@@ -74,6 +74,20 @@ class BoardStrategyTests(unittest.TestCase):
             with self.subTest(topic=topic):
                 self.assertEqual(board_for_topic(topic), expected)
 
+    def test_everyday_replenishment_markets_are_grouped_into_relevant_boards(self):
+        self.assertEqual(
+            board_for_topic("toothpaste Beauty & Personal Care"),
+            "Beauty & Personal Care Finds",
+        )
+        self.assertEqual(
+            board_for_topic("paper towels Home & Decor"),
+            "Home Cleaning & Laundry",
+        )
+        self.assertEqual(
+            board_for_topic("trash bags Household & Cleaning"),
+            "Home Cleaning & Laundry",
+        )
+
     def test_existing_board_plan_includes_action_and_useful_description(self):
         plan = board_plan_for_topic("construction work gloves")
         self.assertEqual(plan["action"], "USE EXISTING BOARD")
