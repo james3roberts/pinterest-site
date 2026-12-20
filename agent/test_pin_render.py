@@ -63,6 +63,8 @@ class PinRenderSelectionTests(unittest.TestCase):
         self.assertIn("status=eq.draft", pin_query)
         self.assertIn("image_url", pin_query)
         upload.assert_called_once()
+        self.assertTrue(upload.call_args.kwargs["allow_photo"])
+        self.assertTrue(upload.call_args.kwargs["require_photo"])
         self.assertEqual(upload.call_args.args[1]["id"], "pin-1")
         self.assertEqual(upload.call_args.args[2], 1)
         self.assertTrue(any(table == "pinterest_pins" and method == "PATCH" for table, method, _, _ in calls))
