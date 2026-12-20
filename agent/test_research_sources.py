@@ -13,6 +13,13 @@ class BroadResearchSourceTests(unittest.TestCase):
             with self.subTest(market=market):
                 self.assertIn(market, combined)
 
+    def test_seed_coverage_includes_low_ticket_everyday_purchases(self):
+        lowered = {query.casefold() for query in SEED_QUERIES}
+        self.assertIn("best useful products under $15", lowered)
+        self.assertIn("best stocking stuffers under $10", lowered)
+        self.assertIn("best phone accessories under $15", lowered)
+        self.assertIn("best pet accessories under $20", lowered)
+
     def test_google_suggestions_are_normalized_and_deduplicated(self):
         payload = ["best dog beds", [
             "best dog beds for large dogs",
