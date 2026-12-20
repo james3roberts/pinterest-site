@@ -87,6 +87,10 @@ def main() -> int:
         f"Analytics snapshots: {len(report['analytics'])} | "
         f"Family production cap: {report['family_limit']}"
     )
+    scout_enabled = os.getenv("ENABLE_AUTO_PRODUCT_SCOUT", "").strip().casefold() in {"1", "true", "yes", "on"}
+    print(f"Automatic product scouting: {'ENABLED' if scout_enabled else 'DISABLED'} (ENABLE_AUTO_PRODUCT_SCOUT)")
+    if not scout_enabled:
+        print("  Note: automatic product-scout tasks are disabled; topic Pin batches are informational-only.")
     print("\nPRODUCT FAMILIES")
     if report["family_counts"]:
         for family, count in sorted(report["family_counts"].items(), key=lambda row: (-row[1], row[0])):
