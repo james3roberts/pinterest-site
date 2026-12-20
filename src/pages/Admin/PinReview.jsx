@@ -286,6 +286,10 @@ export default function PinReview() {
   }
 
   async function markManuallyPublished(pin) {
+    if (pin.status !== "ready") {
+      setError("Approve this Pin before recording it as manually published.");
+      return;
+    }
     const title = value(pin, "title").trim();
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
@@ -317,7 +321,7 @@ export default function PinReview() {
       manual_published_at: new Date().toISOString(),
       manual_pinterest_url: manualUrl || null,
       pinterest_pin_id: verifiedPinterestId,
-    }).eq("id", pin.id).in("status", ["draft", "ready"]).select("id").maybeSingle();
+    }).eq("id", pin.id).eq("status", "ready").select("id").maybeSingle();
     if (updateError) setError("Could not record the manual upload: " + updateError.message);
     else if (!updated) setError("This Pin was already updated or is no longer in the manual publishing queue. Refresh before retrying.");
     else {
