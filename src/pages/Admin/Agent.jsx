@@ -30,6 +30,8 @@ const marketStageStyles = {
   "new watch": "bg-sky-100 text-sky-800",
 };
 
+const OPPORTUNITY_PAGE_SIZE = 200;
+
 const statusStyles = {
   discovered: "bg-sky-100 text-sky-800",
   researching: "bg-amber-100 text-amber-800",
@@ -42,6 +44,8 @@ const statusStyles = {
 
 export default function Agent() {
   const [opportunities, setOpportunities] = useState([]);
+  const [hasMoreOpportunities, setHasMoreOpportunities] = useState(false);
+  const [loadingMoreOpportunities, setLoadingMoreOpportunities] = useState(false);
   const [researchItems, setResearchItems] = useState([]);
   const [runs, setRuns] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -53,12 +57,18 @@ export default function Agent() {
     setLoading(true);
     setError("");
     const [opps, runData, researchData] = await Promise.all([
-      supabase.from("agent_opportunities").select("*").order("score", { ascending: false }).limit(200),
+      supabase.from("agent_opportunities").select("*")
+        .order("score", { ascending: false })
+        .order("id", { ascending: true })
+        .range(0, OPPORTUNITY_PAGE_SIZE - 1),
       supabase.from("agent_research_runs").select("*").order("created_at", { ascending: false }).limit(8),
       supabase.from("agent_research_items").select("*").order("observed_at", { ascending: false }).limit(30),
     ]);
     if (opps.error) setError(opps.error.message);
-    else setOpportunities(opps.data || []);
+    else {
+      setOpportunities(opps.data || []);
+      setHasMoreOpportunities((opps.data || []).length === OPPORTUNITY_PAGE_SIZE);
+    }
     if (!runData.error) setRuns(runData.data || []);
     if (!researchData.error) setResearchItems(researchData.data || []);
     else if (!opps.error) setError(researchData.error.message);
@@ -88,6 +98,28 @@ export default function Agent() {
       supabase.removeChannel(channel);
     };
   }, [load]);
+
+  async function loadMoreOpportunities() {
+    if (loadingMoreOpportunities || !hasMoreOpportunities) return;
+    setLoadingMoreOpportunities(true);
+    const offset = opportunities.length;
+    const { data, error: queryError } = await supabase
+      .from("agent_opportunities")
+      .select("*")
+      .order("score", { ascending: false })
+      .order("id", { ascending: true })
+      .range(offset, offset + OPPORTUNITY_PAGE_SIZE - 1);
+    if (queryError) {
+      setError("More market opportunities could not be loaded: " + queryError.message);
+    } else {
+      setOpportunities((current) => {
+        const known = new Set(current.map((item) => item.id));
+        return [...current, ...(data || []).filter((item) => !known.has(item.id))];
+      });
+      setHasMoreOpportunities((data || []).length === OPPORTUNITY_PAGE_SIZE);
+    }
+    setLoadingMoreOpportunities(false);
+  }
 
   async function queueMarketDiscovery() {
     setWorking(true);
@@ -182,6 +214,18 @@ export default function Agent() {
               {item.score_explanation?.trend_direction && <p className="mt-2 text-xs font-semibold text-stone-600">Trend: {item.score_explanation.trend_direction}{item.score_explanation.average_observed_growth_pct != null ? ` · average observed change ${item.score_explanation.average_observed_growth_pct}%` : ""}{item.score_explanation.trend_acceleration && item.score_explanation.trend_acceleration !== "insufficient history" ? ` · momentum: ${item.score_explanation.trend_acceleration}` : ""}{item.score_explanation.trend_series_points ? ` · ${item.score_explanation.trend_series_points} history points` : ""}</p>}
               {item.score_explanation?.qualification_reason && <p className="mt-2 max-w-3xl text-sm text-stone-600">Why it surfaced: {item.score_explanation.qualification_reason}</p>}<p className="mt-2 text-xs text-stone-400">Last observed {new Date(item.last_seen_at).toLocaleString()}</p></div><div className="flex items-center justify-between gap-4 sm:justify-end">{item.status === "discovered" && <div className="flex gap-2"><button onClick={() => setOpportunityStatus(item.id, "approved")} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approve</button><button onClick={() => setOpportunityStatus(item.id, "rejected")} className="rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-600">Dismiss</button></div>}</div></article>)}</div>}
         </section>
+        {hasMoreOpportunities && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={loadMoreOpportunities}
+              disabled={loadingMoreOpportunities}
+              className="rounded-lg border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-50 disabled:cursor-wait disabled:opacity-60"
+            >
+              {loadingMoreOpportunities ? "Loading more…" : "Load more market opportunities"}
+            </button>
+          </div>
+        )}
 
         <details className="rounded-xl border border-stone-200 bg-white p-4">
           <summary className="cursor-pointer font-semibold text-stone-700">Research details — background information, no action needed</summary>
