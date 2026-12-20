@@ -2393,7 +2393,8 @@ def ensure_scheduled_pinterest_trends_scan() -> None:
             "task_type": "pinterest_trends_scan",
             "status": "pending",
             "input": {"requested_from": "automatic_pinterest_discovery", "region": "US",
-                      "trend_type": "growing", "limit": 50, "include_keywords": True},
+                      "trend_type": "growing", "limit": 50,
+                      "include_keywords": pinterest_keyword_trends_enabled()},
         })
         print(f"[{now()}] Queued scheduled Pinterest shopping-discovery scan")
 
