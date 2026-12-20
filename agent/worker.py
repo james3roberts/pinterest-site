@@ -236,7 +236,7 @@ from daily_pin_plan import build_daily_assignments, normalize_topic_family
 from daily_topic_strategy import choose_active_topics, normalize_market_family
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
-from pinterest_trends_auth import request_trends_token
+from pinterest_trends_auth import PinterestTrendsAuthError, request_trends_token
 from openverse_images import find_openverse_photo
 
 
@@ -1924,6 +1924,10 @@ def sync_pinterest_pin_analytics() -> dict:
                 "fetched_at": now(),
             }, "on_conflict=pin_id,period_start,period_end")
             stored += 1
+        except PinterestTrendsAuthError:
+            # Token refresh failure is batch-wide; stop instead of retrying the
+            # same broken credential exchange once per Pin.
+            raise
         except Exception as exc:
             errors.append({"pin_id": pin["id"], "error": str(exc)[:400]})
     return {"pins_checked": len(pins), "snapshots_saved": stored, "errors": errors[:20]}
