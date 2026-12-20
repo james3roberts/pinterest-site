@@ -2,7 +2,7 @@ name: Phase 1 validation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, work/jrc-finds-repositioning]
   push:
     branches: [work/phase1-market-pin-quality]
 
