@@ -178,7 +178,7 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         pinterest_adjustment = 0.0
         if pinterest_evidence_count > 0 and pinterest_click_mom is not None:
             pinterest_adjustment = (
-                min(20.0, 15.0 + max(0.0, pinterest_click_mom) * 0.15)
+                min(30.0, 22.0 + max(0.0, pinterest_click_mom) * 0.25)
                 if pinterest_click_mom > 0 else
                 max(-10.0, pinterest_click_mom * 0.25)
             )
