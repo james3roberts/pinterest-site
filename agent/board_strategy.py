@@ -131,6 +131,9 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:food storage|food containers?|meal prep containers?|lunch containers?)\b", value):
         target = "Food & Drink Accessories"
         rationale = "Food-storage products serve meal, kitchen, and food-carrying use cases."
+    elif re.search(r"\b(?:travel|luggage|jewelry organizers?|jewellery organizers?|toiletry|packing cube)\b", value):
+        target = "Travel Organizers & Accessories"
+        rationale = "Travel-specific organizers belong with travel accessories rather than general fashion or home storage."
     elif re.search(r"\b(?:wallets?|card cases?|card holders?|glasses|sunglasses|eyewear|headwear|hats?|beanies|keychains?|key rings?)\b", value):
         target = "Fashion & Everyday Accessories"
         rationale = "Small fashion and everyday-carry accessories are grouped together instead of creating a board for each product phrase."
@@ -264,9 +267,6 @@ def board_plan_for_topic(topic: str, existing_boards: list[str] | tuple[str, ...
     elif re.search(r"\b(?:kitchen|cookware|blender|air fryer|coffee maker|food storage|meal prep|mixer)\b", value):
         target = "Kitchen & Meal Prep Essentials"
         rationale = "The topic is a kitchen or meal-preparation product market."
-    elif re.search(r"\b(?:travel|luggage|jewelry organizer|toiletry|packing cube)\b", value):
-        target = "Travel Organizers & Accessories"
-        rationale = "The opportunity serves a travel-organization audience."
     elif re.search(r"\b(?:headphone|headphones|earbud|earbuds|phone|laptop|keyboard|monitor|gaming|tech)\b", value):
         target = "Everyday Tech & Accessories"
         rationale = "The topic is an everyday technology or accessory market."
