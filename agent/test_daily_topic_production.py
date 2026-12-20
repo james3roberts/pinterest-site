@@ -98,7 +98,10 @@ class DailyTopicSchedulerTests(unittest.TestCase):
 
 
     def test_scheduler_can_fill_ten_pin_board_target(self):
+        calls = []
+
         def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
             if table == "agent_opportunities" and method == "GET":
                 return [{
                     "id": "topic-wide", "opportunity_title": "Pet travel carriers",
@@ -121,7 +124,7 @@ class DailyTopicSchedulerTests(unittest.TestCase):
             worker.ensure_daily_topic_pin_generation()
 
         task = next(
-            payload for table, method, payload, _ in worker.db.call_args_list
+            payload for table, method, payload, _ in calls
             if table == "agent_tasks" and method == "POST"
         )
         self.assertEqual(task["input"]["daily_target"], 10)
