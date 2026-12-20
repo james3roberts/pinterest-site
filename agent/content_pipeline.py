@@ -428,6 +428,11 @@ def daily_title_templates(checks: tuple[str, ...]) -> list[tuple[str, str, str]]
             ("Seasonal use", "Choosing {term} for Your Weather and Routine", "Review {b}, {c}, and {e} for the conditions and activity you have in mind."),
             ("Care check", "{term}: Materials, Fit, and Care", "Check {a}, {c}, and {d}; follow the care instructions for the exact material."),
         ],
+        "metal type and material details": [
+            ("Material check", "{term}: Metal, Material, and Finish Details", "Compare {a}, {b}, and {c}; verify the exact metal and finish listed for the item."),
+            ("Fit and closure", "Choosing {term}: Length, Size, and Closure", "Review {b}, {c}, and {d}; check measurements and fastening style before ordering."),
+            ("Care check", "{term}: Finish, Wear, and Everyday Care", "Compare {a}, {d}, and {e}; follow the seller's care instructions for the exact material."),
+        ],
     })
     return specialized.get(first, [
         ("Quick reference", "Before You Choose {term}: 3 Things to Think About", "Save this quick reference for {term}. Compare {a}, {b}, and {c} before deciding."),
