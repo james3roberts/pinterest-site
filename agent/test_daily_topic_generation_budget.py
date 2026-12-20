@@ -288,3 +288,63 @@ class InformationalPinBudgetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TopicInventoryCapTests(unittest.TestCase):
+    def test_topic_cap_defaults_to_twenty_five(self):
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(worker.topic_pin_limit(), 25)
+            self.assertEqual(worker.remaining_topic_pin_capacity(0), 25)
+
+    def test_topic_cap_can_be_increased_but_never_above_one_hundred(self):
+        with patch.dict("os.environ", {"JRC_TOPIC_PIN_LIMIT": "75"}, clear=True):
+            self.assertEqual(worker.topic_pin_limit(), 75)
+            self.assertEqual(worker.remaining_topic_pin_capacity(25), 50)
+        with patch.dict("os.environ", {"JRC_TOPIC_PIN_LIMIT": "500"}, clear=True):
+            self.assertEqual(worker.topic_pin_limit(), 100)
+
+    def test_topic_at_cap_has_no_remaining_capacity(self):
+        with patch.dict("os.environ", {"JRC_TOPIC_PIN_LIMIT": "25"}, clear=True):
+            self.assertEqual(worker.remaining_topic_pin_capacity(25), 0)
+            self.assertEqual(worker.remaining_topic_pin_capacity(30), 0)
+
+    def test_scheduler_skips_capped_topic_and_queues_the_next_market(self):
+        calls = []
+        opportunities = [
+            {"id": "topic-1", "opportunity_title": "Walking shoes", "niche": "footwear", "status": "approved", "score": 90},
+            {"id": "topic-2", "opportunity_title": "Dog beds", "niche": "pets", "status": "approved", "score": 80},
+        ]
+        pin_inventory = (
+            [{"id": f"shoe-{i}", "opportunity_id": "topic-1", "pin_type": "informational", "agent_generated": True} for i in range(25)]
+            + [{"id": f"dog-{i}", "opportunity_id": "topic-2", "pin_type": "informational", "agent_generated": True} for i in range(24)]
+        )
+
+        def fake_db_all(table, query="", max_rows=1000):
+            if table == "agent_opportunities": return opportunities
+            if table == "pinterest_pins": return pin_inventory
+            if table == "pinterest_pin_analytics": return []
+            return []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_tasks" and method == "GET": return []
+            if table == "agent_tasks" and method == "POST": return [{"id": "new-task"}]
+            return [{"id": "ok"}]
+
+        active = [
+            {"id": "topic-1", "topic": "Walking shoes", "niche": "footwear", "status": "approved", "market_stage": "new watch", "performance": {}},
+            {"id": "topic-2", "topic": "Dog beds", "niche": "pets", "status": "approved", "market_stage": "new watch", "performance": {}},
+        ]
+        with patch.object(worker, "db_all", side_effect=fake_db_all), \\
+             patch.object(worker, "db", side_effect=fake_db), \\
+             patch.object(worker, "choose_active_topics", return_value=active), \\
+             patch.object(worker, "topic_pin_limit", return_value=25), \\
+             patch.object(worker, "remaining_informational_pin_budget", return_value=10), \\
+             patch.object(worker, "ensure_board_setting", return_value={"board_name": "Topic Board", "daily_target": 10}), \\
+             patch.object(worker, "remaining_board_daily_pin_budget", return_value=10):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        self.assertEqual(result["tasks_queued"], 1)
+        queued = next(payload for table, method, payload, query in calls if table == "agent_tasks" and method == "POST")
+        self.assertEqual(queued["input"]["opportunity_id"], "topic-2")
+        self.assertEqual(queued["input"]["daily_target"], 1)
