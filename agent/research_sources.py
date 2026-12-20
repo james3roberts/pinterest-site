@@ -60,6 +60,18 @@ SEED_QUERIES = (
     "best cleaning brushes", "best microfiber cloths", "best laundry accessories",
     "best shower organizers", "best bath mats", "best blankets", "best curtains",
     "best wall decor", "best budget furniture",
+    # Small-ticket purchases and low-friction add-ons are valid markets too.
+    "best everyday products under $10", "best useful products under $15",
+    "best useful products under $20", "best stocking stuffers under $10",
+    "best gift ideas under $15", "best gift ideas under $25",
+    "best phone accessories under $15", "best desk accessories under $20",
+    "best kitchen gadgets under $20", "best pet accessories under $20",
+    "best travel accessories under $20", "best car accessories under $20",
+    "best garden accessories under $20", "best craft supplies under $15",
+    "best reusable household items under $20", "best small home upgrades under $30",
+    "best inexpensive replacement parts and accessories",
+    "best affordable hobby supplies", "best budget party supplies",
+    "best everyday carry accessories", "best small organization products",
 )
 
 OUTLIER_SEED_QUERIES = frozenset({
