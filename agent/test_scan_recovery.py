@@ -57,6 +57,13 @@ class ScanRecoveryTests(unittest.TestCase):
         self.assertEqual(inserted["metrics"]["task_id"], "task-new")
         self.assertEqual(inserted["run_type"], "pinterest_trends_scan")
 
+    def test_market_scan_does_not_create_product_scout_queue_by_default(self):
+        with patch.dict("os.environ", {}, clear=True), patch.object(worker, "db") as db:
+            worker.queue_automatic_product_scout(
+                "opportunity-1", "run-1", 99, "Google Trends RSS"
+            )
+        db.assert_not_called()
+
     def test_google_trends_traffic_history_is_preserved_across_daily_scans(self):
         first = worker.merge_evidence_metadata(
             {}, {"record_type": "google_trending_topic", "approx_traffic": 1000},
