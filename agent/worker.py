@@ -233,7 +233,7 @@ from content_pipeline import build_daily_topic_pin_drafts, build_informational_p
 from research_sources import collect_google_suggestions, parse_google_approx_traffic
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, verified_amazon_affiliate_url, is_amazon_host
 from daily_pin_plan import build_daily_assignments, normalize_topic_family
-from daily_topic_strategy import choose_active_topics
+from daily_topic_strategy import choose_active_topics, normalize_market_family
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import request_trends_token
@@ -905,6 +905,79 @@ def process_topic_pin_drafts(task: dict) -> None:
         opportunity = rows[0]
         if opportunity.get("status") != "approved":
             raise ValueError("The agent must select the topic before generating its Pins.")
+
+        # A queued task may predate the product-family rotation rules. Recheck
+        # the family budget here so stale queued sock/audience variants cannot
+        # bypass the scheduler's new cap after a worker restart.
+        family = normalize_market_family(
+            str(opportunity.get("opportunity_title") or ""), str(opportunity.get("niche") or "")
+        )
+        if family:
+            active_opportunities = db_all(
+                "agent_opportunities",
+                "select=id,opportunity_title,niche,score&status=in.(discovered,approved)",
+                max_rows=10000,
+            )
+            family_opportunities = [
+                row for row in active_opportunities
+                if normalize_market_family(
+                    str(row.get("opportunity_title") or ""), str(row.get("niche") or "")
+                ) == family
+            ]
+            family_ids = {str(row.get("id") or "") for row in family_opportunities}
+            family_query_ids = ",".join(
+                urllib.parse.quote(value, safe="") for value in sorted(family_ids) if value
+            )
+            family_pins = db_all(
+                "pinterest_pins",
+                "select=id,opportunity_id&agent_generated=eq.true&opportunity_id=in.(" + family_query_ids + ")",
+                max_rows=10000,
+            ) if family_query_ids else []
+            family_counts: dict[str, int] = {}
+            for family_pin in family_pins:
+                pin_topic_id = str(family_pin.get("opportunity_id") or "")
+                if pin_topic_id:
+                    family_counts[pin_topic_id] = family_counts.get(pin_topic_id, 0) + 1
+            family_total = sum(family_counts.values())
+            family_limit = topic_pin_limit()
+            if family_total >= family_limit:
+                result = {
+                    "opportunity_id": opportunity_id, "topic": opportunity["opportunity_title"],
+                    "pin_drafts_created": 0, "pin_drafts_present": 0,
+                    "skipped": True, "skip_reason": "product_family_pin_limit_reached",
+                    "product_family": family, "family_pin_count": family_total,
+                    "family_pin_limit": family_limit,
+                }
+                db("agent_tasks", "PATCH", {
+                    "status": "completed", "result": result, "completed_at": now(), "error_message": None,
+                }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
+                log(task["id"], "pinterest_topic_batch_skipped_family_limit", result)
+                return
+            if family_counts:
+                owner_id = max(
+                    family_opportunities,
+                    key=lambda row: (family_counts.get(str(row.get("id") or ""), 0),
+                                     float(row.get("score") or 0),
+                                     str(row.get("opportunity_title") or "")),
+                ).get("id")
+            else:
+                owner_id = max(
+                    family_opportunities,
+                    key=lambda row: (float(row.get("score") or 0), str(row.get("opportunity_title") or "")),
+                ).get("id") if family_opportunities else opportunity_id
+            if str(owner_id) != opportunity_id:
+                result = {
+                    "opportunity_id": opportunity_id, "topic": opportunity["opportunity_title"],
+                    "pin_drafts_created": 0, "pin_drafts_present": 0,
+                    "skipped": True, "skip_reason": "another_topic_owns_product_family",
+                    "product_family": family, "family_owner_opportunity_id": owner_id,
+                    "family_pin_count": family_total, "family_pin_limit": family_limit,
+                }
+                db("agent_tasks", "PATCH", {
+                    "status": "completed", "result": result, "completed_at": now(), "error_message": None,
+                }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
+                log(task["id"], "pinterest_topic_batch_skipped_family_owner", result)
+                return
 
         production_date = str(options.get("production_date") or datetime.now(timezone.utc).date().isoformat())
         board_name = board_for_topic(
