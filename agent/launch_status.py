@@ -65,7 +65,7 @@ def main() -> int:
     print("JRC Market Hunter — latest database status")
     print(
         "Drafts: {draft_count} | ready for review: {review_ready_count} | "
-        "approved for manual upload: {approved_ready_count} | missing photos: {missing_image_count} | "
+        "approved for manual upload: {approved_ready_count} | missing images: {missing_image_count} | "
         "commercial drafts missing destinations: {missing_commercial_destination_count}".format(**report)
     )
     if report["pins_truncated"]:
@@ -97,7 +97,7 @@ def main() -> int:
         print("Recent Pins:")
         for pin in report["pins"][:8]:
             kind = str(pin.get("pin_type") or "commercial")
-            image = "photo attached" if pin.get("image_url") else "photo missing"
+            image = "image attached" if pin.get("image_url") else "image missing"
             destination = "destination set" if pin.get("destination_url") else "no destination"
             title = str(pin.get("title") or "Untitled").replace("\n", " ")[:90]
             print(f"  - [{pin.get('status')}] {kind}: {title} ({image}; {destination})")
