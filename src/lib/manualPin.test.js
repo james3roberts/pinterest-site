@@ -154,3 +154,42 @@ test("manual publishing can only be recorded after the Pin is approved", () => {
   assert.equal(canRecordManualPublishPin({ ...base, status: "ready" }), true);
   assert.equal(canRecordManualPublishPin({ ...base, status: "manual_published" }), false);
 });
+
+
+import { isUsableDailyPinDraft } from "./pinQuality.js";
+
+test("informational copy quality gate accepts market-specific useful copy", () => {
+  const pin = {
+    title: "Sunglasses Lens Features Worth Comparing Before You Choose",
+    description: "Compare sunglasses lens features, frame fit, UV protection, and everyday comfort before choosing a pair. These practical details help narrow the options for driving, outdoor use, and daily wear.",
+    creative_angle: "Buying considerations — sunglasses",
+    keywords: ["sunglasses", "lens features"],
+  };
+  assert.equal(isUsableDailyPinDraft(pin), true);
+});
+
+test("informational copy quality gate rejects short, generic, or mismatched drafts", () => {
+  const base = {
+    title: "Sunglasses",
+    description: "A short generic description that does not provide enough useful information about this market or explain what readers should compare before choosing a product.",
+    creative_angle: "Buying considerations — sunglasses",
+    keywords: ["sunglasses"],
+  };
+  assert.equal(isUsableDailyPinDraft(base), false);
+  assert.equal(isUsableDailyPinDraft({
+    ...base,
+    title: "Useful Eyewear Buying Details to Compare Before Choosing",
+    description: "Review frame fit, lens materials, UV protection, and comfort before choosing eyewear. Compare these practical considerations for everyday use and different outdoor conditions.",
+  }), false);
+});
+
+test("informational copy quality gate rejects platform noise and empty keywords", () => {
+  const base = {
+    title: "Sunglasses Lens Features Worth Comparing Before You Choose",
+    description: "Compare sunglasses lens features, frame fit, UV protection, and everyday comfort before choosing a pair. These practical details help narrow the options for driving, outdoor use, and daily wear.",
+    creative_angle: "Buying considerations — sunglasses reviews",
+    keywords: ["sunglasses"],
+  };
+  assert.equal(isUsableDailyPinDraft(base), false);
+  assert.equal(isUsableDailyPinDraft({ ...base, creative_angle: "Buying considerations — sunglasses", keywords: [] }), false);
+});
