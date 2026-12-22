@@ -132,9 +132,6 @@ export default function PinReview() {
       .on("postgres_changes", {
         event: "*", schema: "public", table: "agent_board_settings",
       }, scheduleRefresh)
-      .on("postgres_changes", {
-        event: "*", schema: "public", table: "pinterest_pin_analytics",
-      }, scheduleRefresh)
       .subscribe();
     return () => {
       window.clearTimeout(refreshTimer);
@@ -217,7 +214,7 @@ export default function PinReview() {
         },
       });
       if (taskError) setError("Could not queue manual analytics: " + taskError.message);
-      else setNotice("Manual analytics entry queued. The worker will verify the Pinterest Pin ID and save the snapshot.");
+      else setNotice("Manual analytics entry queued. After the worker processes it, use Refresh queue to load the saved metrics.");
     } catch (validationError) {
       setError(validationError.message);
     }
