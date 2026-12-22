@@ -298,6 +298,10 @@ export default function PinReview() {
   }
 
   async function markManualPackageCopied(pin) {
+    if (!photoAssetUrls.has(String(pin.image_url || "").trim())) {
+      setError("This Pin does not have verified licensed-photo provenance. It cannot be copied for publishing.");
+      return;
+    }
     const { data: updated, error: copyError } = await supabase.from("pinterest_pins")
       .update({ manual_upload_copied_at: new Date().toISOString() })
       .eq("id", pin.id).eq("status", "ready").select("id").maybeSingle();
@@ -310,6 +314,10 @@ export default function PinReview() {
   }
 
   async function copyManualPackage(pin) {
+    if (!photoAssetUrls.has(String(pin.image_url || "").trim())) {
+      setError("This Pin does not have verified licensed-photo provenance. It cannot be copied for publishing.");
+      return;
+    }
     const copied = await copyPinText(manualPackage(pin), "Full Pin package");
     if (copied) await markManualPackageCopied(pin);
   }
@@ -485,7 +493,7 @@ export default function PinReview() {
           <section className="mx-auto w-full max-w-5xl rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             {(() => {
               const pendingPins = pins.filter((pin) => pin.status === "draft");
-              const completePins = pendingPins.filter((pin) => pin.image_url && pin.title?.trim() && pin.description?.trim() && (isInformationalPin(pin) || pin.destination_url));
+              const completePins = pendingPins.filter((pin) => pin.photo_verified && pin.image_url && pin.title?.trim() && pin.description?.trim() && (isInformationalPin(pin) || pin.destination_url));
               const needsWorkPins = pendingPins.filter((pin) => !completePins.some((readyPin) => readyPin.id === pin.id));
               const scheduledDates = completePins.map((pin) => pin.planned_publish_date).filter(Boolean).sort();
               const today = new Date().toLocaleDateString("en-CA");
@@ -499,7 +507,7 @@ export default function PinReview() {
                 return groups;
               }, {});
               const groupEntries = Object.entries(grouped).sort(([a],[b]) => a.localeCompare(b));
-              if (!dailyBatch.length) return <div className="py-8 text-center"><div className="text-4xl">{needsWorkPins.length ? "🛠️" : "🎉"}</div><h2 className="mt-3 text-xl font-bold text-stone-900">{needsWorkPins.length ? "Drafts are still being finished" : "No Pins waiting for review"}</h2><p className="mt-2 text-sm text-stone-500">{needsWorkPins.length ? "Incomplete drafts stay out of your approval batch until the image, copy, and required destination are ready." : "New completed Pins will appear here when the agent finishes them."}</p>{needsWorkPins.length > 0 && <div className="mt-5 space-y-2 text-left">{needsWorkPins.slice(0, 8).map((draft) => { const missing = []; if (!draft.image_url) missing.push("photo"); if (!draft.title?.trim()) missing.push("title"); if (!draft.description?.trim()) missing.push("description"); if (!isInformationalPin(draft) && !draft.destination_url) missing.push("destination link"); return <div key={draft.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-semibold text-stone-800">{draft.title || "Untitled draft"}</p><p className="mt-1 text-xs text-amber-800">Still needed: {missing.join(", ") || "valid content"}</p></div>; })}</div>}<button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check again</button></div>;
+              if (!dailyBatch.length) return <div className="py-8 text-center"><div className="text-4xl">{needsWorkPins.length ? "🛠️" : "🎉"}</div><h2 className="mt-3 text-xl font-bold text-stone-900">{needsWorkPins.length ? "Drafts are still being finished" : "No Pins waiting for review"}</h2><p className="mt-2 text-sm text-stone-500">{needsWorkPins.length ? "Incomplete drafts stay out of your approval batch until the image, copy, and required destination are ready." : "New completed Pins will appear here when the agent finishes them."}</p>{needsWorkPins.length > 0 && <div className="mt-5 space-y-2 text-left">{needsWorkPins.slice(0, 8).map((draft) => { const missing = []; if (!draft.image_url) missing.push("photo"); else if (!draft.photo_verified) missing.push("verified licensed photo"); if (!draft.title?.trim()) missing.push("title"); if (!draft.description?.trim()) missing.push("description"); if (!isInformationalPin(draft) && !draft.destination_url) missing.push("destination link"); return <div key={draft.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-semibold text-stone-800">{draft.title || "Untitled draft"}</p><p className="mt-1 text-xs text-amber-800">Still needed: {missing.join(", ") || "valid content"}</p></div>; })}</div>}<button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check again</button></div>;
               return <>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold text-stone-900">Today's balanced review batch</h2><p className="text-xs text-stone-500">{batchDate ? "Scheduled " + new Date(batchDate + "T12:00:00").toLocaleDateString() : "Next five completed Pins"} · grouped by Pinterest board</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{dailyBatch.length} to review</span></div>
                 <div className="space-y-5">
@@ -528,7 +536,8 @@ export default function PinReview() {
             <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
           </div>
         </section>
-        {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
+        {pins.some((pin) => pin.status === "ready" && !pin.photo_verified) && <p className="mx-auto max-w-5xl rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Some previously approved Pins use images without verified licensed-photo provenance. They are excluded from the upload queue and cannot be recorded as published. Replace their images with verified photos before using them.</p>}
+        {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.photo_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
           {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).reduce((groups, pin) => { const boardName = boardForPin(pin); (groups[boardName] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([boardName, boardPins]) => <section key={boardName} className="space-y-2">
@@ -563,10 +572,10 @@ export default function PinReview() {
           </section>)}
           </div>
         </section>}
-        {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-xl border border-sky-200 bg-white p-4">
+        {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at && pin.photo_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-xl border border-sky-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Copied — awaiting upload</h2><p className="mt-1 text-xs text-stone-500">These packages have been copied and won't return to the new-copy queue. Upload them when ready, then record the Pinterest Pin URL.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at).map((pin) => <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
+          {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at && pin.photo_verified).map((pin) => <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
             <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-72 w-full object-contain"/>
             <h3 className="mt-2 font-bold">{pin.title}</h3><p className="text-xs text-stone-500">{boardForPin(pin)} · Copied {new Date(pin.manual_upload_copied_at).toLocaleString()}</p>
             <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
