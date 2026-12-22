@@ -37,6 +37,18 @@ class PinterestTrendsTokenTests(unittest.TestCase):
             self.assertIn("PINTEREST_TRENDS_GRANTED_SCOPES=user_accounts:read", stored)
             self.assertEqual(env_path.stat().st_mode & 0o777, 0o600)
 
+    def test_restricted_app_trends_token_falls_back_to_user_oauth(self):
+        with patch.dict(os.environ, {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": "",
+            "PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT": "",
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+            "PINTEREST_ACCESS_TOKEN": "user-authorized-token",
+        }, clear=False), \
+             patch.object(worker, "request_trends_token", side_effect=worker.PinterestTrendsAuthError("HTTP 400")), \
+             patch.object(worker, "get_pinterest_access_token", return_value="user-authorized-token"):
+            self.assertEqual(worker.get_pinterest_trends_access_token(), "user-authorized-token")
+
     def test_unexpired_trends_token_is_reused(self):
         with patch.dict(os.environ, {
             "PINTEREST_TRENDS_ACCESS_TOKEN": "pinc-existing",
@@ -103,6 +115,18 @@ class PinterestTrendsTokenTests(unittest.TestCase):
         self.assertEqual(persist.call_args.args[0]["PINTEREST_ANALYTICS_ACCESS_TOKEN"], token)
         self.assertEqual(persist.call_args.args[0]["PINTEREST_ANALYTICS_GRANTED_SCOPES"], "boards:read pins:read")
 
+    def test_restricted_app_analytics_token_falls_back_to_user_oauth(self):
+        with patch.dict(os.environ, {
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN": "",
+            "PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT": "",
+            "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+            "PINTEREST_ACCESS_TOKEN": "user-authorized-token",
+        }, clear=False), \
+             patch.object(worker, "request_trends_token", side_effect=worker.PinterestTrendsAuthError("HTTP 400")), \
+             patch.object(worker, "get_pinterest_access_token", return_value="user-authorized-token"):
+            self.assertEqual(worker.get_pinterest_analytics_access_token(), "user-authorized-token")
+
     def test_unexpired_analytics_token_is_reused(self):
         with patch.dict(os.environ, {
             "PINTEREST_ANALYTICS_ACCESS_TOKEN": "pinc-existing-analytics",
@@ -126,6 +150,14 @@ class PinterestTrendsTokenTests(unittest.TestCase):
         fallback.assert_called_once_with()
 
 
+    def test_analytics_sync_skips_token_exchange_when_no_published_pin_ids_exist(self):
+        with patch.object(worker, "db", return_value=[]) as db_call, \
+             patch.object(worker, "get_pinterest_analytics_access_token") as get_token:
+            result = worker.sync_pinterest_pin_analytics()
+        self.assertEqual(result, {"pins_checked": 0, "snapshots_saved": 0, "errors": []})
+        get_token.assert_not_called()
+        self.assertEqual(db_call.call_count, 1)
+
     def test_trending_keywords_endpoint_requires_explicit_opt_in(self):
         with patch.dict(os.environ, {"PINTEREST_TRENDS_KEYWORDS_ENABLED": ""}, clear=False):
             self.assertFalse(worker.pinterest_keyword_trends_enabled({}))
@@ -139,9 +171,25 @@ class PinterestTrendsTokenTests(unittest.TestCase):
             self.assertFalse(worker.pinterest_keyword_trends_enabled({"include_keywords": False}))
 
 
+    def test_pin_analytics_scheduler_does_not_queue_without_published_pins(self):
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_tasks" and method == "POST":
+                writes.append(payload)
+            return []
+        with patch.dict(os.environ, {
+            "PINTEREST_ACCESS_TOKEN": "", "PINTEREST_ANALYTICS_ACCESS_TOKEN": "",
+            "PINTEREST_REFRESH_TOKEN": "", "PINTEREST_CLIENT_ID": "app-id",
+            "PINTEREST_CLIENT_SECRET": "app-secret",
+        }, clear=False), patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_scheduled_pin_analytics_sync()
+        self.assertEqual(writes, [])
+
     def test_pin_analytics_scheduler_queues_with_client_credentials_only(self):
         writes = []
         def fake_db(table, method="GET", payload=None, query=""):
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "pin-1"}]
             if table == "agent_tasks" and method == "POST":
                 writes.append(payload)
             return []
