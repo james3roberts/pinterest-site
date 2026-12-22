@@ -29,6 +29,7 @@ echo
 
 echo "1/8 — Check patch whitespace"
 git diff --check
+git diff --cached --check
 
 echo
 echo "2/8 — Compile Python worker and scripts"
