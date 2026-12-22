@@ -153,3 +153,8 @@ Until public API access is approved, the admin Pin Review screen provides a manu
 Run `bash agent/phase1-final-check.sh` from a development checkout after fetching the Phase 1 branch. This performs the full Python and frontend test/build checks, then runs the read-only Supabase preflight and Phase 1 acceptance report.
 
 Unlike `update-and-validate.sh`, this final-check script does **not** install/restart the worker service, upload a Storage probe, mutate database rows, approve Pins, or publish anything. It preserves existing local changes and refuses to run from `main` or `master`.
+
+
+### Manual Pinterest analytics fallback
+
+If Pinterest API analytics access is unavailable, open **Review Pins → Publishing history and advanced Pin controls** for a published Pin and expand **Enter analytics manually**. Enter that Pin's impressions, saves, outbound clicks, and Pin clicks for the selected date range. The worker verifies the saved Pinterest Pin ID before storing the snapshot. Manual snapshots are labeled separately and protected from being overwritten by a later API sync for the same date range.
