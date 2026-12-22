@@ -25,6 +25,10 @@ function isHttpsUrl(value) {
   }
 }
 
+export function requiresDestinationConfirmation(pin = {}, destinationUrl = pin.destination_url) {
+  return !isInformationalPin(pin) || Boolean(String(destinationUrl || "").trim());
+}
+
 export function canManuallyPublishPin(pin = {}) {
   const hasCoreContent = Boolean(
     String(pin.title || "").trim()
