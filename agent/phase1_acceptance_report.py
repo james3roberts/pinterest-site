@@ -61,7 +61,7 @@ def collect() -> dict:
     tasks = _rows(
         "agent_tasks",
         "select=id,task_type,status,created_at,error_message,result"
-        "&task_type=in.(pinterest_trends_scan,topic_pin_drafts,pin_render,pin_analytics_sync)"
+        "&task_type=in.(pinterest_trends_scan,topic_pin_drafts,pin_render,pin_analytics_sync,manual_pin_analytics)"
         "&order=created_at.desc&limit=40",
         limit=100,
     )
