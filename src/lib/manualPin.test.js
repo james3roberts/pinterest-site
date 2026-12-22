@@ -1,11 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, isInformationalPin } from "./manualPin.js";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedPhotoProvenance, isInformationalPin, requiresDestinationConfirmation } from "./manualPin.js";
+
+test("photo provenance requires CC0/PDM license and complete HTTPS attribution URLs", () => {
+  const valid = "Photo: Dog Bed by Photographer (CC0; https://creativecommons.org/publicdomain/zero/1.0/); source https://example.test/photo; image https://cdn.example.test/photo.jpg";
+  assert.equal(hasVerifiedPhotoProvenance(valid), true);
+  assert.equal(hasVerifiedPhotoProvenance(valid.replace("CC0", "BY-NC")), false);
+  assert.equal(hasVerifiedPhotoProvenance(valid.replace("https://example.test/photo", "http://example.test/photo")), false);
+  assert.equal(hasVerifiedPhotoProvenance("Photo: vector art"), false);
+});
 
 test("commercial Pins require a destination before manual upload", () => {
-  const pin = { pin_type: "commercial", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
+  const pin = { pin_type: "commercial", title: "Title", description: "Description", image_url: "https://example.com/pin.png", photo_verified: true };
   assert.equal(canManuallyPublishPin(pin), false);
   assert.equal(canManuallyPublishPin({ ...pin, destination_url: "https://amazon.com/s?k=example" }), true);
+});
+
+test("destination confirmation is required for commercial Pins and informational Pins with links", () => {
+  const informational = { pin_type: "informational" };
+  const commercial = { pin_type: "commercial" };
+  assert.equal(requiresDestinationConfirmation(informational, ""), false);
+  assert.equal(requiresDestinationConfirmation(informational, "https://example.com"), true);
+  assert.equal(requiresDestinationConfirmation(commercial, "https://example.com"), true);
+  assert.equal(requiresDestinationConfirmation(commercial, ""), true);
 });
 
 test("manual upload rejects non-HTTPS images and destinations", () => {
@@ -13,6 +30,7 @@ test("manual upload rejects non-HTTPS images and destinations", () => {
     pin_type: "commercial", title: "Title", description: "Description",
     image_url: "https://example.com/pin.png",
     destination_url: "https://example.com/product",
+    photo_verified: true,
   };
   assert.equal(canManuallyPublishPin({ ...base, image_url: "http://example.com/pin.png" }), false);
   assert.equal(canManuallyPublishPin({ ...base, destination_url: "javascript:alert(1)" }), false);
@@ -23,6 +41,7 @@ test("informational manual upload allows no destination but validates one when s
   const base = {
     pin_type: "informational", title: "Title", description: "Description",
     image_url: "https://example.com/pin.png",
+    photo_verified: true,
   };
   assert.equal(canManuallyPublishPin(base), true);
   assert.equal(canManuallyPublishPin({ ...base, destination_url: "https://example.com/reference" }), true);
@@ -30,7 +49,7 @@ test("informational manual upload allows no destination but validates one when s
 });
 
 test("informational Pins can be manually uploaded without a destination", () => {
-  const pin = { pin_type: "informational", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
+  const pin = { pin_type: "informational", title: "Title", description: "Description", image_url: "https://example.com/pin.png", photo_verified: true };
   assert.equal(isInformationalPin(pin), true);
   assert.equal(canManuallyPublishPin(pin), true);
   assert.equal(canManuallyPublishPin({ ...pin, image_url: null }), false);
@@ -106,12 +125,19 @@ test("manual hashtags use product keywords rather than generic headline words", 
 });
 
 
+test("manual publishing rejects image URLs without verified photo provenance", () => {
+  const pin = { pin_type: "informational", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };
+  assert.equal(canManuallyPublishPin(pin), false);
+  assert.equal(canManuallyPublishPin({ ...pin, photo_verified: false }), false);
+});
+
 test("manual publishing can only be recorded after the Pin is approved", () => {
   const base = {
     title: "A useful reference",
     description: "Compare the details before choosing.",
     image_url: "https://example.com/pin.png",
     pin_type: "informational",
+    photo_verified: true,
   };
   assert.equal(canRecordManualPublishPin({ ...base, status: "draft" }), false);
   assert.equal(canRecordManualPublishPin({ ...base, status: "ready" }), true);

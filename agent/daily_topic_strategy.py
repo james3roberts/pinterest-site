@@ -63,6 +63,21 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
     return ""
 
 
+def _is_eligible_market_phrase(topic: str) -> bool:
+    """Keep product-market opportunities; reject local, geographic, source, and stale promo queries."""
+    value = re.sub(r"\s+", " ", str(topic or "")).strip().casefold()
+    if not value:
+        return False
+    blocked = (
+        r"\bnear me\b", r"\bnearby\b", r"\bwhere to buy\b",
+        r"\b(?:shop|shops|store|stores)\s+near\b",
+        r"\b(?:uk|united kingdom|australia|canada|usa|united states)\b",
+        r"\b(?:wirecutter|reviews?|review|reddit)\b",
+        r"\b(?:black friday|cyber monday|clearance)\b",
+    )
+    return not any(re.search(pattern, value) for pattern in blocked)
+
+
 def _metric_value(node, key: str) -> float:
     if not isinstance(node, dict):
         return 0.0
@@ -129,7 +144,8 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         if str(opportunity.get("status") or "discovered") not in {"discovered", "approved"}:
             continue
         topic_id = str(opportunity.get("id") or "")
-        if not topic_id:
+        topic_name = str(opportunity.get("opportunity_title") or "")
+        if not topic_id or not _is_eligible_market_phrase(topic_name):
             continue
         last_seen = opportunity.get("last_seen_at")
         age_days = None
@@ -189,7 +205,7 @@ def choose_active_topics(opportunities: list[dict], pins: list[dict],
         engagement_adjustment = -8.0 if low_engagement else 0.0
         target = 0 if market_stage == "fading" else 1 if low_engagement else 5 if clicks >= 3 or saves >= 12 else 3 if clicks >= 1 or saves >= 4 else 1
         ranked.append({
-            "id": topic_id, "topic": str(opportunity.get("opportunity_title") or ""),
+            "id": topic_id, "topic": topic_name,
             "niche": str(opportunity.get("niche") or ""),
             "status": str(opportunity.get("status") or "discovered"),
             "base_score": base, "combined_score": base + bonus + pinterest_adjustment + lifecycle_adjustment + engagement_adjustment,

@@ -25,13 +25,36 @@ function isHttpsUrl(value) {
   }
 }
 
+export function hasVerifiedPhotoProvenance(altText) {
+  const value = String(altText || "").trim();
+  if (!value.startsWith("Photo: ")) return false;
+  const [header, remainder] = value.split("; source ", 2);
+  if (!remainder) return false;
+  const licenseMatch = header.match(/\((CC0|PDM);\s*(https:\/\/creativecommons\.org\/[^)]+)\)$/i);
+  if (!licenseMatch) return false;
+  const [sourceUrl, imageUrl] = remainder.split("; image ", 2);
+  if (!imageUrl) return false;
+  return [licenseMatch[2], sourceUrl, imageUrl].every((candidate) => {
+    try {
+      const url = new URL(String(candidate || "").trim());
+      return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function requiresDestinationConfirmation(pin = {}, destinationUrl = pin.destination_url) {
+  return !isInformationalPin(pin) || Boolean(String(destinationUrl || "").trim());
+}
+
 export function canManuallyPublishPin(pin = {}) {
   const hasCoreContent = Boolean(
     String(pin.title || "").trim()
     && String(pin.description || "").trim()
     && isHttpsUrl(pin.image_url)
   );
-  if (!hasCoreContent) return false;
+  if (!hasCoreContent || pin.photo_verified !== true) return false;
   const destination = String(pin.destination_url || "").trim();
   if (isInformationalPin(pin)) return !destination || isHttpsUrl(destination);
   return isHttpsUrl(destination);

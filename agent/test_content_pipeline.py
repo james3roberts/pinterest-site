@@ -168,6 +168,17 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertTrue(all(row["title"] != rejected_title for row in drafts))
 
 
+    def test_existing_market_and_creative_angle_is_not_reused(self):
+        existing_angle = "Quick reference — dog beds"
+        drafts = build_daily_topic_pin_drafts(
+            "dog beds", max_drafts=10, production_date="2026-12-19",
+            exclude_creative_angles={existing_angle},
+        )
+        self.assertTrue(drafts)
+        self.assertNotIn(existing_angle.casefold(), {
+            row["creative_angle"].casefold() for row in drafts
+        })
+
     def test_wrong_topic_feedback_stops_related_subtopic_expansion(self):
         drafts = build_daily_topic_pin_drafts(
             "dog beds",
@@ -287,3 +298,63 @@ class FormerWeakMarketCopyTests(unittest.TestCase):
                 drafts = build_daily_topic_pin_drafts(topic, max_drafts=5, production_date="2026-12-20")
                 self.assertTrue(drafts)
                 self.assertTrue(any(phrase in (row["title"] + " " + row["description"]).lower() for row in drafts))
+
+
+class MarketPhraseQualityRegressionTests(unittest.TestCase):
+    def test_rejects_geographic_local_source_and_stale_promotion_queries(self):
+        for topic in (
+            "best washable dog beds australia",
+            "best pet toys reviews",
+            "best compost bins uk",
+            "baking accessories shop near me",
+            "best kids toys black friday deals",
+        ):
+            with self.subTest(topic=topic):
+                self.assertEqual(build_daily_topic_pin_drafts(topic, max_drafts=5), [])
+
+    def test_daily_batch_spreads_pins_across_distinct_related_searches_first(self):
+        drafts = build_daily_topic_pin_drafts(
+            "dog beds",
+            related_searches=[
+                "washable dog beds",
+                "orthopedic dog beds",
+                "dog beds near me",
+                "dog beds australia",
+            ],
+            max_drafts=2,
+            production_date="2026-12-22",
+        )
+        terms = [row["creative_angle"].rsplit(" — ", 1)[-1].casefold() for row in drafts]
+        self.assertEqual(len(drafts), 2)
+        self.assertEqual(len(set(terms)), 2)
+        self.assertFalse(any("near me" in term or "australia" in term for term in terms))
+
+
+class MarketPhraseQualityRegressionTests(unittest.TestCase):
+    def test_rejects_geographic_local_source_and_stale_promotion_queries(self):
+        for topic in (
+            "best washable dog beds australia",
+            "best pet toys reviews",
+            "best compost bins uk",
+            "baking accessories shop near me",
+            "best kids toys black friday deals",
+        ):
+            with self.subTest(topic=topic):
+                self.assertEqual(build_daily_topic_pin_drafts(topic, max_drafts=5), [])
+
+    def test_daily_batch_spreads_pins_across_distinct_related_searches_first(self):
+        drafts = build_daily_topic_pin_drafts(
+            "dog beds",
+            related_searches=[
+                "washable dog beds",
+                "orthopedic dog beds",
+                "dog beds near me",
+                "dog beds australia",
+            ],
+            max_drafts=2,
+            production_date="2026-12-22",
+        )
+        terms = [row["creative_angle"].rsplit(" — ", 1)[-1].casefold() for row in drafts]
+        self.assertEqual(len(drafts), 2)
+        self.assertEqual(len(set(terms)), 2)
+        self.assertFalse(any("near me" in term or "australia" in term for term in terms))

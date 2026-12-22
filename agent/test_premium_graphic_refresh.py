@@ -16,6 +16,12 @@ class PremiumGraphicRefreshTests(unittest.TestCase):
             {"id": "pin-topic", "product_candidate_id": None,
              "opportunity_id": "opportunity-topic", "title": "Dog beds", "creative_angle": "Checklist",
              "image_url": "https://storage.test/topic.png"},
+            {"id": "pin-unverified-photo", "product_candidate_id": "candidate-photo",
+             "opportunity_id": None, "title": "Dog beds", "creative_angle": "Photo",
+             "image_url": "https://storage.test/unverified-photo.png"},
+            {"id": "pin-verified-photo", "product_candidate_id": "candidate-verified",
+             "opportunity_id": None, "title": "Dog beds", "creative_angle": "Photo",
+             "image_url": "https://storage.test/verified-photo.png"},
         ]
         assets = [
             {"id": "asset-old", "public_url": "https://storage.test/old.png",
@@ -24,6 +30,10 @@ class PremiumGraphicRefreshTests(unittest.TestCase):
              "alt_text": "JRC Finds original Pin artwork v3: current"},
             {"id": "asset-topic", "public_url": "https://storage.test/topic.png",
              "alt_text": "JRC Gear Guide Pin graphic: topic"},
+            {"id": "asset-unverified-photo", "public_url": "https://storage.test/unverified-photo.png",
+             "alt_text": "Photo: missing license and source metadata"},
+            {"id": "asset-verified-photo", "public_url": "https://storage.test/verified-photo.png",
+             "alt_text": "Photo: Dog Bed by Photographer (CC0; https://creativecommons.org/publicdomain/zero/1.0/); source https://example.test/photo; image https://cdn.example.test/photo.jpg"},
         ]
         patched = []
         uploaded = []
@@ -46,11 +56,11 @@ class PremiumGraphicRefreshTests(unittest.TestCase):
              patch.object(worker, "upload_pin_asset", side_effect=fake_upload):
             result = worker.ensure_premium_pin_graphics()
 
-        self.assertEqual(result["pins_checked"], 3)
-        self.assertEqual(result["graphics_refreshed"], 2)
-        self.assertEqual([row[0] for row in uploaded], ["candidate-old", "opportunity-topic"])
+        self.assertEqual(result["pins_checked"], 5)
+        self.assertEqual(result["graphics_refreshed"], 3)
+        self.assertEqual([row[0] for row in uploaded], ["candidate-old", "opportunity-topic", "candidate-photo"])
         self.assertEqual([query.split("&")[0] for query, _ in patched],
-                         ["id=eq.pin-old", "id=eq.pin-topic"])
+                         ["id=eq.pin-old", "id=eq.pin-topic", "id=eq.pin-unverified-photo"])
 
     def test_current_graphics_are_not_regenerated(self):
         pins = [{

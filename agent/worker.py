@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import io
+import math
 import os
 import re
 import time
@@ -98,6 +99,15 @@ def get_pinterest_access_token() -> str:
 
 
 
+def get_optional_user_pinterest_token() -> str:
+    """Return a user-authorized token when configured; never force app-token access."""
+    has_access = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_refresh = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
+    ))
+    return get_pinterest_access_token() if has_access or has_refresh else ""
+
+
 def get_pinterest_trends_access_token() -> str:
     """Use a least-privilege Client Credentials token for Trends, refreshing it as needed."""
     trends_token = os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip()
@@ -112,10 +122,17 @@ def get_pinterest_trends_access_token() -> str:
     if client_id and client_secret and (
         not trends_token or not expires_at or expires_at <= time.time() + 300
     ):
-        refreshed = request_trends_token(
-            client_id=client_id,
-            client_secret=client_secret,
-        )
+        try:
+            refreshed = request_trends_token(
+                client_id=client_id,
+                client_secret=client_secret,
+            )
+        except PinterestTrendsAuthError:
+            user_token = get_optional_user_pinterest_token()
+            if not user_token:
+                raise
+            os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"] = user_token
+            return user_token
         values = {
             "PINTEREST_TRENDS_ACCESS_TOKEN": str(refreshed["access_token"]),
             "PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
@@ -127,7 +144,9 @@ def get_pinterest_trends_access_token() -> str:
     # Backward compatibility: an existing user-authorized OAuth token can still
     # serve Trends if no app-level Client Credentials are configured.
     if not trends_token:
-        trends_token = get_pinterest_access_token()
+        trends_token = get_optional_user_pinterest_token()
+    if not trends_token:
+        raise PinterestPublishError("Pinterest Trends requires an authorized access token.")
     os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"] = trends_token
     return trends_token
 
@@ -229,7 +248,7 @@ from pinterest_trends import (fetch_trending_keywords, to_research_items,
                               fetch_trending_product_categories, fetch_product_category_details,
                               to_product_category_items, fetch_featured_topics,
                               to_featured_topic_items)
-from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
+from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks, is_usable_market_term
 from research_sources import collect_google_suggestions, parse_google_approx_traffic
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, verified_amazon_affiliate_url, is_amazon_host
 from daily_pin_plan import build_daily_assignments, normalize_topic_family
@@ -237,7 +256,7 @@ from daily_topic_strategy import choose_active_topics, normalize_market_family
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import PinterestTrendsAuthError, request_trends_token
-from openverse_images import OpenverseImageError, find_openverse_photo
+from openverse_images import OpenverseImageError, find_openverse_photo, has_verified_photo_provenance
 
 
 def collect_google_trends() -> list[dict]:
@@ -982,7 +1001,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             )
             family_pins = db_all(
                 "pinterest_pins",
-                "select=id,opportunity_id&agent_generated=eq.true&opportunity_id=in.(" + family_query_ids + ")",
+                "select=id,opportunity_id,title,creative_angle&agent_generated=eq.true&opportunity_id=in.(" + family_query_ids + ")",
                 max_rows=10000,
             ) if family_query_ids else []
             family_counts: dict[str, int] = {}
@@ -1082,7 +1101,15 @@ def process_topic_pin_drafts(task: dict) -> None:
         ) or []
         topic_remaining = remaining_topic_pin_capacity(len(existing))
         daily_target = min(daily_target, topic_remaining)
-        known = {str(row.get("title") or "").strip().casefold() for row in existing}
+        family_and_topic_pins = family_pins + existing
+        known = {
+            str(row.get("title") or "").strip().casefold()
+            for row in family_and_topic_pins if str(row.get("title") or "").strip()
+        }
+        known_creative_angles = {
+            str(row.get("creative_angle") or "").strip().casefold()
+            for row in family_and_topic_pins if str(row.get("creative_angle") or "").strip()
+        }
         feedback_rows = db(
             "agent_decision_feedback", "GET", None,
             "select=reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at"
@@ -1102,6 +1129,14 @@ def process_topic_pin_drafts(task: dict) -> None:
                 related = str(evidence_item.get("headline") or "").strip()
                 if related and related.casefold() not in {value.casefold() for value in related_searches}:
                     related_searches.append(related)
+        # Avoid generating multiple generic angles for one term while other
+        # usable related searches remain unexplored.
+        usable_related_count = len({
+            value.casefold() for value in related_searches
+            if is_usable_market_term(value)
+        })
+        if usable_related_count:
+            daily_target = min(daily_target, usable_related_count + 1)
         drafts = [
             draft for draft in build_daily_topic_pin_drafts(
                 opportunity["opportunity_title"],
@@ -1110,6 +1145,7 @@ def process_topic_pin_drafts(task: dict) -> None:
                 production_date=production_date,
                 exclude_titles=known,
                 feedback=feedback_rows,
+                exclude_creative_angles=known_creative_angles,
             )
             if str(draft.get("title") or "").strip().casefold() not in known
         ][:daily_target]
@@ -1132,25 +1168,33 @@ def process_topic_pin_drafts(task: dict) -> None:
         if any(not pin.get("id") for pin in created):
             raise RuntimeError("Pinterest Pin drafts were created, but their IDs were not returned; graphics were not rendered.")
 
+        # Topic Pins use the same photo-required render task as candidate Pins.
+        # This keeps one enforcement point and gives missing-photo failures the
+        # existing bounded retry path instead of silently falling back to art.
+        unrendered = db(
+            "pinterest_pins", "GET", None,
+            "select=id&opportunity_id=eq." + urllib.parse.quote(opportunity_id, safe="")
+            + "&agent_generated=eq.true&status=eq.draft&image_url=is.null&limit=100",
+        ) or []
+        render_task_queued = False
+        if unrendered:
+            pending_render = db(
+                "agent_tasks", "GET", None,
+                "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)"
+                "&input->>opportunity_id=eq." + urllib.parse.quote(opportunity_id, safe="")
+                + "&limit=1",
+            ) or []
+            if not pending_render:
+                db("agent_tasks", "POST", {
+                    "task_type": "pin_render",
+                    "status": "pending",
+                    "input": {
+                        "opportunity_id": opportunity_id,
+                        "requested_from": "topic_pin_drafts",
+                    },
+                })
+                render_task_queued = True
         graphics_rendered = 0
-        for image_index, pin in enumerate(created, start=len(existing)):
-            # Prefer a distinct, relevant CC0/public-domain Openverse photo;
-            # upload_pin_asset falls back to original artwork if none remains.
-            # No retailer photos or outbound destinations are used here.
-            graphic_feedback_count = sum(
-                1 for row in feedback_rows
-                if row.get("reason_category") == "Graphic or layout is not good enough"
-            )
-            image_url = upload_pin_asset(
-                opportunity_id, pin, image_index + graphic_feedback_count, allow_photo=True
-            )
-            updated = db(
-                "pinterest_pins", "PATCH",
-                {"image_url": image_url, "destination_url": None, "pin_type": "informational"},
-                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
-            )
-            if updated:
-                graphics_rendered += 1
 
         result = {
             "opportunity_id": opportunity_id,
@@ -1164,10 +1208,12 @@ def process_topic_pin_drafts(task: dict) -> None:
             "pin_drafts_created": len(created),
             "pin_drafts_present": len(existing) + len(created),
             "graphics_rendered": graphics_rendered,
+            "graphics_queued": render_task_queued,
+            "unrendered_pin_count": len(unrendered),
             "rejection_feedback_count": len(feedback_rows),
             "rejection_feedback_categories": feedback_categories,
             "feedback_applied": bool(feedback_rows),
-            "destination_policy": "No destination URL, retailer link, or affiliate link. Use a distinct relevant CC0/PDM Openverse photo when available; otherwise use original Pin artwork.",
+            "destination_policy": "No destination URL, retailer link, or affiliate link. Photo-only rendering is enabled by default; no retailer images or vector fallback are used when required.",
         }
         db("agent_tasks", "PATCH", {
             "status": "completed", "result": result, "completed_at": now(), "error_message": None,
@@ -1863,11 +1909,17 @@ def get_pinterest_analytics_access_token() -> str:
     if client_id and client_secret and (
         not token or not expires_at or expires_at <= time.time() + 300
     ):
-        refreshed = request_trends_token(
-            client_id=client_id,
-            client_secret=client_secret,
-            scopes="boards:read,pins:read",
-        )
+        try:
+            refreshed = request_trends_token(
+                client_id=client_id,
+                client_secret=client_secret,
+                scopes="boards:read,pins:read",
+            )
+        except PinterestTrendsAuthError:
+            user_token = get_optional_user_pinterest_token()
+            if not user_token:
+                raise
+            return user_token
         values = {
             "PINTEREST_ANALYTICS_ACCESS_TOKEN": str(refreshed["access_token"]),
             "PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
@@ -1877,8 +1929,9 @@ def get_pinterest_analytics_access_token() -> str:
         token = str(refreshed["access_token"])
 
     if not token:
-        # Preserve support for existing user-authorized installs.
-        token = get_pinterest_access_token()
+        token = get_optional_user_pinterest_token()
+    if not token:
+        raise PinterestPublishError("Pinterest analytics requires an authorized access token.")
     return token
 
 
@@ -1907,7 +1960,6 @@ def fetch_pinterest_pin_analytics(url: str, token: str) -> dict:
 
 def sync_pinterest_pin_analytics() -> dict:
     """Fetch a 90-day organic performance snapshot for recently published Pins."""
-    token = get_pinterest_analytics_access_token()
     end_date = datetime.now(timezone.utc).date()
     start_date = end_date - timedelta(days=89)
     pins = db(
@@ -1919,7 +1971,11 @@ def sync_pinterest_pin_analytics() -> dict:
         + urllib.parse.quote((datetime.now(timezone.utc) - timedelta(days=90)).isoformat(), safe=":")
         + ")&order=created_at.desc&limit=100",
     )
+    if not pins:
+        return {"pins_checked": 0, "snapshots_saved": 0, "errors": []}
+    token = get_pinterest_analytics_access_token()
     stored = 0
+    manual_snapshots_preserved = 0
     errors = []
     metric_types = "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,ENGAGEMENT_RATE,OUTBOUND_CLICK_RATE"
     for pin in pins:
@@ -1936,6 +1992,15 @@ def sync_pinterest_pin_analytics() -> dict:
             metrics = fetch_pinterest_pin_analytics(url, token)
             # Carry a refreshed token forward for the remaining Pins in this batch.
             token = os.getenv("PINTEREST_ANALYTICS_ACCESS_TOKEN", token).strip() or token
+            existing_snapshot = db(
+                "pinterest_pin_analytics", "GET", None,
+                "select=id,metrics&pin_id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&period_start=eq." + start_date.isoformat()
+                + "&period_end=eq." + end_date.isoformat() + "&limit=1",
+            ) or []
+            if existing_snapshot and (existing_snapshot[0].get("metrics") or {}).get("jrc_source") == "manual":
+                manual_snapshots_preserved += 1
+                continue
             db("pinterest_pin_analytics", "POST", {
                 "pin_id": pin["id"],
                 "pinterest_pin_id": pinterest_pin_id,
@@ -1951,7 +2016,12 @@ def sync_pinterest_pin_analytics() -> dict:
             raise
         except Exception as exc:
             errors.append({"pin_id": pin["id"], "error": str(exc)[:400]})
-    return {"pins_checked": len(pins), "snapshots_saved": stored, "errors": errors[:20]}
+    return {
+        "pins_checked": len(pins),
+        "snapshots_saved": stored,
+        "manual_snapshots_preserved": manual_snapshots_preserved,
+        "errors": errors[:20],
+    }
 
 
 def process_pin_analytics_sync(task: dict) -> None:
@@ -1967,6 +2037,89 @@ def process_pin_analytics_sync(task: dict) -> None:
             "status": "failed", "error_message": str(exc)[:1200], "completed_at": now(),
         }, "id=eq." + str(task["id"]))
         log(task["id"], "pinterest_pin_analytics_failed", {"error": str(exc)[:1200]})
+
+
+def process_manual_pin_analytics(task: dict) -> None:
+    """Validate and store admin-entered Pinterest metrics without requiring API access."""
+    try:
+        data = task.get("input") or {}
+        pin_id = str(data.get("pin_id") or "").strip()
+        pinterest_pin_id = str(data.get("pinterest_pin_id") or "").strip()
+        period_start = datetime.strptime(str(data.get("period_start") or ""), "%Y-%m-%d").date()
+        period_end = datetime.strptime(str(data.get("period_end") or ""), "%Y-%m-%d").date()
+        if not pin_id or not pinterest_pin_id.isdigit():
+            raise ValueError("A saved Pin record and numeric Pinterest Pin ID are required.")
+        if period_end < period_start:
+            raise ValueError("Analytics period end must be on or after the start date.")
+        raw_metrics = data.get("metrics") or {}
+        metric_map = {
+            "impressions": "IMPRESSION",
+            "saves": "SAVE",
+            "outbound_clicks": "OUTBOUND_CLICK",
+            "pin_clicks": "PIN_CLICK",
+        }
+        summary_metrics = {}
+        for input_key, api_key in metric_map.items():
+            raw_value = raw_metrics.get(input_key, 0)
+            if isinstance(raw_value, bool):
+                raise ValueError(f"{input_key} must be a non-negative whole number.")
+            try:
+                number = float(raw_value)
+            except (TypeError, ValueError):
+                raise ValueError(f"{input_key} must be a non-negative whole number.") from None
+            if not math.isfinite(number) or number < 0 or not number.is_integer() or number > 2_147_483_647:
+                raise ValueError(f"{input_key} must be a non-negative whole number no greater than 2,147,483,647.")
+            summary_metrics[api_key] = int(number)
+
+        pins = db(
+            "pinterest_pins", "GET", None,
+            "select=id,pinterest_pin_id,status&id=eq."
+            + urllib.parse.quote(pin_id, safe="")
+            + "&status=in.(published,manual_published)&limit=1",
+        ) or []
+        if not pins or str(pins[0].get("pinterest_pin_id") or "").strip() != pinterest_pin_id:
+            raise ValueError("The saved Pinterest Pin ID does not match a published Pin in Market Hunter.")
+
+        existing_snapshot = db(
+            "pinterest_pin_analytics", "GET", None,
+            "select=id,metrics&pin_id=eq." + urllib.parse.quote(pin_id, safe="")
+            + "&period_start=eq." + period_start.isoformat()
+            + "&period_end=eq." + period_end.isoformat() + "&limit=1",
+        ) or []
+        if existing_snapshot and (existing_snapshot[0].get("metrics") or {}).get("jrc_source") != "manual":
+            raise ValueError("An API-synced snapshot already exists for this date range. Choose a different range so API data is not overwritten.")
+        metrics_payload = {
+            "all": {"summary_metrics": summary_metrics},
+            "jrc_source": "manual",
+            "jrc_entered_at": now(),
+        }
+        db("pinterest_pin_analytics", "POST", {
+            "pin_id": pin_id,
+            "pinterest_pin_id": pinterest_pin_id,
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "metrics": metrics_payload,
+            "fetched_at": now(),
+        }, "on_conflict=pin_id,period_start,period_end")
+        result = {
+            "pin_id": pin_id,
+            "pinterest_pin_id": pinterest_pin_id,
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "metrics": summary_metrics,
+            "source": "manual",
+        }
+        db("agent_tasks", "PATCH", {
+            "status": "completed", "result": result, "completed_at": now(),
+            "error_message": None,
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "pinterest_pin_analytics_recorded_manually", result)
+    except Exception as exc:
+        message = str(exc)[:1200]
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": message, "completed_at": now(),
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "pinterest_pin_analytics_manual_failed", {"error": message})
 
 
 
@@ -1992,24 +2145,35 @@ def ensure_premium_pin_graphics() -> dict:
         for row in assets if row.get("public_url")
     }
     checked = 0
+    attempted = 0
     refreshed = 0
     errors = []
+    require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
     for pin in pins:
         image_url = str(pin.get("image_url") or "").strip()
         if not image_url:
             continue
         checked += 1
-        if alt_by_url.get(image_url, "").startswith("JRC Finds original Pin artwork v3:"):
+        alt_text = alt_by_url.get(image_url, "")
+        if has_verified_photo_provenance(alt_text):
             continue
-        # Topic-generated Pins use opportunity_id as their storage folder;
+        # Current v3 artwork is already the accepted creative format; only
+        # older legacy graphics are candidates for a photo refresh.
+        if alt_text.startswith("JRC Finds original Pin artwork v3:"):
+            continue
+        # Topic-generated Pins use opportunity_id as the storage folder;
         # candidate-generated Pins use product_candidate_id.
         asset_owner_id = pin.get("product_candidate_id") or pin.get("opportunity_id")
         if not asset_owner_id:
             continue
-        if refreshed >= 6:
+        if attempted >= 6:
             break
+        attempted += 1
         try:
-            new_url = upload_pin_asset(str(asset_owner_id), pin, refreshed % 4, allow_photo=False)
+            new_url = upload_pin_asset(
+                str(asset_owner_id), pin, attempted - 1,
+                allow_photo=True, require_photo=require_photo,
+            )
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": new_url},
                 "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
@@ -2017,16 +2181,16 @@ def ensure_premium_pin_graphics() -> dict:
             )
             if updated:
                 refreshed += 1
-                alt_by_url[new_url] = "JRC Finds original Pin artwork v3: refreshed original artwork"
+                alt_by_url[new_url] = "Photo: refreshed licensed Openverse photograph" if require_photo else ""
         except Exception as exc:
             errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
     if refreshed:
-        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with original artwork")
+        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with approved photo assets")
     return {"pins_checked": checked, "graphics_refreshed": refreshed, "errors": errors[:10]}
 
 
 def run_once() -> bool:
-    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync,user_topic_suggestion"
+    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync,manual_pin_analytics,user_topic_suggestion"
     if os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on"):
         task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
@@ -2073,6 +2237,8 @@ def run_once() -> bool:
         process_pin_publish(task)
     elif task["task_type"] == "pin_analytics_sync":
         process_pin_analytics_sync(task)
+    elif task["task_type"] == "manual_pin_analytics":
+        process_manual_pin_analytics(task)
     return True
 
 
@@ -2398,8 +2564,18 @@ def ensure_scheduled_pin_analytics_sync() -> None:
     ))
     if not (has_access_token or has_analytics_token or has_app_credentials or has_refresh_credentials):
         return
+    eligible_since = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+    eligible_pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id&pinterest_pin_id=not.is.null&status=in.(published,manual_published)"
+        "&or=(published_at.gte." + urllib.parse.quote(eligible_since, safe=":")
+        + ",manual_published_at.gte." + urllib.parse.quote(eligible_since, safe=":")
+        + ")&limit=1",
+    )
+    if not eligible_pins:
+        return
     since = (datetime.now(timezone.utc) - timedelta(hours=23)).isoformat()
-    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     recent = db("agent_tasks", "GET", None,
         "select=id&task_type=eq.pin_analytics_sync&status=eq.completed&completed_at=gte."
         + urllib.parse.quote(since, safe=":") + "&limit=1")
@@ -2469,7 +2645,7 @@ def ensure_scheduled_pinterest_trends_scan() -> None:
     if keyword_error_needs_compatible_rescan:
         # Re-run once with the new opt-in policy instead of waiting a full day.
         recent = []
-    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     recent_failure = db("agent_research_runs", "GET", None,
         "select=id&run_type=eq.pinterest_trends_scan&status=eq.failed&created_at=gte."
         + urllib.parse.quote(retry_after, safe=":") + "&limit=1")

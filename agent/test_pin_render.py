@@ -136,5 +136,63 @@ class PinRenderSelectionTests(unittest.TestCase):
         self.assertEqual(update["error_message"], "temporary storage error")
 
 
+class PhotoOnlyOpportunityRenderTests(unittest.TestCase):
+    def test_opportunity_render_uses_photo_required_path_for_every_draft(self):
+        calls = []
+        pins = [
+            {"id": "topic-pin-1", "title": "Dog beds: size and support", "creative_angle": "Fit check", "image_url": None},
+            {"id": "topic-pin-2", "title": "Dog beds: cleaning and care", "creative_angle": "Cleaning check", "image_url": None},
+        ]
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{"id": "opportunity-1", "opportunity_title": "Dog beds"}]
+            if table == "pinterest_pins" and method == "GET":
+                return pins
+            if method == "PATCH":
+                return [{"id": "updated"}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "upload_pin_asset", return_value="https://example.test/photo.png") as upload, \
+             patch.object(worker, "log"):
+            worker.process_pin_render({
+                "id": "render-topic",
+                "input": {"opportunity_id": "opportunity-1"},
+            })
+
+        self.assertEqual(upload.call_count, 2)
+        self.assertTrue(all(call.kwargs["allow_photo"] for call in upload.call_args_list))
+        self.assertTrue(all(call.kwargs["require_photo"] for call in upload.call_args_list))
+        self.assertEqual([call.args[1]["id"] for call in upload.call_args_list],
+                         ["topic-pin-1", "topic-pin-2"])
+
+    def test_required_photo_missing_raises_instead_of_creating_vector_art(self):
+        from unittest.mock import patch
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_opportunities":
+                return [{"id": "opportunity-1", "opportunity_title": "Dog beds"}]
+            return []
+
+        with patch.dict("os.environ", {
+            "SUPABASE_URL": "https://storage.example.test",
+            "SUPABASE_SECRET_KEY": "test-only-secret",
+        }), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "find_openverse_photo", return_value=None), \
+             patch("urllib.request.urlopen") as upload_request:
+            with self.assertRaises(worker.OpenverseImageError):
+                worker.upload_pin_asset(
+                    "opportunity-1",
+                    {"id": "pin-1", "title": "Dog beds checklist", "creative_angle": "Fit check"},
+                    0,
+                    allow_photo=True,
+                    require_photo=True,
+                )
+        upload_request.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,29 @@ class OpenverseImageError(RuntimeError):
     pass
 
 
+def has_verified_photo_provenance(alt_text: str) -> bool:
+    """Accept only complete CC0/PDM attribution metadata with HTTPS source URLs."""
+    value = str(alt_text or "").strip()
+    if not value.startswith("Photo: "):
+        return False
+    header, marker, remainder = value.partition("; source ")
+    if not marker:
+        return False
+    license_match = re.search(
+        r"\((CC0|PDM);\s*(https://creativecommons\.org/[^)]+)\)$",
+        header,
+        flags=re.IGNORECASE,
+    )
+    source_url, image_marker, image_url = remainder.partition("; image ")
+    if not license_match or not image_marker:
+        return False
+    for candidate in (license_match.group(2), source_url.strip(), image_url.strip()):
+        parsed = urllib.parse.urlparse(candidate)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return False
+    return True
+
+
 def _tokens(value: str) -> set[str]:
     ignored = {
         "best", "top", "under", "with", "for", "the", "and", "from", "guide",
@@ -158,6 +181,10 @@ def _search(query: str) -> list[dict]:
         if width < 500 or height < 350:
             continue
         title = str(item.get("title") or "").strip()
+        license_url = str(item.get("license_url") or "").strip()
+        source_url = str(item.get("foreign_landing_url") or "").strip()
+        if not license_url.startswith("https://creativecommons.org/") or not source_url.startswith("https://"):
+            continue
         tags = " ".join(
             str(tag.get("name") or "") for tag in (item.get("tags") or [])
             if isinstance(tag, dict)
@@ -178,8 +205,8 @@ def _search(query: str) -> list[dict]:
             "creator": creator or "Unknown creator",
             "attribution": attribution,
             "license": license_name.upper(),
-            "license_url": str(item.get("license_url") or ""),
-            "source_url": str(item.get("foreign_landing_url") or ""),
+            "license_url": license_url,
+            "source_url": source_url,
             "provider": str(item.get("provider") or ""),
             "source": str(item.get("source") or ""),
             "width": width,

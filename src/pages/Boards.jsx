@@ -56,9 +56,8 @@ export default function Boards() {
       setBoard(boardData);
       const { data: pinData, error: pinError } = await supabase
         .from("pinterest_pins")
-        .select("id,title,description,image_url,pinterest_url,manual_pinterest_url,created_at")
+        .select("id,title,description,image_url,destination_url,pin_type,pinterest_url,manual_pinterest_url,created_at")
         .eq("board_name", boardData.board_name)
-        .eq("pin_type", "informational")
         .in("status", ["published", "manual_published"])
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
@@ -121,9 +120,8 @@ export default function Boards() {
     const offset = pins.length;
     const { data, error: queryError } = await supabase
       .from("pinterest_pins")
-      .select("id,title,description,image_url,pinterest_url,manual_pinterest_url,created_at")
+      .select("id,title,description,image_url,destination_url,pin_type,pinterest_url,manual_pinterest_url,created_at")
       .eq("board_name", board.board_name)
-      .eq("pin_type", "informational")
       .in("status", ["published", "manual_published"])
       .order("created_at", { ascending: false })
       .order("id", { ascending: true })
@@ -196,7 +194,13 @@ export default function Boards() {
               <div className="p-5">
                 <h2 className="font-bold text-stone-900">{pin.title}</h2>
                 {pin.description && <p className="mt-2 text-sm leading-relaxed text-stone-600">{pin.description}</p>}
-                {(pin.manual_pinterest_url || pin.pinterest_url) && <a href={pin.manual_pinterest_url || pin.pinterest_url} target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm font-semibold text-orange-600 hover:underline">View on Pinterest →</a>}
+                {pin.destination_url && (
+                  <>
+                    <a href={pin.destination_url} target="_blank" rel="sponsored nofollow noopener noreferrer" className="mt-4 inline-block rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700">View product →</a>
+                    <p className="mt-2 text-xs leading-relaxed text-stone-500">Some links may be affiliate links. If you buy through them, JRC may earn a commission at no extra cost to you.</p>
+                  </>
+                )}
+                {(pin.manual_pinterest_url || pin.pinterest_url) && <a href={pin.manual_pinterest_url || pin.pinterest_url} target="_blank" rel="noreferrer" className="mt-4 block text-sm font-semibold text-orange-600 hover:underline">View on Pinterest →</a>}
               </div>
             </article>
           ))}

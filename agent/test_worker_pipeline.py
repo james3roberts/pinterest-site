@@ -446,5 +446,147 @@ class PinterestAnalyticsSyncTests(unittest.TestCase):
         self.assertEqual(saved_pin_ids, ["manual-pin", "api-pin"])
 
 
+    def test_api_sync_preserves_manual_snapshot_for_the_same_date_range(self):
+        calls = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "manual-pin", "pinterest_pin_id": "123456789"}]
+            if table == "pinterest_pin_analytics" and method == "GET":
+                return [{"id": "manual-snapshot", "metrics": {"jrc_source": "manual"}}]
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "get_pinterest_analytics_access_token", return_value="test-token"), \
+             patch.object(worker, "fetch_pinterest_pin_analytics", return_value={"IMPRESSION": 100}):
+            result = worker.sync_pinterest_pin_analytics()
+
+        self.assertEqual(result["manual_snapshots_preserved"], 1)
+        self.assertEqual(result["snapshots_saved"], 0)
+        self.assertFalse(any(table == "pinterest_pin_analytics" and method == "POST"
+                             for table, method, _, _ in calls))
+
+
+class ManualPinAnalyticsTaskTests(unittest.TestCase):
+    def test_manual_metrics_are_saved_only_for_the_matching_published_pin(self):
+        calls = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "pin-row-1", "pinterest_pin_id": "123456789", "status": "manual_published"}]
+            if table == "pinterest_pin_analytics" and method == "GET":
+                return []
+            return [{"id": "saved"}] if method == "POST" else [{"id": "task-1"}]
+
+        task = {
+            "id": "task-1",
+            "input": {
+                "pin_id": "pin-row-1",
+                "pinterest_pin_id": "123456789",
+                "period_start": "2026-12-01",
+                "period_end": "2026-12-21",
+                "metrics": {"impressions": 1200, "saves": 32, "outbound_clicks": 18, "pin_clicks": 70},
+            },
+        }
+        with patch.object(worker, "db", side_effect=fake_db), patch.object(worker, "log"):
+            worker.process_manual_pin_analytics(task)
+
+        saved = next(payload for table, method, payload, _ in calls
+                     if table == "pinterest_pin_analytics" and method == "POST")
+        self.assertEqual(saved["metrics"]["jrc_source"], "manual")
+        self.assertEqual(saved["metrics"]["all"]["summary_metrics"]["OUTBOUND_CLICK"], 18)
+        completion = next(payload for table, method, payload, _ in calls
+                          if table == "agent_tasks" and method == "PATCH")
+        self.assertEqual(completion["status"], "completed")
+        self.assertEqual(completion["result"]["source"], "manual")
+
+    def test_manual_metrics_reject_a_pin_id_that_does_not_match_the_published_record(self):
+        calls = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "pin-row-1", "pinterest_pin_id": "987654321", "status": "manual_published"}]
+            return [{"id": "task-1"}] if method == "PATCH" else []
+
+        with patch.object(worker, "db", side_effect=fake_db), patch.object(worker, "log"):
+            worker.process_manual_pin_analytics({
+                "id": "task-1",
+                "input": {
+                    "pin_id": "pin-row-1", "pinterest_pin_id": "123456789",
+                    "period_start": "2026-12-01", "period_end": "2026-12-21",
+                    "metrics": {"impressions": 1},
+                },
+            })
+        self.assertFalse(any(table == "pinterest_pin_analytics" and method == "POST"
+                             for table, method, _, _ in calls))
+        failure = next(payload for table, method, payload, _ in calls
+                       if table == "agent_tasks" and method == "PATCH")
+        self.assertEqual(failure["status"], "failed")
+        self.assertIn("does not match", failure["error_message"])
+
+    def test_manual_metrics_reject_negative_and_fractional_counts(self):
+        for amount in (-1, 1.5):
+            calls = []
+            def fake_db(table, method="GET", payload=None, query=""):
+                calls.append((table, method, payload, query))
+                return [{"id": "task-1", "pinterest_pin_id": "123456789", "status": "manual_published"}] if table == "pinterest_pins" and method == "GET" else [{"id": "task-1"}] if method == "PATCH" else []
+            with patch.object(worker, "db", side_effect=fake_db), patch.object(worker, "log"):
+                worker.process_manual_pin_analytics({
+                    "id": "task-1",
+                    "input": {
+                        "pin_id": "pin-row-1", "pinterest_pin_id": "123456789",
+                        "period_start": "2026-12-01", "period_end": "2026-12-21",
+                        "metrics": {"impressions": amount},
+                    },
+                })
+            self.assertFalse(any(table == "pinterest_pin_analytics" and method == "POST"
+                                 for table, method, _, _ in calls))
+
+
+
+
+class ManualPinAnalyticsDispatchTests(unittest.TestCase):
+    def test_worker_dispatches_manual_analytics_tasks_without_pinterest_oauth(self):
+        task = {"id": "manual-task", "task_type": "manual_pin_analytics", "input": {}}
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_tasks" and method == "GET" and "task_type=in.(" in query:
+                self.assertIn("manual_pin_analytics", query)
+                return [task]
+            if table == "agent_tasks" and method == "PATCH":
+                return [{"id": "manual-task"}]
+            return []
+        with patch.dict("os.environ", {"JRC_PIN_RENDER_ENABLED": "false"}, clear=True), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "process_manual_pin_analytics") as process:
+            worked = worker.run_once()
+        self.assertTrue(worked)
+        process.assert_called_once_with(task)
+
+    def test_manual_metrics_do_not_overwrite_existing_api_snapshot(self):
+        calls = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "pin-row-1", "pinterest_pin_id": "123456789", "status": "published"}]
+            if table == "pinterest_pin_analytics" and method == "GET":
+                return [{"id": "api-snapshot", "metrics": {"all": {"summary_metrics": {"IMPRESSION": 50}}}}]
+            return [{"id": "task-1"}] if method == "PATCH" else []
+        with patch.object(worker, "db", side_effect=fake_db), patch.object(worker, "log"):
+            worker.process_manual_pin_analytics({
+                "id": "task-1",
+                "input": {
+                    "pin_id": "pin-row-1", "pinterest_pin_id": "123456789",
+                    "period_start": "2026-12-01", "period_end": "2026-12-21",
+                    "metrics": {"impressions": 1},
+                },
+            })
+        self.assertFalse(any(table == "pinterest_pin_analytics" and method == "POST"
+                             for table, method, _, _ in calls))
+        failure = next(payload for table, method, payload, _ in calls
+                       if table == "agent_tasks" and method == "PATCH")
+        self.assertEqual(failure["status"], "failed")
+        self.assertIn("API-synced snapshot already exists", failure["error_message"])
+
+
 if __name__ == "__main__":
     unittest.main()
