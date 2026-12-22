@@ -82,16 +82,16 @@ UNUSABLE_TOPIC_CONTEXT = {
 
 def is_usable_market_term(value: str) -> bool:
     """Reject platform, local-search, geography, source, and stale-promotion noise."""
-    raw = re.sub(r"\\s+", " ", str(value or "")).strip().casefold()
+    raw = re.sub(r"\s+", " ", str(value or "")).strip().casefold()
     words = set(re.findall(r"[a-z0-9]+", raw))
     if not words or words.intersection(UNUSABLE_TOPIC_CONTEXT):
         return False
     blocked_phrases = (
-        r"\\bnear me\\b", r"\\bnearby\\b", r"\\bwhere to buy\\b",
-        r"\\b(?:shop|shops|store|stores)\\s+near\\b",
-        r"\\b(?:uk|united kingdom|australia|canada|usa|united states)\\b",
-        r"\\b(?:wirecutter|reviews?|review)\\b",
-        r"\\b(?:black friday|cyber monday|clearance)\\b",
+        r"\bnear me\b", r"\bnearby\b", r"\bwhere to buy\b",
+        r"\b(?:shop|shops|store|stores)\s+near\b",
+        r"\b(?:uk|united kingdom|australia|canada|usa|united states)\b",
+        r"\b(?:wirecutter|reviews?|review)\b",
+        r"\b(?:black friday|cyber monday|clearance)\b",
     )
     return not any(re.search(pattern, raw) for pattern in blocked_phrases)
 
