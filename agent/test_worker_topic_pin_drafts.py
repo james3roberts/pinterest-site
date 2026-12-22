@@ -371,7 +371,7 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
                 writes.append((payload, query))
                 return [{"id": "pin-1"}]
             return []
-        with patch.object(worker, "db_all", return_value=pins), \
+        with patch.object(worker, "db_all", side_effect=[pins, [], [{"id": "opp-1", "opportunity_title": "Garden Storage", "status": "approved"}]]), \
              patch.object(worker, "db", side_effect=fake_db), \
              patch.object(worker, "ensure_opportunity_guide", return_value={"id": "guide-1", "slug": "garden-storage-guide"}):
             result = worker.ensure_missing_opportunity_guide_links()
@@ -387,11 +387,40 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
             "manual_upload_copied_at": None,
         }]
         guides = [{"id": "guide-1", "slug": "garden-guide", "status": "published"}]
-        with patch.object(worker, "db_all", side_effect=[pins, guides]), patch.object(worker, "db") as db_call:
+        with patch.object(worker, "db_all", side_effect=[pins, guides, []]), patch.object(worker, "db") as db_call:
             result = worker.ensure_missing_opportunity_guide_links()
         self.assertEqual(result["opportunities_checked"], 0)
         self.assertEqual(result["pins_repaired"], 0)
         db_call.assert_not_called()
+
+    def test_unapproved_old_opportunities_do_not_starve_later_approved_markets(self):
+        from unittest.mock import patch
+        pins = [
+            {"id": f"pin-{index}", "opportunity_id": f"opp-{index}",
+             "article_id": None, "destination_url": None, "manual_upload_copied_at": None}
+            for index in range(15)
+        ] + [{
+            "id": "pin-approved", "opportunity_id": "opp-approved",
+            "article_id": None, "destination_url": None, "manual_upload_copied_at": None,
+        }]
+        approved = [{
+            "id": "opp-approved", "opportunity_title": "Garden Storage",
+            "niche": "Home", "status": "approved",
+        }]
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "pinterest_pins" and method == "PATCH":
+                writes.append((payload, query))
+                return [{"id": "pin-approved"}]
+            return []
+        with patch.object(worker, "db_all", side_effect=[pins, [], approved]), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_opportunity_guide", return_value={"id": "guide-1", "slug": "garden-guide"}):
+            result = worker.ensure_missing_opportunity_guide_links(batch_size=1)
+        self.assertEqual(result["skipped_unapproved_opportunities"], 15)
+        self.assertEqual(result["opportunities_checked"], 1)
+        self.assertEqual(result["pins_repaired"], 1)
+        self.assertIn("pin-approved", writes[0][1])
 
     def test_does_not_overwrite_custom_destinations_or_manually_copied_pins(self):
         pins = [
