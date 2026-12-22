@@ -6,7 +6,12 @@ const base = {
   title: "A useful reference",
   description: "Save these tips for later.",
   imageUrl: "https://cdn.example/pin.png",
+  photoVerified: true,
 };
+
+test("approval rejects an image without verified photo provenance", () => {
+  assert.ok(validatePinForApproval({ ...base, photoVerified: false, destinationUrl: "", informational: true }).some((error) => error.includes("licensed photo")));
+});
 
 test("commercial Pin approval requires a destination", () => {
   assert.ok(validatePinForApproval({ ...base, destinationUrl: "" }).some((error) => error.includes("destination")));
