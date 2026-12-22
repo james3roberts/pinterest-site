@@ -190,6 +190,7 @@ export default function PinReview() {
     };
     try {
       const metrics = buildManualPinAnalyticsMetrics(values);
+      const normalizedMetrics = metrics.all.summary_metrics;
       const period_start = manualAnalyticsValue(pin, "period_start");
       const period_end = manualAnalyticsValue(pin, "period_end");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(period_start) || !/^\d{4}-\d{2}-\d{2}$/.test(period_end) || period_end < period_start) {
@@ -205,10 +206,10 @@ export default function PinReview() {
           period_start,
           period_end,
           metrics: {
-            impressions: values.impressions,
-            saves: values.saves,
-            outbound_clicks: values.outboundClicks,
-            pin_clicks: values.pinClicks,
+            impressions: normalizedMetrics.IMPRESSION,
+            saves: normalizedMetrics.SAVE,
+            outbound_clicks: normalizedMetrics.OUTBOUND_CLICK,
+            pin_clicks: normalizedMetrics.PIN_CLICK,
           },
           requested_from: "admin_manual_analytics_entry",
         },
