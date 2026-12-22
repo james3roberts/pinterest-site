@@ -146,3 +146,10 @@ The service reads the existing local `agent/.env`; it does not copy or expose se
 
 Until public API access is approved, the admin Pin Review screen provides a manual upload package for each draft: copy title, description, ordinary retailer destination, and selected board; use the board selector to change the destination if needed; create that public board in Pinterest once if it does not exist; open the hosted image to save it; then upload through Pinterest's own app or website. After uploading, optionally record the Pinterest Pin URL and mark the item as manually uploaded. Manual uploads use the separate `manual_published` status. When the saved Pinterest Pin URL contains a numeric Pin ID and OAuth analytics access is configured, the daily analytics sync can include that Pin alongside API-published Pins. Apply migration `202612060011_manual_pin_uploads.sql` before using this workflow. Manual upload tracking does not automate posting or claim a Pin was uploaded until the admin marks it.
 
+
+
+## Phase 1 final verification
+
+Run `bash agent/phase1-final-check.sh` from a development checkout after fetching the Phase 1 branch. This performs the full Python and frontend test/build checks, then runs the read-only Supabase preflight and Phase 1 acceptance report.
+
+Unlike `update-and-validate.sh`, this final-check script does **not** install/restart the worker service, upload a Storage probe, mutate database rows, approve Pins, or publish anything. It preserves existing local changes and refuses to run from `main` or `master`.
