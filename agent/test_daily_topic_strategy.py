@@ -332,3 +332,17 @@ class PinterestMomentumPriorityTests(unittest.TestCase):
         }]
         result = choose_active_topics(opportunities, [], [], family_pin_limit=25)
         self.assertLess(result[0]["pinterest_market_adjustment"], 0)
+
+
+class MarketOpportunityEligibilityTests(unittest.TestCase):
+    def test_selector_rejects_local_geographic_source_and_stale_promo_phrases(self):
+        opportunities = [
+            {"id": "good", "opportunity_title": "Dog beds", "niche": "Pets", "status": "approved", "score": 50},
+            {"id": "local", "opportunity_title": "Baking accessories shop near me", "niche": "Kitchen", "status": "approved", "score": 100},
+            {"id": "geo", "opportunity_title": "Best washable dog beds australia", "niche": "Pets", "status": "approved", "score": 99},
+            {"id": "source", "opportunity_title": "Best pet toys reviews", "niche": "Pets", "status": "approved", "score": 98},
+            {"id": "region", "opportunity_title": "Best compost bins uk", "niche": "Garden", "status": "approved", "score": 97},
+            {"id": "promo", "opportunity_title": "Best kids toys black friday deals", "niche": "Kids", "status": "approved", "score": 96},
+        ]
+        result = choose_active_topics(opportunities, [], [])
+        self.assertEqual([row["id"] for row in result], ["good"])
