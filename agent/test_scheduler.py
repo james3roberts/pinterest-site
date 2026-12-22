@@ -125,6 +125,8 @@ class ScheduledFreeMarketDiscoveryTests(unittest.TestCase):
 
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
+            if table == "pinterest_pins":
+                return [{"id": "published-pin"}]
             if table == "agent_tasks" and "status=in.(pending,in_progress)" in query:
                 return [{"id": "pending"}]
             return []
