@@ -68,7 +68,7 @@ export default function Guide() {
     const previousDescription = meta ? meta.getAttribute("content") : null;
     const description = article.seo_description || article.excerpt;
 
-    document.title = `${article.seo_title || article.title} | JRC Gear Guide`;
+    document.title = `${article.seo_title || article.title} | JRC Finds`;
     if (meta && description) meta.setAttribute("content", description);
 
     return () => {
@@ -155,12 +155,6 @@ export default function Guide() {
           Published {formatDate(article.published_at)}
         </p>
       )}
-
-      <p className="mt-6 rounded-lg border border-stone-200 bg-white p-4 text-xs leading-relaxed text-stone-500">
-        Affiliate disclosure: Some links in this guide may be affiliate links.
-        If you buy through them, we may earn a commission at no additional cost
-        to you.
-      </p>
 
       <div className="mt-8">
         <ArticleContent key={article.id} content={article.content} />

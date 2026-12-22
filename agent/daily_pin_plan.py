@@ -3,11 +3,11 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 COMMERCIAL_PER_DAY = 5
-INFORMATIONAL_PER_DAY = 2
+INFORMATIONAL_PER_DAY = 10
 
 # These hard limits must stay in sync with pinterest_pins_daily_slot_check.
 MAX_COMMERCIAL_SLOT_POSITION = 5
-MAX_INFORMATIONAL_SLOT_POSITION = 3
+MAX_INFORMATIONAL_SLOT_POSITION = 10
 MAX_TOPIC_FAMILY_PER_DAY = 3
 
 
@@ -16,6 +16,12 @@ def normalize_topic_family(topic: str) -> str:
     import re
     value = re.sub(r"[^a-z0-9]+", " ", str(topic or "").casefold()).strip()
     rules = (
+        ("gift ideas", ("gift idea", "gift ideas", "gift guide", "gift guides")),
+        ("compost bins", ("compost bin", "compost bins")),
+        ("garden seeds", ("garden seed", "garden seeds")),
+        ("car accessories", ("car accessory", "car accessories", "auto accessories")),
+        ("party favors", ("party favor", "party favors")),
+        ("socks", ("sock", "socks")),
         ("shoes", ("shoe", "shoes", "sneaker", "sneakers", "boot", "boots", "footwear")),
         ("handbags", ("handbag", "handbags", "purse", "purses", "crossbody")),
         ("lunch bags", ("lunch bag", "lunch bags")),

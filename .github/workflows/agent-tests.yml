@@ -6,24 +6,29 @@ on:
       - main
       - agent-foundation
       - pinterest-related-search-discovery
+      - work/jrc-finds-repositioning
+      - work/phase1-market-pin-quality
     paths:
       - "agent/**"
       - "src/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
+      - "supabase/**"
       - ".github/workflows/agent-tests.yml"
   pull_request:
     branches:
       - main
       - agent-foundation
       - pinterest-related-search-discovery
+      - work/jrc-finds-repositioning
     paths:
       - "agent/**"
       - "src/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.*"
+      - "supabase/**"
       - ".github/workflows/agent-tests.yml"
   workflow_dispatch:
 
@@ -47,7 +52,7 @@ jobs:
       - name: Run scoring regression tests
         run: python -m unittest discover -s agent -p 'test_*.py' -v
       - name: Check Ubuntu update script syntax
-        run: bash -n agent/update-and-validate.sh && bash -n agent/install-user-service.sh
+        run: bash -n agent/update-and-validate.sh && bash -n agent/install-user-service.sh && bash -n agent/phase1-final-check.sh
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -63,5 +68,7 @@ jobs:
         run: npm ci
       - name: Run frontend utility tests
         run: npm run test:unit
+      - name: Run frontend lint
+        run: npm run lint
       - name: Build Vite application
         run: npm run build

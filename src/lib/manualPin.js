@@ -25,25 +25,55 @@ function isHttpsUrl(value) {
   }
 }
 
+export function hasVerifiedOriginalArtworkProvenance(altText) {
+  return /^JRC Finds original Pin artwork v3: .+$/i.test(String(altText || '').trim());
+}
+
+export function hasVerifiedPhotoProvenance(altText) {
+  const value = String(altText || "").trim();
+  if (!value.startsWith("Photo: ")) return false;
+  const [header, remainder] = value.split("; source ", 2);
+  if (!remainder) return false;
+  const licenseMatch = header.match(/\((CC0|PDM);\s*(https:\/\/creativecommons\.org\/[^)]+)\)$/i);
+  if (!licenseMatch) return false;
+  const [sourceUrl, imageUrl] = remainder.split("; image ", 2);
+  if (!imageUrl) return false;
+  return [licenseMatch[2], sourceUrl, imageUrl].every((candidate) => {
+    try {
+      const url = new URL(String(candidate || "").trim());
+      return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function requiresDestinationConfirmation(pin = {}, destinationUrl = pin.destination_url) {
+  return !isInformationalPin(pin) || Boolean(String(destinationUrl || "").trim());
+}
+
 export function canManuallyPublishPin(pin = {}) {
   const hasCoreContent = Boolean(
     String(pin.title || "").trim()
     && String(pin.description || "").trim()
     && isHttpsUrl(pin.image_url)
   );
-  if (!hasCoreContent) return false;
+  if (!hasCoreContent || (pin.photo_verified !== true && pin.artwork_verified !== true)) return false;
   const destination = String(pin.destination_url || "").trim();
   if (isInformationalPin(pin)) return !destination || isHttpsUrl(destination);
   return isHttpsUrl(destination);
 }
 
+export function canRecordManualPublishPin(pin = {}) {
+  return String(pin.status || "").toLowerCase() === "ready" && canManuallyPublishPin(pin);
+}
+
 export function buildManualPinFields({ title, description, keywords = [], destinationUrl, boardName, informational = false }) {
   const destination = String(destinationUrl || "").trim();
-  const sourceTerms = [
-    String(title || ""),
-    ...(Array.isArray(keywords) ? keywords : []),
-  ].join(" ");
-  const stopWords = new Set(["about", "after", "before", "best", "buying", "checklist", "choose", "choosing", "everyday", "guide", "ideas", "into", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
+  // Hashtags should describe the product market, not generic headline words.
+  const sourceTerms = (Array.isArray(keywords) && keywords.length
+    ? keywords : [String(title || "")]).join(" ");
+  const stopWords = new Set(["about", "after", "avoid", "before", "best", "buying", "checklist", "choose", "choosing", "common", "everyday", "find", "for", "guide", "ideas", "into", "mistakes", "more", "over", "product", "products", "shopping", "simple", "that", "their", "these", "this", "title", "tips", "what", "when", "with", "your"]);
   const tags = [...new Set(sourceTerms.toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)

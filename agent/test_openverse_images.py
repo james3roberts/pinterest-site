@@ -60,6 +60,19 @@ class OpenverseImageSearchTests(unittest.TestCase):
         request_url = urlopen.call_args.args[0].full_url
         self.assertIn("excluded_source=wikimedia", request_url)
 
+    def test_verified_photo_provenance_requires_license_source_and_image_urls(self):
+        valid = "Photo: Dog Bed by Photographer (CC0; https://creativecommons.org/publicdomain/zero/1.0/); source https://example.test/photo; image https://cdn.example.test/photo.jpg"
+        self.assertTrue(openverse_images.has_verified_photo_provenance(valid))
+        self.assertFalse(openverse_images.has_verified_photo_provenance(
+            "Photo: Dog Bed by Photographer (CC0; https://creativecommons.org/publicdomain/zero/1.0/); image https://cdn.example.test/photo.jpg"
+        ))
+        self.assertFalse(openverse_images.has_verified_photo_provenance(
+            valid.replace("CC0", "BY-NC")
+        ))
+        self.assertFalse(openverse_images.has_verified_photo_provenance(
+            valid.replace("https://example.test/photo", "http://example.test/photo")
+        ))
+
     def test_rejects_attribution_required_license(self):
         payload = {"results": [result("Dog sleeping on a bed", license_name="by")]}
         with patch.object(openverse_images.urllib.request, "urlopen",
@@ -96,15 +109,26 @@ class OpenverseImageSearchTests(unittest.TestCase):
                 selected = openverse_images.find_openverse_photo("dog beds", variant=1)
         self.assertEqual(selected["title"], "Second")
 
-    def test_photo_variant_reuses_only_after_distinct_results_are_exhausted(self):
+    def test_photo_variant_does_not_reuse_when_distinct_results_are_exhausted(self):
+        rows = [{"image_url": "https://cdn.example.test/first.jpg", "title": "First"}]
+        with patch.object(openverse_images, "_search", return_value=rows):
+            with self.assertRaises(openverse_images.OpenverseImageError):
+                openverse_images.find_openverse_photo("dog beds", variant=1)
+
+    def test_previously_used_source_is_excluded_before_photo_selection(self):
         photo = io.BytesIO()
         Image.new("RGB", (40, 30), (20, 40, 60)).save(photo, format="JPEG")
-        rows = [{"image_url": "https://cdn.example.test/first.jpg", "title": "First"}]
+        rows = [
+            {"image_url": "https://cdn.example.test/used.jpg", "source_url": "https://example.test/used", "title": "Used"},
+            {"image_url": "https://cdn.example.test/new.jpg", "source_url": "https://example.test/new", "title": "New"},
+        ]
         with patch.object(openverse_images, "_search", return_value=rows):
             with patch.object(openverse_images.urllib.request, "urlopen",
                               return_value=FakeResponse(photo.getvalue())):
-                selected = openverse_images.find_openverse_photo("dog beds", variant=1)
-        self.assertEqual(selected["title"], "First")
+                selected = openverse_images.find_openverse_photo(
+                    "dog beds", variant=0, exclude_urls=["https://example.test/used"]
+                )
+        self.assertEqual(selected["title"], "New")
 
     def test_product_anchor_must_appear_in_image_title(self):
         self.assertFalse(
@@ -153,3 +177,21 @@ class OpenverseImageSearchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExpandedPinterestProductPhotoSearchTests(unittest.TestCase):
+    def test_plural_product_tokens_normalize_to_product_anchors(self):
+        self.assertTrue(openverse_images._has_product_anchor_in_title("glasses and sunglasses", "Sunglasses on display"))
+        self.assertTrue(openverse_images._has_product_anchor_in_title("water filters", "Water Filter Pitcher"))
+        self.assertTrue(openverse_images._has_product_anchor_in_title("keychains", "Leather Keychain"))
+        self.assertTrue(openverse_images._has_product_anchor_in_title("candles", "Scented Candle"))
+
+    def test_high_momentum_market_searches_expand_to_product_specific_phrases(self):
+        photo = io.BytesIO()
+        Image.new("RGB", (40, 30), (20, 40, 60)).save(photo, format="JPEG")
+        with patch.object(openverse_images, "_search", side_effect=[[], [], [{"image_url": "https://cdn.example.test/candle.jpg", "title": "Scented Candle"}]]) as search:
+            with patch.object(openverse_images.urllib.request, "urlopen", return_value=FakeResponse(photo.getvalue())):
+                openverse_images.find_openverse_photo("home fragrance", variant=0)
+        searched = [call.args[0] for call in search.call_args_list]
+        self.assertIn("scented candles", searched)
+        self.assertIn("home fragrance diffuser", searched)

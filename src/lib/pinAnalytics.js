@@ -30,6 +30,31 @@ export function readPinterestPinMetrics(payload) {
   );
 }
 
+export function buildManualPinAnalyticsMetrics({
+  impressions = 0,
+  saves = 0,
+  outboundClicks = 0,
+  pinClicks = 0,
+} = {}) {
+  const values = { impressions, saves, outboundClicks, pinClicks };
+  for (const [name, value] of Object.entries(values)) {
+    if (!Number.isSafeInteger(Number(value)) || Number(value) < 0) {
+      throw new Error(`${name} must be a non-negative whole number.`);
+    }
+  }
+  return {
+    all: {
+      summary_metrics: {
+        IMPRESSION: Number(impressions),
+        SAVE: Number(saves),
+        OUTBOUND_CLICK: Number(outboundClicks),
+        PIN_CLICK: Number(pinClicks),
+      },
+    },
+    jrc_source: "manual",
+  };
+}
+
 export function latestPinterestPinAnalytics(rows = []) {
   const latestByPin = new Map();
   for (const row of rows) {

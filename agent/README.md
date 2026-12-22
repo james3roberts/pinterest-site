@@ -5,27 +5,28 @@ The local Python worker is free to run. It uses the Python standard library plus
 ## Current capabilities
 - Maintains a rolling 30-day Pin plan at five commercial and two informational Pins per day, assigning a date, slot type, and position without approving or publishing anything.
 - Prioritizes explicitly approved Pin-publishing tasks as soon as valid Pinterest credentials are configured; publishing remains single-threaded and each Pin is confirmed before the next write.
-- Polls Supabase for Pinterest shopping-discovery scans, product-topic drafting, Pin-render tasks, and explicitly approved Pinterest publishing tasks; queues an official Pinterest discovery scan every 24 hours while the worker is online and OAuth is configured.
-- Uses Pinterest's official Trends API as the primary and only scheduled discovery source: growing Shopping Product Categories ranked separately by engagement, outbound clicks, and saves; category demographics, related searches, historical trend lines, and forecasts where available; plus growing Pinterest keywords.
+- Polls Supabase for free-source market scans, product-topic drafting, Pin-render tasks, and explicitly approved Pinterest publishing tasks; queues a free-source market scan about every 24 hours while the worker is online. Pinterest Trends supplements discovery when its separate read-only connection is configured.
+- Uses Google Trends RSS and Google Autocomplete for scheduled discovery without requiring Pinterest OAuth. When the read-only Pinterest Trends connection is configured, it supplements those sources with growing Shopping Product Categories ranked separately by engagement, outbound clicks, and saves; category demographics, related searches, historical trend lines, forecasts where available; and growing Pinterest keywords.
 - Retains all raw signals while applying a commercial-intent scorer with separate buyer-intent, product-fit, affiliate-fit, evidence-quality, and content-potential dimensions.
 - Requires explicit shopping language plus a recognizable product/category before creating an opportunity; news, sports, and broadcast context is excluded from qualification.
 - Leaves affiliate-fit unknown until a real affiliate route is verified. Pinterest platform interest signals are never treated as proof of purchases, sales, or commission eligibility.
 - Stores opportunity history, source evidence, run metrics, and task logs.
-- Builds the full manual Pin package (title, description, destination, canonical board assignment, and a hosted original graphic) independently of Pinterest API approval. Manual upload remains available while API publishing is unavailable.
-- Pin graphic rendering uses the free local Pillow renderer plus the anonymous Openverse image API. It searches for relevant CC0/public-domain photographs only, excludes Wikimedia results, downloads and validates them, and places a real photo into the editorial Pin layout. If a suitable photograph is unavailable, rendering fails safely rather than substituting abstract vector shapes. Photo title, creator, license URL, and source are retained in the media asset alt text. Different Pins in a batch request different ranked photo results where available. No paid image API or retailer photos are used.
+- Builds the full manual Pin package (title, description, destination, canonical board assignment, and a hosted image asset) independently of Pinterest API approval. Manual upload remains available while API publishing is unavailable.
+- Topic Pins first try free Openverse CC0/public-domain photographs, with product-relevance checks and Wikimedia excluded. Used source URLs are tracked per topic so a photo is not repeated; when no distinct suitable photo remains, the worker falls back to original topic-specific Pillow artwork. No retailer photos or paid image APIs are used.
 - When Jim approves a Pinterest opportunity, queues two original informational/save-worthy Pin drafts by default (configurable with INFO_PIN_DRAFTS_PER_CANDIDATE). Drafts are linked directly to the opportunity, have no retailer destination, and do not require a product listing, Amazon account, or affiliate approval.
+- Automatic topic production is capped at 25 generated informational Pins per market opportunity by default (`JRC_TOPIC_PIN_LIMIT`, configurable up to 100). The scheduler skips a capped topic and moves to the next ranked market; the task worker independently enforces the same cap so retries cannot exceed it.
 - Retains unqualified Pinterest categories and keyword trends as raw research evidence; only topics that pass the initial product-intent screen appear in the opportunity radar.
 - Recovers stale in-progress tasks after a restart.
 - Assigns each Pin a consistent topic-matched public Pinterest board (for example, Gift Ideas for Women, Work Gear & Tools, or Pet Essentials). The Pin Review screen shows the assigned board and lets the admin change it from the canonical board list; that choice is saved with the Pin and copied into the manual upload package. At API publish time the worker reuses a matching public board or creates it if it does not exist. For manual uploads, create the named board in Pinterest once if it is not already present.
 - Publishes only Pins explicitly approved by an admin through the dashboard, using the official Pinterest API v5. The queue operation is transactional; a queued Pin is published to its matched public board and the resulting Pinterest Pin/board IDs and URL are saved.
-- Generates 2:3 editorial Pin layouts locally with Pillow, using a real CC0/public-domain photograph, concise headline, and useful checklist. Pins are not rendered when a suitable photograph cannot be found; the worker does not fall back to abstract shapes.
+- Generates 2:3 editorial Pin layouts locally with Pillow, combining a distinct licensed Openverse photo when available with concise market-specific headlines and useful comparison/checklist content; original artwork is the fallback.
 - The dashboard separately records manually observed Amazon shopping signals ("bought in past month", Amazon's Choice, regular price, deal price, deal label, evidence URL, and observation time); these observations do not count as verified listing facts or unlock Pin generation.
 - Uploads finished graphics to the project's Supabase Storage bucket and attaches them to the corresponding Pin drafts. Rendering is idempotent and can recover drafts whose image-render task needs retrying.
 - Captures explicit rejection reasons for research opportunities and Pins, preserving a 30-day review history so JRC can improve recommendations from your feedback.
 - Validates Pin copy, HTTPS media/destination URLs, and published JRC guide destinations before a Pin can be marked ready.
 
-## Pinterest-first discovery boundary
-Pinterest is the active discovery source. The worker reads official Pinterest growing shopping categories ranked by engagement, outbound clicks, and saves; retrieves category demographics, related searches, historical trend lines, and forecasts where available; and supplements those signals with Pinterest growing keywords. These are demand and interest signals, not confirmed purchases or sales. Retailer product listings, ASINs, prices, ratings, and affiliate links are intentionally out of scope until JRC is approved for Amazon Associates and has a permitted product-data route.
+## Broad market-discovery and publishing boundary
+Free discovery runs without Pinterest OAuth using Google Trends RSS and Google Autocomplete. Pinterest Trends can supplement those sources when its separate read-only connection is configured, including shopping-category and keyword signals where the account permits them. These are interest and demand signals, not confirmed purchases or sales. Historical direction is only inferred when repeat observations exist; approximate RSS traffic is not category search volume. Retailer product listings, ASINs, prices, ratings, retailer product photos, and affiliate links are intentionally out of scope until JRC is approved for Amazon Associates and has a permitted product-data route.
 
 ## Scoring tests
 
@@ -38,7 +39,7 @@ python3 -m unittest discover -s agent -p 'test_*.py' -v
 The tests cover product-intent qualification, category-only false positives, sports/broadcast exclusions, gift intent, and the rule that affiliate fit remains unverified until checked.
 
 ## Setup
-1. In Supabase SQL Editor, run the entire `supabase/setup_all.sql` file once. It contains migrations 001–012 in the correct order. This assumes the existing base schema migration `202611010001_initial_schema.sql` is already applied. Do not run the consolidated file and the twelve individual migrations both; the individual files remain the source-of-truth history.
+1. In Supabase SQL Editor, run the entire `supabase/setup_all.sql` file once. It includes the current agent migrations through `202612190004` in order. This assumes the existing base schema migration `202611010001_initial_schema.sql` is already applied. Do not run the consolidated file and the individual agent migrations both; the individual files remain the source-of-truth history.
 2. From the repository root, copy `agent/.env.example` to `agent/.env`.
 3. Fill in `SUPABASE_URL` and `SUPABASE_SECRET_KEY` locally using the `sb_secret_...` key from Supabase Project Settings → API Keys. The secret key bypasses RLS: keep it only in this local file, never in React, Git, screenshots, or chat. The worker also supports the legacy `SUPABASE_SERVICE_ROLE_KEY` variable if you still use a legacy JWT key.
 4. Create and activate a virtual environment, then install the image-rendering dependency:
@@ -95,7 +96,7 @@ Automated CI uses mocked database responses; it proves application logic and fro
 
 ## One-command Ubuntu update after migrations
 
-After applying all required SQL migrations listed in the Setup section above (currently migrations 001–012) in Supabase, return to the repository on the `agent-foundation` branch and run:
+After applying the base schema and current agent migrations listed in the Setup section above, switch to the intended development branch and run:
 
 ```bash
 bash agent/update-and-validate.sh
@@ -145,3 +146,15 @@ The service reads the existing local `agent/.env`; it does not copy or expose se
 
 Until public API access is approved, the admin Pin Review screen provides a manual upload package for each draft: copy title, description, ordinary retailer destination, and selected board; use the board selector to change the destination if needed; create that public board in Pinterest once if it does not exist; open the hosted image to save it; then upload through Pinterest's own app or website. After uploading, optionally record the Pinterest Pin URL and mark the item as manually uploaded. Manual uploads use the separate `manual_published` status. When the saved Pinterest Pin URL contains a numeric Pin ID and OAuth analytics access is configured, the daily analytics sync can include that Pin alongside API-published Pins. Apply migration `202612060011_manual_pin_uploads.sql` before using this workflow. Manual upload tracking does not automate posting or claim a Pin was uploaded until the admin marks it.
 
+
+
+## Phase 1 final verification
+
+Run `bash agent/phase1-final-check.sh` from a development checkout after fetching the Phase 1 branch. This performs the full Python and frontend test/build checks, then runs the read-only Supabase preflight and Phase 1 acceptance report.
+
+Unlike `update-and-validate.sh`, this final-check script does **not** install/restart the worker service, upload a Storage probe, mutate database rows, approve Pins, or publish anything. It preserves existing local changes and refuses to run from `main` or `master`.
+
+
+### Manual Pinterest analytics fallback
+
+If Pinterest API analytics access is unavailable, open **Review Pins → Publishing history and advanced Pin controls** for a published Pin and expand **Enter analytics manually**. Enter that Pin's impressions, saves, outbound clicks, and Pin clicks for the selected date range. The worker verifies the saved Pinterest Pin ID before storing the snapshot. Manual snapshots are labeled separately and protected from being overwritten by a later API sync for the same date range.

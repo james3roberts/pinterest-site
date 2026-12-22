@@ -61,14 +61,13 @@ export default function Guides() {
   return (
     <div className="mx-auto max-w-7xl px-6 py-16">
       <p className="font-semibold uppercase tracking-widest text-orange-600">
-        Gear guides
+        Buying guides
       </p>
       <h1 className="mt-2 text-4xl font-bold">
         {selectedCategory ? selectedCategory.name : "All Guides"}
       </h1>
       <p className="mt-3 max-w-2xl text-stone-600">
-        Comparisons and buying guides focused on getting the job done without
-        overpaying.
+        Practical checklists for comparing everyday products, checking important details, and choosing what fits your needs.
       </p>
 
       {categories.length > 0 && (

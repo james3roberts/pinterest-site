@@ -21,6 +21,29 @@ class OpenverseImageError(RuntimeError):
     pass
 
 
+def has_verified_photo_provenance(alt_text: str) -> bool:
+    """Accept only complete CC0/PDM attribution metadata with HTTPS source URLs."""
+    value = str(alt_text or "").strip()
+    if not value.startswith("Photo: "):
+        return False
+    header, marker, remainder = value.partition("; source ")
+    if not marker:
+        return False
+    license_match = re.search(
+        r"\((CC0|PDM);\s*(https://creativecommons\.org/[^)]+)\)$",
+        header,
+        flags=re.IGNORECASE,
+    )
+    source_url, image_marker, image_url = remainder.partition("; image ")
+    if not license_match or not image_marker:
+        return False
+    for candidate in (license_match.group(2), source_url.strip(), image_url.strip()):
+        parsed = urllib.parse.urlparse(candidate)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return False
+    return True
+
+
 def _tokens(value: str) -> set[str]:
     ignored = {
         "best", "top", "under", "with", "for", "the", "and", "from", "guide",
@@ -31,8 +54,20 @@ def _tokens(value: str) -> set[str]:
     }
     words = {w for w in re.findall(r"[a-z0-9]+", str(value or "").lower())
              if len(w) > 2 and w not in ignored}
-    normalized = {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in words}
-    irregular = {"men": "man", "women": "woman", "children": "child", "people": "person"}
+    normalized = set()
+    for word in words:
+        if word.endswith("ies") and len(word) > 4:
+            normalized.add(word[:-3] + "y")
+        elif word.endswith(("ches", "shes", "sses", "xes", "zes")) and len(word) > 4:
+            normalized.add(word[:-2])
+        elif word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+            normalized.add(word[:-1])
+        else:
+            normalized.add(word)
+    irregular = {
+        "men": "man", "women": "woman", "children": "child", "people": "person",
+        "glasses": "eyeglass", "sunglasses": "sunglass",
+    }
     return {irregular.get(w, w) for w in normalized}
 
 
@@ -48,6 +83,11 @@ _PRODUCT_ANCHORS = {
     "headphone", "earbud", "camera", "bottle", "tumbler", "mug",
     "lunchbox", "cooler", "tent", "stroller", "carrier", "vacuum",
     "tool", "drill", "saw", "ladder", "grill", "pan", "pot",
+    "eyeglass", "sunglass", "container", "candle", "diffuser", "keychain",
+    "headwear", "hat", "beanie", "jewelry", "jewel", "charm", "pendant",
+    "cup", "drinkware", "filter", "solar", "sticker", "book", "light",
+    "cap", "dryer", "straightener", "curling", "iron", "seed", "compost", "bin",
+    "car", "phone", "bike", "bicycle",
 }
 
 
@@ -141,6 +181,10 @@ def _search(query: str) -> list[dict]:
         if width < 500 or height < 350:
             continue
         title = str(item.get("title") or "").strip()
+        license_url = str(item.get("license_url") or "").strip()
+        source_url = str(item.get("foreign_landing_url") or "").strip()
+        if not license_url.startswith("https://creativecommons.org/") or not source_url.startswith("https://"):
+            continue
         tags = " ".join(
             str(tag.get("name") or "") for tag in (item.get("tags") or [])
             if isinstance(tag, dict)
@@ -161,8 +205,8 @@ def _search(query: str) -> list[dict]:
             "creator": creator or "Unknown creator",
             "attribution": attribution,
             "license": license_name.upper(),
-            "license_url": str(item.get("license_url") or ""),
-            "source_url": str(item.get("foreign_landing_url") or ""),
+            "license_url": license_url,
+            "source_url": source_url,
             "provider": str(item.get("provider") or ""),
             "source": str(item.get("source") or ""),
             "width": width,
@@ -175,8 +219,8 @@ def _search(query: str) -> list[dict]:
     return _CACHE[key]
 
 
-def find_openverse_photo(query: str, variant: int = 0) -> dict:
-    """Return a validated CC0/public-domain photo, never sourced from Wikimedia."""
+def find_openverse_photo(query: str, variant: int = 0, exclude_urls: list[str] | None = None) -> dict:
+    """Return a validated, unused CC0/public-domain photo, never sourced from Wikimedia."""
     cleaned = re.sub(r"\s+", " ", str(query or "").strip())
     # Search the complete topic, then its meaningful words in original order.
     # Do not truncate to two words: that can discard the actual product type.
@@ -205,24 +249,56 @@ def find_openverse_photo(query: str, variant: int = 0) -> dict:
         expansions.extend(("dog bed", "pet bed"))
     if "bag" in query_tokens or "backpack" in query_tokens:
         expansions.extend(("tote bag", "travel bag", "lunch bag"))
+    if "hair" in query_tokens or "tool" in query_tokens:
+        expansions.extend(("hair dryer", "hair straightener", "curling iron"))
+    if "eyewear" in query_tokens:
+        expansions.extend(("eyeglasses", "sunglasses"))
+    if "fragrance" in query_tokens:
+        expansions.extend(("scented candles", "home fragrance diffuser"))
+    if "food" in query_tokens and "storage" in query_tokens:
+        expansions.extend(("food storage containers", "glass food containers"))
+    if "water" in query_tokens and "filter" in query_tokens:
+        expansions.extend(("water filter pitcher", "faucet water filter"))
+    if "solar" in query_tokens and "light" in query_tokens:
+        expansions.extend(("solar garden lights", "solar pathway lights"))
+    if "sticker" in query_tokens:
+        expansions.extend(("vinyl stickers", "water bottle stickers"))
+    if "bathroom" in query_tokens and "organizer" in query_tokens:
+        expansions.extend(("bathroom storage organizer", "under sink organizer"))
+    if "book" in query_tokens:
+        expansions.extend(("workbook", "textbook"))
+    if "keychain" in query_tokens:
+        expansions.extend(("key ring", "keychain accessory"))
+    if "jewelry" in query_tokens or "charm" in query_tokens:
+        expansions.extend(("jewelry charms", "pendant necklace"))
+    if "headwear" in query_tokens:
+        expansions.extend(("baseball cap", "beanie hat"))
     candidates.extend(expansions)
 
+    excluded = {str(value).strip() for value in (exclude_urls or []) if str(value).strip()}
     results = []
     seen_urls = set()
     for candidate in dict.fromkeys(x for x in candidates if x):
         for item in _search(candidate):
             image_url = str(item.get("image_url") or "")
-            if image_url and image_url not in seen_urls:
+            source_url = str(item.get("source_url") or "")
+            if image_url and image_url not in seen_urls and image_url not in excluded and source_url not in excluded:
                 seen_urls.add(image_url)
                 results.append(item)
     if not results or variant < 0:
         raise OpenverseImageError(
             f"Only {len(results)} suitable non-Wikimedia Openverse photos matched '{query}'."
         )
-    # Prefer a distinct relevant photo for every Pin. If the provider has
-    # fewer suitable photos than the batch, reuse only after exhausting the
-    # distinct results; the renderer still varies layout/crop by Pin variant.
-    item = results[variant % len(results)]
+    # A caller with a used-photo inventory gets the first remaining result;
+    # otherwise variant indexes the stable search result set. Never wrap and
+    # silently reuse a source photograph for another Pin.
+    selection_index = 0 if excluded else variant
+    if selection_index >= len(results):
+        raise OpenverseImageError(
+            f"Only {len(results)} distinct suitable photos matched '{query}'; "
+            "refusing to reuse a photograph for another Pin."
+        )
+    item = results[selection_index]
     request = urllib.request.Request(
         item["image_url"],
         headers={"User-Agent": "JRC-Market-Hunter/1.0 (personal Pinterest content project)"},

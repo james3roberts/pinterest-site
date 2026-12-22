@@ -18,7 +18,7 @@ test("new commercial areas receive clear board recommendations", () => {
 });
 
 test("unknown markets receive a topic-specific board rather than a forced generic category", () => {
-  assert.equal(boardForTopic("something unusual"), "Something Unusual Buying Guides");
+  assert.equal(boardForTopic("something unusual"), "Something Unusual Finds");
 });
 
 test("the review UI can select every recommended board and explain board creation", () => {
@@ -31,6 +31,19 @@ test("the review UI can select every recommended board and explain board creatio
   assert.ok(boardDescriptionForName("Insulated Lunch Bags & Coolers").includes("Insulated lunch bags"));
 });
 
+test("specific paper, food storage, vehicle, and travel markets avoid broad board collisions", () => {
+  assert.equal(boardForTopic("construction paper"), "Office & School Essentials");
+  assert.equal(boardForTopic("printer paper for construction plans"), "Office & School Essentials");
+  assert.equal(boardForTopic("food storage containers"), "Food & Drink Accessories");
+  assert.equal(boardForTopic("car trunk organizer"), "Automotive & Car Accessories");
+  assert.equal(boardForTopic("car phone mount"), "Automotive & Car Accessories");
+  assert.equal(boardForTopic("vehicle storage accessories"), "Automotive & Car Accessories");
+  assert.equal(boardForTopic("packing cubes"), "Travel Organizers & Accessories");
+  assert.equal(boardForTopic("travel toiletry bag organizer"), "Travel Organizers & Accessories");
+  assert.equal(boardForTopic("bike storage rack"), "Cycling Accessories");
+  assert.equal(boardForTopic("bike lights"), "Cycling Accessories");
+});
+
 test("gift audience matching uses whole words", () => {
   assert.equal(boardForTopic("gift guide for thermal socks"), "Gift Ideas");
   assert.equal(boardForTopic("gift guide for women thermal socks"), "Gift Ideas for Women");
@@ -38,4 +51,29 @@ test("gift audience matching uses whole words", () => {
 
 test("board names normalize case and punctuation for matching", () => {
   assert.equal(normalizeBoardName("Gift Ideas for Women!"), normalizeBoardName(" gift ideas FOR women "));
+});
+
+test("dynamic board names stay within the registry length limit", () => {
+  const name = boardForTopic(" ".concat("extraordinarilylongproductmarket ".repeat(5)));
+  assert.ok(name.length <= 50);
+  assert.ok(name.endsWith("Finds"));
+});
+
+test("garden tools and cold-weather gloves route to distinct market boards", () => {
+  assert.equal(boardForTopic("garden tools"), "Garden & Outdoor Living");
+  assert.equal(boardForTopic("winter gloves for cycling"), "Winter Gloves & Cold-Weather Gear");
+  assert.equal(boardForTopic("baby strollers"), "Baby & Kids Essentials");
+  assert.equal(boardForTopic("car dashcam"), "Automotive & Car Accessories");
+});
+
+test("pet and outdoor sport submarkets get distinct board names", () => {
+  assert.equal(boardForTopic("dog toys"), "Pet Toys & Enrichment");
+  assert.equal(boardForTopic("dog leashes"), "Dog Walking & Leashes");
+  assert.equal(boardForTopic("cat litter boxes"), "Cat Litter & Hygiene");
+  assert.equal(boardForTopic("aquarium accessories"), "Aquarium & Fish Tank Essentials");
+  assert.equal(boardForTopic("bird supplies"), "Bird Care & Accessories");
+  assert.equal(boardForTopic("camping equipment"), "Camping & Outdoor Essentials");
+  assert.equal(boardForTopic("hiking gear"), "Hiking & Trail Gear");
+  assert.equal(boardForTopic("fishing tackle"), "Fishing Gear & Tackle");
+  assert.equal(boardForTopic("pickleball gear"), "Pickleball Gear & Accessories");
 });

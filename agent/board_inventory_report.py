@@ -37,6 +37,12 @@ def board_match_status(target: str, boards: list[dict]) -> tuple[str, str]:
     if public:
         return "ALIAS MATCH — CONFIRM EXACT NAME", str(public[0].get("name") or target)
     if matches:
+        known_unknown = [
+            board for board in matches
+            if str(board.get("privacy") or "").upper() not in {"PUBLIC", "SECRET", "PRIVATE"}
+        ]
+        if known_unknown:
+            return "LIVE STATUS NOT VERIFIED — CHECK MANUALLY", str(known_unknown[0].get("name") or target)
         return "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED", str(matches[0].get("name") or target)
     return "CREATE PUBLIC BOARD", ""
 
@@ -56,14 +62,17 @@ def main() -> int:
         # planning usable without OAuth, while clearly labeling the limitation.
         print(f"Pinterest live-board check unavailable: {exc}")
         print("Using the three owner-confirmed boards for planning only; live account status is not verified.")
-        boards = [{"name": name, "privacy": "PUBLIC"} for name in KNOWN_EXISTING_BOARDS]
+        boards = [{"name": name, "privacy": "UNKNOWN"} for name in KNOWN_EXISTING_BOARDS]
 
-    pins = worker.db(
+    # Use the worker's bounded pagination helper so the report does not silently
+    # omit approved Pins or drafts after Supabase's first 1,000-row page.
+    pins = worker.db_all(
         "pinterest_pins",
-        "GET",
-        None,
-        "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc&limit=1000",
-    ) or []
+        "select=id,title,board_name,status&status=in.(draft,ready)&order=created_at.asc,id.asc",
+        max_rows=50000,
+    )
+    if len(pins) >= 50000:
+        print("WARNING: report reached its 50,000-Pin safety limit; additional rows may exist. Narrow the report or raise the limit before treating this inventory as complete.")
 
     print("\n=== EXISTING PINTEREST BOARDS ===")
     if live_verified:
@@ -84,8 +93,10 @@ def main() -> int:
         print(f"\n{status}: {name}")
         if actual_name and actual_name != name:
             print(f"  Pinterest's actual board name: {actual_name}")
-        if status in {"CREATE PUBLIC BOARD", "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED"}:
-            print(f"  CREATE THIS PUBLIC BOARD BEFORE POSTING")
+        if status == "LIVE STATUS NOT VERIFIED — CHECK MANUALLY":
+            print("  Confirm the board exists and is public in Pinterest before posting.")
+        elif status in {"CREATE PUBLIC BOARD", "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED"}:
+            print("  CREATE THIS PUBLIC BOARD BEFORE POSTING")
             print(f"  Suggested description: {board_description(name)}")
         for pin in rows:
             print(f"  - {pin.get('title') or '(untitled Pin)'}")
@@ -108,7 +119,9 @@ def main() -> int:
     for name, rows in sorted(draft_groups.items()):
         status, actual_name = board_match_status(name, boards)
         print(f"- {name}: {len(rows)} draft(s) [{status}]")
-        if status in {"CREATE PUBLIC BOARD", "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED"}:
+        if status == "LIVE STATUS NOT VERIFIED — CHECK MANUALLY":
+            print("  Confirm the board exists and is public in Pinterest before posting.")
+        elif status in {"CREATE PUBLIC BOARD", "PRIVATE BOARD ONLY — PUBLIC BOARD NEEDED"}:
             print(f"  Proposed description: {board_description(name)}")
 
     print("\nREAD-ONLY REPORT: no boards were created and no Pins or database rows were changed.")

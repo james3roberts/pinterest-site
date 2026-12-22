@@ -18,20 +18,23 @@ NICHE_TERMS = {
     "Beauty & Personal Care": {
         "beauty", "skincare", "skin", "makeup", "cosmetic", "hair", "shampoo",
         "serum", "fragrance", "perfume", "nail", "mascara", "lipstick", "moisturizer",
-        "sunscreen", "hairdryer", "curling", "straightener",
+        "sunscreen", "hairdryer", "curling", "straightener", "deodorant", "toothpaste",
+        "toothbrush", "razor", "razors", "shaver", "shavers", "floss", "mouthwash",
+        "soap", "bodywash", "hygiene", "toiletry", "toiletries", "comb", "hairbrush",
+        "nailclipper", "nailclippers", "cottonswabs", "cottonpads", "wipes",
     },
     "Fashion & Accessories": {
         "fashion", "clothing", "dress", "coat", "jacket", "boots", "shoes",
         "sneakers", "jersey", "jerseys", "handbag", "purse", "jewelry", "sunglasses", "jeans", "leggings",
-        "backpack", "wallet", "belt", "socks",
+        "backpack", "wallet", "belt", "socks", "keychain", "keychains",
     },
     "Home & Decor": {
         "home", "decor", "furniture", "bedding", "mattress", "curtain", "lamp",
-        "rug", "pillow", "patio", "sofa", "couch", "blanket", "comforter",
+        "rug", "pillow", "sofa", "couch", "blanket", "blankets", "comforter", "towel", "towels", "bathmat", "bathmats", "curtains", "wall",
     },
     "Kitchen & Appliances": {
         "kitchen", "coffee", "mixer", "blender", "fryer", "cookware", "pan",
-        "knife", "vacuum", "espresso", "airfryer", "keurig", "toaster", "cooktop",
+        "knife", "espresso", "airfryer", "keurig", "toaster", "cooktop",
         "pressurecooker", "airfryer",
     },
     "Pets": {
@@ -39,7 +42,7 @@ NICHE_TERMS = {
         "litter", "puppies", "kittens", "dogbed", "catbed", "dogfood", "catfood",
     },
     "Tools & Workwear": {
-        "tool", "drill", "saw", "gloves", "workwear", "workboot", "hardhat",
+        "drill", "saw", "workwear", "workboot", "hardhat",
         "vest", "safety", "heater", "measuring", "screwdriver", "impactdriver",
         "toolbox", "ladder",
     },
@@ -53,23 +56,63 @@ NICHE_TERMS = {
         "luggage", "travel", "running", "weights", "dumbbells", "rowing", "walking",
     },
     "Organization & Cleaning": {
-        "organizer", "storage", "cleaning", "mop", "shelf", "shelving", "container",
+        "organizer", "organizers", "storage", "cleaning", "mop", "shelf", "shelving", "container", "cable", "microfiber", "brush", "brushes", "shower",
         "label", "laundry", "vacuum", "declutter",
     },
-    "Toys & Gifts": {
-        "gift", "gifts", "toy", "toys", "boardgame", "puzzle", "craft", "hobby",
-        "lego", "doll", "stocking", "present",
+    "Baby & Kids": {
+        "baby", "babies", "stroller", "carseat", "diaper", "crib", "highchair",
+        "toddler", "child", "children", "kids", "toy", "toys", "monitor",
     },
     "Garden & Outdoor Living": {
         "garden", "gardening", "lawn", "grill", "bbq", "firepit", "planter",
-        "greenhouse", "patio", "mower", "trimmer", "sprinkler",
+        "greenhouse", "patio", "mower", "trimmer", "sprinkler", "seed", "seeds", "pot", "pots", "compost", "solar", "lights",
+    },
+    "Toys & Gifts": {
+        "gift", "gifts", "toy", "toys", "boardgame", "puzzle", "party",
+        "lego", "doll", "stocking", "present",
+    },
+    "Office & School": {
+        "office", "desk", "chair", "stationery", "notebook", "printer", "paper",
+        "pen", "pencil", "school", "supplies", "calculator", "filing", "organizer", "label", "labels",
+    },
+    "Automotive & Mobility": {
+        "car", "auto", "automotive", "vehicle", "tire", "tyre", "dashcam", "mount", "mounts",
+        "seatcover", "floor", "mat", "rack", "jump", "starter", "motorcycle",
+        "scooter", "ebike", "bicycle", "charger", "battery",
+    },
+    "Books & Learning": {
+        "book", "books", "textbook", "workbook", "learning", "educational",
+        "flashcards", "reading", "study", "course",
+    },
+    "Music & Instruments": {
+        "guitar", "piano", "drum", "microphone", "amplifier", "instrument",
+        "music", "ukulele", "violin", "keyboard", "speaker", "audio",
+    },
+    "Arts, Crafts & Hobbies": {
+        "craft", "hobby", "sewing", "crochet", "knitting", "paint", "canvas",
+        "beads", "resin", "scrapbook", "embroidery", "sticker", "stickers", " Cricut".strip().lower(),
+    },
+    "Sports & Recreation": {
+        "sports", "fitness", "exercise", "workout", "gym", "ball", "soccer",
+        "basketball", "football", "baseball", "tennis", "golf", "pickleball",
+        "fishing", "hunting", "camping", "hiking", "cycling", "kayak",
+    },
+    "Household & Cleaning": {
+        "cleaning", "vacuum", "mop", "detergent", "broom", "washer", "dryer",
+        "laundry", "steamer", "iron", "trash", "bin", "bins", "airpurifier",
+        "sponge", "sponges", "trashbag", "trashbags", "papertowel", "papertowels",
+        "dishsoap", "dishwasher", "toiletpaper", "tissue", "tissues", "foil", "wrap",
+    },
+    "Food & Drink Accessories": {
+        "coffee", "espresso", "tea", "water", "bottle", "tumbler", "food",
+        "storage", "lunchbox", "cooler", "thermos", "filter", "filters", "baking", "utensil", "utensils", "ice", "tray", "trays", "container", "containers", "bottle", "bottles", "towel", "towels",
     },
 }
 
 # Product nouns are deliberately narrower than category hints. "Winter", "home",
 # "skin", or "gaming" alone do not prove a specific purchasable product.
 PRODUCT_TERMS = {
-    "boots", "shoes", "sneakers", "jersey", "jerseys", "bed", "beds", "handbag", "purse", "jacket", "coat", "jeans",
+    "boots", "shoes", "sneakers", "jersey", "jerseys", "bed", "beds", "handbag", "purse", "jacket", "jackets", "coat", "coats", "jeans",
     "leggings", "socks", "wallet", "belt", "sunglasses", "dress", "gloves",
     "tent", "sleeping", "cooler", "lantern", "backpack", "snowboard", "skis",
     "shampoo", "serum", "perfume", "mascara", "lipstick", "moisturizer",
@@ -82,7 +125,30 @@ PRODUCT_TERMS = {
     "monitor", "keyboard", "mouse", "console", "camera", "charger", "smartwatch",
     "speaker", "projector", "router", "treadmill", "dumbbells", "weights",
     "organizer", "mop", "shelf", "container", "grill", "mower", "trimmer",
-    "sprinkler", "toy", "puzzle", "lego", "doll", "boardgame",
+    "sprinkler", "toy", "toys", "ball", "balls", "puzzle", "lego", "doll", "boardgame",
+    "stroller", "carseat", "diaper", "crib", "highchair", "monitor", "notebook", "tools",
+    "printer", "paper", "pen", "pencil", "calculator", "desk", "chair",
+    "dashcam", "seatcover", "tire", "tyre", "floor", "rack", "starter",
+    "motorcycle", "scooter", "ebike", "book", "books", "textbook", "workbook",
+    "flashcards", "guitar", "piano", "drum", "microphone", "amplifier",
+    "ukulele", "violin", "sewing", "crochet", "knitting", "canvas", "beads",
+    "resin", "scrapbook", "embroidery", "ball", "pickleball", "kayak",
+    "broom", "washer", "dryer", "steamer", "iron", "airpurifier", "thermos",
+    "bottle", "bottles", "tumbler", "lunchbox", "food",
+    "sticker", "stickers", "keychain", "keychains", "grip", "grips", "cable",
+    "cables", "cableorganizer", "organizers", "tool", "label", "labels", "party",
+    "decoration", "decorations", "accessory", "accessories", "towel", "towels",
+    "toiletry", "aquarium", "fish", "tank", "bird", "leashes", "mount", "mounts",
+    "battery", "batteries", "solar", "light", "lights", "seed", "seeds",
+    "plant", "pot", "pots", "compost", "waterfilter", "filter", "filters",
+    "baking", "utensil", "utensils", "ice", "tray", "trays", "brush", "brushes",
+    "microfiber", "cloth", "cloths", "shower", "bath", "bathmat", "bathmats",
+    "curtains", "wall", "furniture", "decor", "deodorant", "toothpaste",
+    "toothbrush", "razor", "razors", "shaver", "shavers", "floss", "mouthwash",
+    "soap", "bodywash", "hygiene", "toiletry", "toiletries", "comb", "hairbrush",
+    "nailclipper", "nailclippers", "cottonswabs", "cottonpads", "wipes", "sponge",
+    "sponges", "trashbag", "trashbags", "papertowel", "papertowels", "toiletpaper",
+    "tissue", "tissues", "dishsoap", "dishwasher", "foil", "wrap", "bag", "bags",
 }
 
 # Scores are independent dimensions. Affiliate fit stays zero until an actual
@@ -117,6 +183,210 @@ SEASONAL_WORDS = {
     "halloween", "easter", "valentines", "thanksgiving", "backtoschool",
 }
 
+
+
+
+def _numeric_value(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if isinstance(value, dict):
+        for key in ("value", "interest", "relative_interest", "score", "count"):
+            if isinstance(value.get(key), (int, float)):
+                return float(value[key])
+    return None
+
+
+def _trend_evidence(evidence: list[dict]) -> dict:
+    """Extract documented growth and within-series direction without mixing markets."""
+    growth_values = []
+    period_changes = []
+    accelerations = []
+    series_point_count = 0
+    growth_keys = {
+        "pct_growth_wow", "pct_growth_mom", "pct_growth_yoy", "pct_change_mom",
+        "percent_growth_wow", "percent_growth_mom", "percent_growth_yoy",
+    }
+
+    def collect_growth(node):
+        if not isinstance(node, dict):
+            return
+        for key, value in node.items():
+            if key in growth_keys and isinstance(value, (int, float)) and not isinstance(value, bool):
+                growth_values.append(max(-100.0, min(100.0, float(value))))
+            elif isinstance(value, dict):
+                collect_growth(value)
+
+    for entry in evidence:
+        if not isinstance(entry, dict):
+            continue
+        metadata = entry.get("metadata") or {}
+        if not isinstance(metadata, dict):
+            continue
+        # Category outbound-click momentum is scored in its own dimension
+        # below; exclude it here to avoid counting the same signal twice.
+        growth_metadata = dict(metadata)
+        metrics = growth_metadata.get("metrics")
+        if isinstance(metrics, dict):
+            metrics = dict(metrics)
+            outbound = metrics.get("OUTBOUND_CLICK")
+            if isinstance(outbound, dict):
+                outbound = dict(outbound)
+                outbound.pop("pct_change_mom", None)
+                metrics["OUTBOUND_CLICK"] = outbound
+            growth_metadata["metrics"] = metrics
+        highlights = growth_metadata.get("metrics_highlights")
+        if isinstance(highlights, dict):
+            highlights = dict(highlights)
+            outbound = highlights.get("outbound_clicks")
+            if isinstance(outbound, dict):
+                outbound = dict(outbound)
+                outbound.pop("pct_change_mom", None)
+                highlights["outbound_clicks"] = outbound
+            growth_metadata["metrics_highlights"] = highlights
+        collect_growth(growth_metadata)
+        raw_series = metadata.get("time_series")
+        points = []
+        if isinstance(raw_series, dict):
+            for key, value in sorted(raw_series.items(), key=lambda item: str(item[0])):
+                number = _numeric_value(value)
+                if number is not None:
+                    points.append((str(key), number))
+        elif isinstance(raw_series, list):
+            for index, value in enumerate(raw_series):
+                number = _numeric_value(value)
+                if number is not None:
+                    points.append((str(index), number))
+        # Calculate direction only inside one source series. Never compare the
+        # final point of one market's series with the first point of another.
+        if len(points) >= 2:
+            series_point_count += len(points)
+            changes = [
+                current[1] - previous[1]
+                for previous, current in zip(points, points[1:])
+            ]
+            period_changes.extend(changes)
+            accelerations.extend(
+                current - previous
+                for previous, current in zip(changes, changes[1:])
+            )
+
+    average_growth = sum(growth_values) / len(growth_values) if growth_values else None
+    average_period_change = (
+        sum(period_changes) / len(period_changes) if period_changes else None
+    )
+    average_acceleration = (
+        sum(accelerations) / len(accelerations) if accelerations else None
+    )
+    positive_ratio = (
+        sum(1 for change in period_changes if change > 0) / len(period_changes)
+        if period_changes else None
+    )
+    flat_series = bool(period_changes) and all(abs(change) <= 0.1 for change in period_changes)
+    consistency_score = (
+        0.0 if flat_series else
+        max(-10.0, min(10.0, (positive_ratio - 0.5) * 20))
+        if positive_ratio is not None else 0.0
+    )
+    growth_score = (
+        max(-10.0, min(10.0, average_growth * 0.10))
+        if average_growth is not None else 0.0
+    )
+    acceleration_score = (
+        max(-5.0, min(5.0, average_acceleration * 0.25))
+        if average_acceleration is not None else 0.0
+    )
+    trend_score = growth_score + consistency_score + acceleration_score
+
+    if period_changes:
+        if all(abs(change) <= 0.1 for change in period_changes):
+            direction = "stable"
+        elif positive_ratio is not None and positive_ratio >= 0.60:
+            direction = "rising"
+        elif positive_ratio is not None and positive_ratio <= 0.40:
+            direction = "declining"
+        else:
+            direction = "mixed"
+    elif average_growth is not None and average_growth > 0:
+        direction = "rising"
+    elif average_growth is not None and average_growth < 0:
+        direction = "declining"
+    elif average_growth is not None:
+        direction = "stable"
+    else:
+        direction = "insufficient history"
+
+    if average_acceleration is None:
+        acceleration_direction = "insufficient history"
+    elif average_acceleration > 0.1:
+        acceleration_direction = "accelerating"
+    elif average_acceleration < -0.1:
+        acceleration_direction = "decelerating"
+    else:
+        acceleration_direction = "steady"
+
+    return {
+        "trend_growth_score": round(growth_score, 2),
+        "trend_consistency_score": round(consistency_score, 2),
+        "trend_acceleration_score": round(acceleration_score, 2),
+        "trend_score_adjustment": round(trend_score, 2),
+        "average_observed_growth_pct": round(average_growth, 2) if average_growth is not None else None,
+        "average_period_change": round(average_period_change, 3) if average_period_change is not None else None,
+        "average_observed_acceleration": round(average_acceleration, 3) if average_acceleration is not None else None,
+        "positive_period_ratio": round(positive_ratio, 3) if positive_ratio is not None else None,
+        "trend_series_points": series_point_count,
+        "trend_direction": direction,
+        "trend_acceleration": acceleration_direction,
+    }
+
+
+
+def _pinterest_outbound_click_evidence(evidence: list[dict]) -> dict:
+    """Extract category-level Pinterest momentum, never JRC Pin-level clicks.
+
+    Qualified related searches carry the parent category's aggregate metrics
+    under category_metrics and are the records attached to product opportunities.
+    """
+    changes = []
+    for entry in evidence:
+        if not isinstance(entry, dict):
+            continue
+        metadata = entry.get("metadata") or {}
+        if not isinstance(metadata, dict):
+            continue
+        record_type = metadata.get("record_type")
+        source = entry.get("source")
+        if record_type == "pinterest_shopping_category":
+            if source != "Pinterest Shopping Categories API":
+                continue
+            metric_sets = [metadata.get("metrics"), metadata.get("metrics_highlights")]
+        elif record_type == "pinterest_category_related_search":
+            if source != "Pinterest Trends API":
+                continue
+            metric_sets = [metadata.get("category_metrics"), metadata.get("metrics_highlights")]
+        else:
+            continue
+        value = None
+        for metrics in metric_sets:
+            if not isinstance(metrics, dict):
+                continue
+            outbound = metrics.get("OUTBOUND_CLICK") or metrics.get("outbound_clicks") or {}
+            if isinstance(outbound, dict):
+                value = outbound.get("pct_change_mom")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                break
+            value = None
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            changes.append(max(-100.0, min(100.0, float(value))))
+
+    average = sum(changes) / len(changes) if changes else None
+    # Keep this a modest ranking nudge: Pinterest category clicks are not
+    # product-specific clicks, conversions, or proof of sales.
+    score = max(-5.0, min(5.0, average * 0.05)) if average is not None else 0.0
+    return {
+        "pinterest_category_outbound_click_mom_pct": round(average, 2) if average is not None else None,
+        "pinterest_outbound_click_evidence_count": len(changes),
+        "pinterest_outbound_click_score": round(score, 2),
+    }
 
 
 def score_with_evidence(
@@ -159,7 +429,15 @@ def score_with_evidence(
         freshness_score = 20 if latest_age_days <= 7 else 12 if latest_age_days <= 30 else 5 if latest_age_days <= 90 else 0
     evidence_quality = min(100, diversity_score + freshness_score)
     prior_quality = float(updated.get("evidence_quality_score", 20))
-    adjusted = round(float(base_score) + (evidence_quality - prior_quality) * 0.10, 1)
+    trend = _trend_evidence(evidence)
+    outbound_clicks = _pinterest_outbound_click_evidence(evidence)
+    adjusted = round(max(0, min(100,
+        float(base_score) + (evidence_quality - prior_quality) * 0.10
+        + trend["trend_score_adjustment"]
+        + outbound_clicks["pinterest_outbound_click_score"]
+    )), 1)
+    updated.update(trend)
+    updated.update(outbound_clicks)
     updated["evidence_quality_score"] = evidence_quality
     updated["distinct_source_types"] = len(sources)
     updated["evidence_freshness_score"] = freshness_score
@@ -172,6 +450,70 @@ def score_with_evidence(
     ).strip()
     return adjusted, updated
 
+
+
+def qualify_trend_led_market(
+    source: str,
+    metadata: dict,
+    explanation: dict,
+    niche: str | None,
+) -> tuple[str | None, dict]:
+    """Promote product-category trend evidence without requiring 'best/buy' wording.
+
+    Pinterest shopping-category rankings are already commercial-context signals.
+    Pinterest trend keywords qualify only when they identify a recognizable
+    product in a known consumer category. Growth size is evidence, not a hard
+    threshold: repeated observations and direction are evaluated separately.
+    """
+    if niche:
+        return niche, explanation
+
+    categories = explanation.get("matched_categories") or []
+    products = explanation.get("product_terms") or []
+    if explanation.get("context_flags") or explanation.get("context_phrases"):
+        return None, explanation
+    record_type = str((metadata or {}).get("record_type") or "")
+    source = str(source or "")
+
+    category_signal = (
+        source == "Pinterest Shopping Categories API"
+        and record_type == "pinterest_shopping_category"
+        and bool(categories)
+    )
+    product_trend_signal = (
+        source == "Pinterest Trends API"
+        and record_type in {
+            "pinterest_category_related_search",
+            "pinterest_featured_related_search",
+            "pinterest_trending_keyword",
+        }
+        and bool(categories)
+        and bool(products)
+    )
+    google_product_trend_signal = (
+        source == "Google Trends RSS"
+        and bool(categories)
+        and bool(products)
+    )
+    if not (category_signal or product_trend_signal or google_product_trend_signal):
+        return None, explanation
+
+    updated = dict(explanation)
+    updated["qualified"] = True
+    updated["qualification_mode"] = "trend_led_market_watch"
+    updated["qualification_reason"] = (
+        "Recognized Pinterest shopping category; monitor its engagement, outbound-click, "
+        "save, and historical direction signals without requiring buyer-intent wording."
+        if category_signal else
+        "Recognizable consumer product in a Google or Pinterest trend signal; "
+        "retain it as an early market lead even without explicit 'best' or 'buy' wording."
+    )
+    updated["limitations"] = (
+        str(updated.get("limitations") or "")
+        + " Trend-led qualification is a research watchlist decision, not proof of product sales, "
+        "conversion, or affiliate eligibility."
+    ).strip()
+    return str(categories[0]), updated
 
 def score_term(term: str) -> tuple[float, str, dict, str | None]:
     """Return (commercial score, opportunity type, explanation, qualified niche)."""

@@ -182,13 +182,181 @@ def _generic_art(draw, p):
     draw.line((330, 835, 430, 835), fill=p["panel"], width=18)
 
 
+def _garden_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((345, 820, 655, 965), radius=24, fill=accent)
+    draw.polygon([(345, 850), (655, 850), (610, 965), (390, 965)], fill=soft)
+    draw.line((500, 835, 500, 650), fill=ink, width=18)
+    for box, start, end in [
+        ((330, 625, 500, 780), 210, 35), ((500, 625, 670, 780), 145, 325),
+        ((385, 700, 545, 835), 210, 30), ((455, 700, 615, 835), 150, 330),
+    ]:
+        draw.ellipse(box, fill=accent, outline=ink, width=8)
+    draw.ellipse((465, 615, 535, 685), fill=soft, outline=ink, width=6)
+
+
+def _automotive_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((190, 770, 810, 910), radius=58, fill=accent)
+    draw.polygon([(300, 770), (390, 635), (645, 635), (735, 770)], fill=soft, outline=ink)
+    draw.line((500, 640, 500, 770), fill=ink, width=10)
+    draw.line((380, 780, 620, 780), fill=ink, width=8)
+    for x in (320, 680):
+        draw.ellipse((260 + (x-320), 850, 380 + (x-320), 970), fill=ink)
+        draw.ellipse((292 + (x-320), 882, 348 + (x-320), 938), fill=p["panel"])
+    draw.rounded_rectangle((210, 805, 280, 850), radius=15, fill=p["panel"])
+    draw.rounded_rectangle((720, 805, 790, 850), radius=15, fill=p["panel"])
+
+
+def _baby_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.line((315, 670, 405, 910, 720, 910), fill=ink, width=22)
+    draw.line((405, 910, 330, 965), fill=ink, width=18)
+    draw.line((720, 910, 770, 965), fill=ink, width=18)
+    draw.rounded_rectangle((365, 625, 700, 825), radius=65, fill=accent, outline=ink, width=12)
+    draw.arc((370, 545, 690, 850), start=185, end=355, fill=ink, width=18)
+    draw.ellipse((360, 875, 455, 970), fill=ink)
+    draw.ellipse((675, 875, 770, 970), fill=ink)
+    draw.rounded_rectangle((420, 700, 645, 790), radius=35, fill=soft)
+
+
+def _office_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((250, 625, 750, 895), radius=30, fill=ink)
+    draw.rounded_rectangle((280, 655, 720, 850), radius=18, fill=soft)
+    draw.line((500, 895, 500, 940), fill=ink, width=24)
+    draw.polygon([(330, 955), (670, 955), (720, 985), (280, 985)], fill=accent)
+    draw.rounded_rectangle((365, 710, 635, 790), radius=12, fill=p["panel"])
+    draw.line((400, 735, 600, 735), fill=accent, width=9)
+    draw.line((400, 765, 555, 765), fill=ink, width=7)
+    draw.line((760, 610, 820, 770), fill=accent, width=18)
+    draw.polygon([(750, 585), (790, 595), (765, 635)], fill=ink)
+
+
+def _sports_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.ellipse((285, 600, 715, 970), fill=accent, outline=ink, width=16)
+    draw.arc((300, 615, 700, 955), start=65, end=245, fill=soft, width=18)
+    draw.arc((300, 615, 700, 955), start=245, end=65, fill=soft, width=18)
+    draw.arc((350, 625, 650, 945), start=0, end=180, fill=ink, width=12)
+    draw.arc((350, 625, 650, 945), start=180, end=360, fill=ink, width=12)
+    draw.line((500, 615, 500, 955), fill=ink, width=10)
+
+
+def _craft_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.ellipse((285, 650, 620, 970), fill=accent, outline=ink, width=12)
+    for inset in (35, 75, 115):
+        draw.arc((285+inset, 650+inset, 620-inset, 970-inset), 0, 300, fill=soft, width=12)
+    draw.line((650, 690, 800, 900), fill=ink, width=24)
+    draw.line((800, 690, 650, 900), fill=accent, width=24)
+    draw.ellipse((625, 660, 685, 720), outline=ink, width=12)
+    draw.ellipse((765, 660, 825, 720), outline=ink, width=12)
+
+
+def _cleaning_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((345, 650, 615, 955), radius=38, fill=accent, outline=ink, width=10)
+    draw.rounded_rectangle((405, 585, 555, 675), radius=22, fill=ink)
+    draw.line((480, 585, 480, 535), fill=ink, width=22)
+    draw.line((480, 545, 610, 545), fill=ink, width=22)
+    draw.rounded_rectangle((390, 760, 570, 850), radius=20, fill=soft)
+    draw.line((700, 700, 820, 940), fill=ink, width=28)
+    draw.rounded_rectangle((665, 660, 760, 730), radius=20, fill=accent)
+
+
+def _personal_care_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    # Editorial still-life: a toothpaste tube, toothbrush, and grooming bottle.
+    draw.rounded_rectangle((300, 690, 485, 960), radius=32, fill=soft, outline=ink, width=10)
+    draw.polygon([(300, 690), (485, 690), (465, 625), (320, 625)], fill=accent, outline=ink)
+    draw.rounded_rectangle((350, 590, 435, 635), radius=12, fill=ink)
+    draw.rounded_rectangle((520, 770, 760, 825), radius=24, fill=accent, outline=ink, width=8)
+    draw.line((560, 785, 560, 810), fill=p["panel"], width=8)
+    draw.line((600, 785, 600, 810), fill=p["panel"], width=8)
+    draw.line((640, 785, 640, 810), fill=p["panel"], width=8)
+    draw.line((760, 798, 820, 798), fill=ink, width=14)
+    draw.rounded_rectangle((585, 620, 735, 760), radius=24, fill=p["panel"], outline=ink, width=8)
+    draw.rectangle((625, 580, 695, 625), fill=ink)
+
+
+def _household_essentials_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    # Editorial still-life: paper roll, folded towel, sponge, and storage bag.
+    draw.rounded_rectangle((285, 700, 475, 940), radius=28, fill=p["panel"], outline=ink, width=10)
+    draw.ellipse((325, 675, 435, 745), fill=soft, outline=ink, width=8)
+    draw.ellipse((355, 695, 405, 725), fill=p["paper"], outline=ink, width=6)
+    draw.rounded_rectangle((520, 790, 785, 930), radius=24, fill=accent, outline=ink, width=8)
+    for y in (830, 870):
+        draw.line((555, y, 750, y), fill=soft, width=8)
+    draw.rounded_rectangle((540, 610, 700, 745), radius=28, fill=soft, outline=ink, width=8)
+    draw.line((570, 650, 670, 650), fill=ink, width=7)
+    draw.line((570, 685, 670, 685), fill=ink, width=7)
+    draw.polygon([(735, 635), (820, 660), (800, 760), (715, 735)], fill=p["panel"], outline=ink)
+
+
+def _music_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.ellipse((330, 745, 610, 990), fill=accent, outline=ink, width=12)
+    draw.ellipse((430, 690, 690, 910), fill=soft, outline=ink, width=12)
+    draw.polygon([(500, 760), (570, 560), (630, 575), (600, 800)], fill=ink)
+    draw.rounded_rectangle((565, 535, 690, 600), radius=18, fill=accent, outline=ink, width=8)
+    draw.ellipse((470, 810, 540, 880), fill=ink)
+    for x in (590, 610, 630):
+        draw.line((x, 570, x-45, 850), fill=p["panel"], width=4)
+
+
+def _camping_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.polygon([(190, 930), (500, 620), (810, 930)], fill=accent, outline=ink)
+    draw.polygon([(500, 620), (810, 930), (500, 930)], fill=soft, outline=ink)
+    draw.line((500, 620, 500, 935), fill=ink, width=12)
+    draw.polygon([(440, 930), (500, 785), (565, 930)], fill=p["panel"])
+    draw.line((220, 950, 780, 950), fill=ink, width=10)
+    draw.ellipse((730, 625, 810, 705), fill=soft, outline=ink, width=8)
+
+
+def _beauty_art(draw, p):
+    ink, accent, soft = p["ink"], p["accent"], p["soft"]
+    draw.rounded_rectangle((360, 670, 640, 960), radius=42, fill=accent, outline=ink, width=10)
+    draw.rounded_rectangle((425, 600, 575, 690), radius=18, fill=ink)
+    draw.rounded_rectangle((405, 770, 595, 860), radius=18, fill=soft)
+    draw.ellipse((465, 795, 535, 865), outline=ink, width=8)
+    draw.rounded_rectangle((675, 700, 790, 950), radius=32, fill=p["panel"], outline=ink, width=8)
+    draw.rectangle((710, 655, 755, 705), fill=accent)
+
+
 def _illustration(draw, title: str, p, variant: int):
     value = title.casefold()
     if any(w in value for w in ("gift", "gifts", "present", "stocking")):
         fn = _gift_art
-    elif any(w in value for w in ("dog", "cat", "pet", "puppy", "kitten")):
+    elif any(w in value for w in ("dog", "cat", "pet", "puppy", "kitten", "aquarium", "bird")):
         fn = _pet_art
-    elif any(w in value for w in ("bag", "backpack", "luggage", "organizer")):
+    elif any(w in value for w in ("garden", "gardening", "plant", "patio", "lawn", "seed", "planter")):
+        fn = _garden_art
+    elif any(w in value for w in ("automotive", "car accessory", "car accessories", "dashcam", "vehicle", "motorcycle", "tire")):
+        fn = _automotive_art
+    elif any(w in value for w in ("baby", "stroller", "diaper", "crib", "toddler", "kids")):
+        fn = _baby_art
+    elif any(w in value for w in ("office", "school", "stationery", "notebook", "calculator", "desk", "pen")):
+        fn = _office_art
+    elif any(w in value for w in ("sports", "soccer", "basketball", "tennis", "golf", "pickleball", "fitness", "gym", "workout")):
+        fn = _sports_art
+    elif any(w in value for w in ("craft", "sewing", "crochet", "knitting", "beads", "stickers", "scrapbook")):
+        fn = _craft_art
+    elif any(w in value for w in ("cleaning", "laundry", "vacuum", "mop", "broom", "detergent", "microfiber")):
+        fn = _cleaning_art
+    elif any(w in value for w in ("guitar", "piano", "drum", "instrument", "music", "ukulele")):
+        fn = _music_art
+    elif any(w in value for w in ("camping", "tent", "sleeping bag", "hiking", "fishing", "kayak")):
+        fn = _camping_art
+    elif any(w in value for w in ("toothpaste", "toothbrush", "oral care", "dental care", "deodorant", "razor", "shaving", "toiletries", "personal hygiene", "body wash", "mouthwash", "floss")):
+        fn = _personal_care_art
+    elif any(w in value for w in ("paper towel", "paper towels", "toilet paper", "tissues", "trash bag", "trash bags", "garbage bag", "sponge", "sponges", "dish soap", "household consumables")):
+        fn = _household_essentials_art
+    elif any(w in value for w in ("beauty", "skincare", "makeup", "hair care", "shampoo", "serum", "cosmetic")):
+        fn = _beauty_art
+    elif any(w in value for w in ("bag", "backpack", "luggage", "organizer", "travel")):
         fn = _bag_art
     elif any(w in value for w in ("shoe", "shoes", "boot", "sneaker")):
         fn = _shoe_art
@@ -222,12 +390,12 @@ def render_pin_png(title: str, angle: str, variant: int = 0, photo_bytes: bytes 
     draw.rectangle((0, 0, W, 14), fill=p["accent"])
     draw.ellipse((70, 57, 116, 103), fill=p["ink"])
     draw.line((82, 80, 92, 90, 105, 68), fill=p["panel"], width=5)
-    draw.text((135, 61), "JRC GEAR GUIDE", font=_font(25, bold=True), fill=p["ink"])
-    draw.text((730, 67), "FIELD NOTES  /  01", font=_font(16, bold=True), fill=p["muted"])
+    draw.text((135, 61), "JRC FINDS", font=_font(25, bold=True), fill=p["ink"])
+    draw.text((730, 67), "MARKET WATCH  /  01", font=_font(16, bold=True), fill=p["muted"])
     draw.line((70, 125, 930, 125), fill=(218, 213, 203), width=2)
 
     display = _headline(title)
-    eyebrow = re.sub(r"\s+", " ", str(angle or "BUYING GUIDE")).strip().upper()[:34]
+    eyebrow = re.sub(r"\s+", " ", str(angle or "QUICK REFERENCE")).strip().upper()[:34]
     draw.text((76, 165), eyebrow, font=_font(21, bold=True), fill=p["accent"])
 
     title_face = None

@@ -2,16 +2,17 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import ProtectedRoute from "./components/ProtectedRoute";
 import SiteLayout from "./components/SiteLayout";
 import Home from "./pages/Home";
+import Boards from "./pages/Boards";
 import Privacy from "./pages/Privacy";
-import Guides from "./pages/Guides";
-import Guide from "./pages/Guide";
 import Login from "./pages/Admin/Login";
 import Dashboard from "./pages/Admin/Dashboard";
 import MobileDashboard from "./pages/Admin/MobileDashboard";
-import Articles from "./pages/Admin/Articles";
 import Agent from "./pages/Admin/Agent";
-import ProductScout from "./pages/Admin/ProductScout";
 import PinReview from "./pages/Admin/PinReview";
+import AdminBoards from "./pages/Admin/Boards";
+import Articles from "./pages/Admin/Articles";
+import Guides from "./pages/Guides";
+import Guide from "./pages/Guide";
 
 function App() {
   return (
@@ -19,6 +20,8 @@ function App() {
       {/* Public site */}
       <Route element={<SiteLayout />}>
         <Route path="/" element={<Home />} />
+        <Route path="/boards" element={<Boards />} />
+        <Route path="/boards/:slug" element={<Boards />} />
         <Route path="/guides" element={<Guides />} />
         <Route path="/guides/:slug" element={<Guide />} />
         <Route path="/privacy" element={<Privacy />} />
@@ -51,6 +54,22 @@ function App() {
         }
       />
       <Route
+        path="/admin/boards"
+        element={
+          <ProtectedRoute>
+            <AdminBoards />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/articles"
+        element={<ProtectedRoute><Articles /></ProtectedRoute>}
+      />
+      <Route
+        path="/admin/articles/:id"
+        element={<ProtectedRoute><Articles /></ProtectedRoute>}
+      />
+      <Route
         path="/admin/pins"
         element={
           <ProtectedRoute>
@@ -58,30 +77,8 @@ function App() {
           </ProtectedRoute>
         }
       />
-      <Route
-        path="/admin/product-scout"
-        element={
-          <ProtectedRoute>
-            <ProductScout />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin/articles"
-        element={
-          <ProtectedRoute>
-            <Articles />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin/articles/:id"
-        element={
-          <ProtectedRoute>
-            <Articles />
-          </ProtectedRoute>
-        }
-      />
+      {/* Product scouting is intentionally paused until the affiliate stage. */}
+      <Route path="/admin/product-scout" element={<Navigate to="/admin/agent" replace />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

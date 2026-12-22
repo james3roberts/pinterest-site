@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import { matchesPublishedGuideDestination, validatePinForApproval } from "../../lib/pinApproval";
+import { validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, KNOWN_EXISTING_BOARDS, boardDescriptionForName, boardForTopic } from "../../lib/boardStrategy";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, extractPinterestPinId, isInformationalPin } from "../../lib/manualPin";
-import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedOriginalArtworkProvenance, hasVerifiedPhotoProvenance, isInformationalPin, requiresDestinationConfirmation } from "../../lib/manualPin";
+import { buildManualPinAnalyticsMetrics, latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
+  const [approvedImageAssetUrls, setApprovedImageAssetUrls] = useState(() => new Set());
+  const [registeredBoards, setRegisteredBoards] = useState([]);
   const [forms, setForms] = useState({});
   const [destinationConfirmed, setDestinationConfirmed] = useState({});
   const [loading, setLoading] = useState(true);
@@ -18,25 +20,25 @@ export default function PinReview() {
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectCategory, setRejectCategory] = useState("Graphic or layout is not good enough");
   const [rejectNotes, setRejectNotes] = useState("");
-  const [articlesById, setArticlesById] = useState({});
   const [feedbackWindow, setFeedbackWindow] = useState(30);
   const [reconcilePinId, setReconcilePinId] = useState("");
   const [manualPinUrls, setManualPinUrls] = useState({});
   const [copyNotice, setCopyNotice] = useState("");
   const [manualPackageEdits, setManualPackageEdits] = useState({});
-  const [touchStartX, setTouchStartX] = useState(null);
   const [topicSuggestion, setTopicSuggestion] = useState("");
   const [suggestionBusy, setSuggestionBusy] = useState(false);
   const [analyticsRows, setAnalyticsRows] = useState([]);
   const [analyticsError, setAnalyticsError] = useState("");
   const [analyticsSyncBusy, setAnalyticsSyncBusy] = useState(false);
+  const [manualAnalyticsInputs, setManualAnalyticsInputs] = useState({});
+  const [manualAnalyticsBusy, setManualAnalyticsBusy] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
     const since = new Date(Date.now() - feedbackWindow * 24 * 60 * 60 * 1000).toISOString();
     const [historyResult, feedbackResult, analyticsResult] = await Promise.all([
       supabase.from("pinterest_pins")
-        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,board_name,opportunity_id,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
         .in("status", ["queued", "publishing", "publish_failed", "publish_unknown", "published", "manual_published"])
         .order("created_at", { ascending: false }).limit(100),
       supabase.from("agent_decision_feedback")
@@ -58,7 +60,7 @@ export default function PinReview() {
     const reviewPins = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error: reviewError } = await supabase.from("pinterest_pins")
-        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,article_id,board_name,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
+        .select("id,title,description,image_url,destination_url,status,created_at,creative_angle,keywords,pin_type,board_name,opportunity_id,pinterest_board_id,pinterest_pin_id,publish_error,published_at,pinterest_url,publish_environment,publish_access_tier,manual_published_at,manual_upload_copied_at,manual_pinterest_url,planned_publish_date,daily_slot,daily_slot_position")
         .in("status", ["draft", "ready"])
         .order("created_at", { ascending: true })
         .range(offset, offset + 499);
@@ -73,20 +75,72 @@ export default function PinReview() {
     }
 
     const nextPins = [...reviewPins, ...(historyResult.data || [])];
-    setPins(nextPins);
+    const imageUrls = [...new Set(nextPins.map((pin) => String(pin.image_url || "").trim()).filter(Boolean))];
+    const verifiedPhotoUrls = new Set();
+    const verifiedArtworkUrls = new Set();
+    let photoProvenanceError = null;
+    for (let offset = 0; offset < imageUrls.length; offset += 200) {
+      const { data, error: mediaError } = await supabase.from("media_assets")
+        .select("public_url,alt_text")
+        .eq("bucket", "jrc-pins")
+        .in("public_url", imageUrls.slice(offset, offset + 200));
+      if (mediaError) {
+        photoProvenanceError = mediaError;
+        break;
+      }
+      for (const asset of data || []) {
+        if (asset.public_url && hasVerifiedPhotoProvenance(asset.alt_text)) verifiedPhotoUrls.add(asset.public_url);
+        if (asset.public_url && hasVerifiedOriginalArtworkProvenance(asset.alt_text)) verifiedArtworkUrls.add(asset.public_url);
+      }
+    }
+    // Fail closed if provenance cannot be checked. An HTTPS URL alone does not
+    // prove that a Pin uses a licensed photograph rather than legacy vector art.
+    const approvedImageUrls = new Set([...verifiedPhotoUrls, ...verifiedArtworkUrls]);
+    setApprovedImageAssetUrls(photoProvenanceError ? new Set() : approvedImageUrls);
+    setPins(nextPins.map((pin) => ({
+      ...pin,
+      photo_verified: !photoProvenanceError && verifiedPhotoUrls.has(String(pin.image_url || "").trim()),
+      artwork_verified: !photoProvenanceError && verifiedArtworkUrls.has(String(pin.image_url || "").trim()),
+      image_verified: !photoProvenanceError && approvedImageUrls.has(String(pin.image_url || "").trim()),
+    })));
+    if (photoProvenanceError) {
+      setError((current) => current || "Photo provenance could not be verified. Pin approval and manual publishing are disabled until the photo library can be checked.");
+    }
     setFeedback(feedbackResult.data || []);
     setAnalyticsRows(analyticsResult.error ? [] : (analyticsResult.data || []));
     setAnalyticsError(analyticsResult.error?.message || "");
-    const articleIds = [...new Set(nextPins.map((pin) => pin.article_id).filter(Boolean))];
-    if (articleIds.length) {
-      const { data: articleRows, error: articleError } = await supabase
-        .from("articles").select("id,status,slug").in("id", articleIds);
-      if (articleError) setError(articleError.message);
-      else setArticlesById(Object.fromEntries((articleRows || []).map((article) => [article.id, article])));
-    } else setArticlesById({});
+    const { data: boardRows, error: boardError } = await supabase
+      .from("agent_board_settings")
+      .select("board_name")
+      .eq("is_active", true)
+      .order("board_name", { ascending: true });
+    if (boardError) setError((current) => current || boardError.message);
+    else setRegisteredBoards((boardRows || []).map((row) => row.board_name));
     setLoading(false);
   }, [feedbackWindow]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    let refreshTimer;
+    const scheduleRefresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => load(), 350);
+    };
+    const channel = supabase.channel("jrc-finds-admin-pin-review")
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "pinterest_pins",
+      }, scheduleRefresh)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_decision_feedback",
+      }, scheduleRefresh)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "agent_board_settings",
+      }, scheduleRefresh)
+      .subscribe();
+    return () => {
+      window.clearTimeout(refreshTimer);
+      supabase.removeChannel(channel);
+    };
+  }, [load]);
 
   const analyticsSummary = summarizePinterestPinAnalytics(analyticsRows);
   const analyticsPins = latestPinterestPinAnalytics(analyticsRows)
@@ -94,6 +148,7 @@ export default function PinReview() {
       ...row,
       pin: pins.find((pin) => pin.id === row.pin_id),
       metrics: readPinterestPinMetrics(row.metrics),
+      source: row.metrics?.jrc_source === "manual" ? "Manual entry" : "Pinterest API",
     }))
     .sort((a, b) => b.metrics.outboundClicks - a.metrics.outboundClicks);
 
@@ -108,6 +163,73 @@ export default function PinReview() {
     if (taskError) setError("Could not queue Pinterest analytics refresh: " + taskError.message);
     else setNotice("Pinterest analytics refresh queued. New numbers will appear after the worker finishes.");
     setAnalyticsSyncBusy(false);
+  }
+
+  function manualAnalyticsValue(pin, field) {
+    const current = manualAnalyticsInputs[pin.id] || {};
+    if (current[field] !== undefined) return current[field];
+    if (field === "period_start") return new Date(Date.now() - 89 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (field === "period_end") return new Date().toISOString().slice(0, 10);
+    return "0";
+  }
+
+  function changeManualAnalytics(pin, field, value) {
+    setManualAnalyticsInputs((current) => ({
+      ...current,
+      [pin.id]: { ...(current[pin.id] || {}), [field]: value },
+    }));
+  }
+
+  async function queueManualAnalytics(pin) {
+    if (!pin.pinterest_pin_id || !["published", "manual_published"].includes(pin.status)) {
+      setError("Only a recorded published Pin with its Pinterest Pin ID can receive manual analytics.");
+      return;
+    }
+    const values = {
+      impressions: Number(manualAnalyticsValue(pin, "impressions")),
+      saves: Number(manualAnalyticsValue(pin, "saves")),
+      outboundClicks: Number(manualAnalyticsValue(pin, "outbound_clicks")),
+      pinClicks: Number(manualAnalyticsValue(pin, "pin_clicks")),
+    };
+    try {
+      const metrics = buildManualPinAnalyticsMetrics(values);
+      const normalizedMetrics = metrics.all.summary_metrics;
+      const period_start = manualAnalyticsValue(pin, "period_start");
+      const period_end = manualAnalyticsValue(pin, "period_end");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(period_start) || !/^\d{4}-\d{2}-\d{2}$/.test(period_end) || period_end < period_start) {
+        throw new Error("Choose a valid date range with an end date on or after the start date.");
+      }
+      const { data: existingSnapshot, error: snapshotLookupError } = await supabase.from("pinterest_pin_analytics")
+        .select("id,metrics").eq("pin_id", pin.id)
+        .eq("period_start", period_start).eq("period_end", period_end).maybeSingle();
+      if (snapshotLookupError) throw new Error("Could not check for an existing analytics snapshot: " + snapshotLookupError.message);
+      if (existingSnapshot && existingSnapshot.metrics?.jrc_source !== "manual") {
+        throw new Error("Pinterest API metrics already exist for this date range. Choose a different range to preserve them.");
+      }
+      setManualAnalyticsBusy(pin.id); setError(""); setNotice("");
+      const { error: taskError } = await supabase.from("agent_tasks").insert({
+        task_type: "manual_pin_analytics",
+        status: "pending",
+        input: {
+          pin_id: pin.id,
+          pinterest_pin_id: pin.pinterest_pin_id,
+          period_start,
+          period_end,
+          metrics: {
+            impressions: normalizedMetrics.IMPRESSION,
+            saves: normalizedMetrics.SAVE,
+            outbound_clicks: normalizedMetrics.OUTBOUND_CLICK,
+            pin_clicks: normalizedMetrics.PIN_CLICK,
+          },
+          requested_from: "admin_manual_analytics_entry",
+        },
+      });
+      if (taskError) setError("Could not queue manual analytics: " + taskError.message);
+      else setNotice("Manual analytics entry queued. After the worker processes it, use Refresh queue to load the saved metrics.");
+    } catch (validationError) {
+      setError(validationError.message);
+    }
+    setManualAnalyticsBusy("");
   }
 
   async function submitTopicSuggestion() {
@@ -157,45 +279,30 @@ export default function PinReview() {
   }
   function suggestedBoardForPin(pin) {
     const primary = boardForTopic(value(pin, "title"));
-    if (primary !== "Everyday Buying Guides" && primary !== "Gift Ideas") return primary;
+    if (primary !== "Everyday Finds" && primary !== "Gift Ideas") return primary;
     const supportingContext = [
       value(pin, "description"),
       pin.creative_angle || "",
       Array.isArray(pin.keywords) ? pin.keywords.join(" ") : "",
     ].filter(Boolean).join(" ");
     const secondary = boardForTopic(supportingContext);
-    if (secondary !== "Everyday Buying Guides" && secondary !== "Gift Ideas") return secondary;
+    if (secondary !== "Everyday Finds" && secondary !== "Gift Ideas") return secondary;
     return primary;
   }
   function boardForPin(pin) {
     return value(pin, "board_name") || suggestedBoardForPin(pin);
   }
-  async function save(pin, ready = false, approvalFromYes = false) {
+  async function save(pin, ready = false) {
     const title = value(pin, "title").trim();
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
-    if (ready && pin.article_id) {
-      const linkedArticle = articlesById[pin.article_id];
-      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
-      if (!linkedArticle || linkedArticle.status !== "published") {
-        setError("This Pin points to a JRC guide that is not published yet. Publish and verify the guide before approving the Pin.");
-        return;
-      }
-      if (!publicBase) {
-        setError("The public site URL is not configured. Set VITE_PUBLIC_SITE_URL before approving a Pin linked to a JRC guide.");
-        return;
-      }
-      if (!matchesPublishedGuideDestination({ destinationUrl: destination_url, publicBase, slug: linkedArticle.slug })) {
-        const expectedDestination = `${publicBase}/guides/${linkedArticle.slug}`;
-        setError("The destination does not match the published JRC guide URL. Update it to: " + expectedDestination);
-        return;
-      }
-    }
     if (ready) {
       const validationErrors = validatePinForApproval({
         title, description, imageUrl: image_url, destinationUrl: destination_url,
         informational: isInformationalPin(pin),
+        photoVerified: pin.photo_verified === true,
+        artworkVerified: pin.artwork_verified === true || approvedImageAssetUrls.has(image_url),
       });
       if (validationErrors.length) {
         setError(validationErrors.join(" "));
@@ -205,8 +312,8 @@ export default function PinReview() {
       setError("Every Pin needs a title and description.");
       return;
     }
-    const needsDestinationConfirmation = !isInformationalPin(pin) || Boolean(destination_url);
-    if (ready && needsDestinationConfirmation && !destinationConfirmed[pin.id] && !approvalFromYes) {
+    const needsDestinationConfirmation = requiresDestinationConfirmation(pin, destination_url);
+    if (ready && needsDestinationConfirmation && !destinationConfirmed[pin.id]) {
       setError("Please confirm that you checked the destination. A normal retailer link is allowed before affiliate approval; use affiliate links only after the program authorizes them.");
       return;
     }
@@ -265,10 +372,15 @@ export default function PinReview() {
   }
 
   async function markManualPackageCopied(pin) {
-    const { error: copyError } = await supabase.from("pinterest_pins")
+    if (!approvedImageAssetUrls.has(String(pin.image_url || "").trim())) {
+      setError("This Pin does not have verified JRC artwork or licensed-photo provenance. It cannot be copied for publishing.");
+      return;
+    }
+    const { data: updated, error: copyError } = await supabase.from("pinterest_pins")
       .update({ manual_upload_copied_at: new Date().toISOString() })
-      .eq("id", pin.id).eq("status", "ready");
+      .eq("id", pin.id).eq("status", "ready").select("id").maybeSingle();
     if (copyError) setError("Market Hunter could not record the copied state: " + copyError.message);
+    else if (!updated) setError("This Pin is no longer ready to copy. Refresh the queue before continuing.");
     else {
       setNotice("Moved to Copied — awaiting upload. It will not return to the new-copy queue.");
       await load();
@@ -276,6 +388,10 @@ export default function PinReview() {
   }
 
   async function copyManualPackage(pin) {
+    if (!approvedImageAssetUrls.has(String(pin.image_url || "").trim())) {
+      setError("This Pin does not have verified licensed-photo provenance. It cannot be copied for publishing.");
+      return;
+    }
     const copied = await copyPinText(manualPackage(pin), "Full Pin package");
     if (copied) await markManualPackageCopied(pin);
   }
@@ -285,7 +401,13 @@ export default function PinReview() {
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
-    const uploadDraft = { ...pin, title, description, image_url, destination_url };
+    const photo_verified = pin.photo_verified === true;
+    const artwork_verified = pin.artwork_verified === true || approvedImageAssetUrls.has(image_url);
+    if (!canRecordManualPublishPin({ ...pin, title, description, image_url, photo_verified, artwork_verified })) {
+      setError("Approve this Pin and ensure its required content includes a verified JRC artwork or licensed photo before recording it as manually published.");
+      return;
+    }
+    const uploadDraft = { ...pin, title, description, image_url, destination_url, photo_verified, artwork_verified };
     if (!canManuallyPublishPin(uploadDraft)) {
       setError(isInformationalPin(uploadDraft)
         ? "This informational Pin needs an image, title, and description before it can be marked uploaded."
@@ -305,31 +427,18 @@ export default function PinReview() {
       setBusy("");
       return;
     }
-    if (pin.article_id) {
-      const linkedArticle = articlesById[pin.article_id];
-      const publicBase = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
-      if (!linkedArticle || linkedArticle.status !== "published") {
-        setError("This Pin points to a JRC guide that is not published yet. Publish and verify the guide before uploading the Pin.");
-        setBusy("");
-        return;
-      }
-      if (!publicBase || !matchesPublishedGuideDestination({ destinationUrl: destination_url, publicBase, slug: linkedArticle.slug })) {
-        setError("This Pin's destination must match its published JRC guide URL before manual upload.");
-        setBusy("");
-        return;
-      }
-    }
-    const { error: updateError } = await supabase.from("pinterest_pins").update({
+    const { data: updated, error: updateError } = await supabase.from("pinterest_pins").update({
       title, description, image_url, destination_url: destination_url || null,
       status: "manual_published",
       board_name: boardForPin(pin),
       manual_published_at: new Date().toISOString(),
       manual_pinterest_url: manualUrl || null,
       pinterest_pin_id: verifiedPinterestId,
-    }).eq("id", pin.id).in("status", ["draft", "ready"]);
+    }).eq("id", pin.id).eq("status", "ready").select("id").maybeSingle();
     if (updateError) setError("Could not record the manual upload: " + updateError.message);
+    else if (!updated) setError("This Pin was already updated or is no longer in the manual publishing queue. Refresh before retrying.");
     else {
-      setNotice("Manual upload recorded. This is tracked separately from API-published Pins; Pinterest analytics sync will not mistake it for an API-published Pin.");
+      setNotice("Manual upload recorded. Analytics sync will use the Pinterest Pin ID you provided to fetch this Pin's metrics; manual uploads remain labeled separately from API-published Pins.");
       await load();
     }
     setBusy("");
@@ -340,11 +449,12 @@ export default function PinReview() {
     setBusy(rejectTarget.id); setError(""); setNotice("");
     const { data: saved, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
       pin_id: rejectTarget.id,
+      opportunity_id: rejectTarget.opportunity_id || null,
       decision: "rejected",
       reason_category: rejectCategory,
       reason_notes: rejectNotes.trim() || null,
       opportunity_title_snapshot: rejectTarget.title?.trim() || "(Untitled Pin)",
-      niche_snapshot: rejectTarget.creative_angle || rejectTarget.pin_type || "Pinterest Pin",
+      niche_snapshot: rejectTarget.board_name || rejectTarget.creative_angle || rejectTarget.pin_type || "Pinterest Pin",
     }).select("id").single();
     if (feedbackError) {
       setError("Could not save the rejection reason: " + feedbackError.message);
@@ -366,16 +476,17 @@ export default function PinReview() {
 
 
   async function approveFromSwipe(pin) {
-    await save(pin, true, true);
+    await save(pin, true);
   }
 
   async function rejectFromSwipe(pin) {
     setBusy(pin.id); setError(""); setNotice("");
     const { data: saved, error: feedbackError } = await supabase.from("agent_decision_feedback").insert({
-      pin_id: pin.id, decision: "rejected", reason_category: "Rejected in quick review",
-      reason_notes: "Rejected using the one-tap Pin review.",
+      pin_id: pin.id, opportunity_id: pin.opportunity_id || null,
+      decision: "rejected", reason_category: "Not useful or compelling for Pinterest",
+      reason_notes: "Rejected using the one-tap Pin review; no additional reason supplied.",
       opportunity_title_snapshot: pin.title?.trim() || "(Untitled Pin)",
-      niche_snapshot: pin.creative_angle || pin.pin_type || "Pinterest Pin",
+      niche_snapshot: pin.board_name || pin.creative_angle || pin.pin_type || "Pinterest Pin",
     }).select("id").single();
     if (feedbackError) { setError("Could not save this decision: " + feedbackError.message); setBusy(""); return; }
     const { data: updated, error: statusError } = await supabase.from("pinterest_pins")
@@ -430,7 +541,7 @@ export default function PinReview() {
         </div>
         <section className="mx-auto w-full max-w-5xl rounded-xl border border-stone-200 bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h2 className="font-bold text-stone-900">Pinterest performance</h2><p className="mt-1 text-xs text-stone-500">Latest 90-day organic snapshot per Pin. Repeated syncs are not double-counted.</p></div>
+            <div><h2 className="font-bold text-stone-900">Pinterest performance</h2><p className="mt-1 text-xs text-stone-500">Latest saved snapshot per Pin, whether entered manually or synced by Pinterest. Repeated snapshots are not double-counted.</p></div>
             <button type="button" onClick={queueAnalyticsSync} disabled={analyticsSyncBusy} className="min-h-10 rounded-lg border border-stone-300 px-3 text-sm font-semibold disabled:opacity-50">{analyticsSyncBusy ? "Queueing…" : "Refresh analytics"}</button>
           </div>
           {analyticsError ? <p className="mt-3 text-sm text-amber-700">Analytics table could not be read: {analyticsError}</p> : <>
@@ -447,17 +558,17 @@ export default function PinReview() {
             {analyticsPins.length ? <div className="mt-3 space-y-2">
               <h3 className="text-sm font-bold text-stone-800">Top Pins by outbound clicks</h3>
               {analyticsPins.slice(0, 5).map((item) => <div key={item.pin_id} className="flex items-start justify-between gap-3 border-t border-stone-100 pt-2 text-sm">
-                <div className="min-w-0"><p className="font-semibold text-stone-800">{item.pin?.title || "Pinterest Pin"}</p><p className="text-xs text-stone-500">{item.pin?.board_name || "Board not recorded"} · {item.metrics.impressions.toLocaleString()} impressions · {item.metrics.saves.toLocaleString()} saves</p></div>
+                <div className="min-w-0"><p className="font-semibold text-stone-800">{item.pin?.title || "Pinterest Pin"}</p><p className="text-xs text-stone-500">{item.pin?.board_name || "Board not recorded"} · {item.metrics.impressions.toLocaleString()} impressions · {item.metrics.saves.toLocaleString()} saves · {item.source}</p></div>
                 <p className="shrink-0 font-bold tabular-nums text-stone-900">{item.metrics.outboundClicks.toLocaleString()} clicks</p>
               </div>)}
-            </div> : <p className="mt-3 text-sm text-stone-500">No Pin analytics snapshots yet. After posting, save the Pinterest Pin URL in the upload record, then use Refresh analytics.</p>}
+            </div> : <p className="mt-3 text-sm text-stone-500">No Pin analytics snapshots yet. After posting, save the Pinterest Pin URL. Use Refresh analytics when API access is available, or enter this Pin's metrics manually in its publishing history.</p>}
           </>}
         </section>
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pins for review…</p> : (
           <section className="mx-auto w-full max-w-5xl rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
             {(() => {
               const pendingPins = pins.filter((pin) => pin.status === "draft");
-              const completePins = pendingPins.filter((pin) => pin.image_url && pin.title?.trim() && pin.description?.trim() && (isInformationalPin(pin) || pin.destination_url));
+              const completePins = pendingPins.filter((pin) => pin.image_verified && pin.image_url && pin.title?.trim() && pin.description?.trim() && (isInformationalPin(pin) || pin.destination_url));
               const needsWorkPins = pendingPins.filter((pin) => !completePins.some((readyPin) => readyPin.id === pin.id));
               const scheduledDates = completePins.map((pin) => pin.planned_publish_date).filter(Boolean).sort();
               const today = new Date().toLocaleDateString("en-CA");
@@ -471,7 +582,7 @@ export default function PinReview() {
                 return groups;
               }, {});
               const groupEntries = Object.entries(grouped).sort(([a],[b]) => a.localeCompare(b));
-              if (!dailyBatch.length) return <div className="py-8 text-center"><div className="text-4xl">{needsWorkPins.length ? "🛠️" : "🎉"}</div><h2 className="mt-3 text-xl font-bold text-stone-900">{needsWorkPins.length ? "Drafts are still being finished" : "No Pins waiting for review"}</h2><p className="mt-2 text-sm text-stone-500">{needsWorkPins.length ? "Incomplete drafts stay out of your approval batch until the image, copy, and required destination are ready." : "New completed Pins will appear here when the agent finishes them."}</p>{needsWorkPins.length > 0 && <div className="mt-5 space-y-2 text-left">{needsWorkPins.slice(0, 8).map((draft) => { const missing = []; if (!draft.image_url) missing.push("photo"); if (!draft.title?.trim()) missing.push("title"); if (!draft.description?.trim()) missing.push("description"); if (!isInformationalPin(draft) && !draft.destination_url) missing.push("destination link"); return <div key={draft.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-semibold text-stone-800">{draft.title || "Untitled draft"}</p><p className="mt-1 text-xs text-amber-800">Still needed: {missing.join(", ") || "valid content"}</p></div>; })}</div>}<button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check again</button></div>;
+              if (!dailyBatch.length) return <div className="py-8 text-center"><div className="text-4xl">{needsWorkPins.length ? "🛠️" : "🎉"}</div><h2 className="mt-3 text-xl font-bold text-stone-900">{needsWorkPins.length ? "Drafts are still being finished" : "No Pins waiting for review"}</h2><p className="mt-2 text-sm text-stone-500">{needsWorkPins.length ? "Incomplete drafts stay out of your approval batch until the image, copy, and required destination are ready." : "New completed Pins will appear here when the agent finishes them."}</p>{needsWorkPins.length > 0 && <div className="mt-5 space-y-2 text-left">{needsWorkPins.slice(0, 8).map((draft) => { const missing = []; if (!draft.image_url) missing.push("photo"); else if (!draft.image_verified) missing.push("verified JRC artwork or licensed photo"); if (!draft.title?.trim()) missing.push("title"); if (!draft.description?.trim()) missing.push("description"); if (!isInformationalPin(draft) && !draft.destination_url) missing.push("destination link"); return <div key={draft.id} className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-semibold text-stone-800">{draft.title || "Untitled draft"}</p><p className="mt-1 text-xs text-amber-800">Still needed: {missing.join(", ") || "valid content"}</p></div>; })}</div>}<button onClick={load} className="mt-5 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white">Check again</button></div>;
               return <>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold text-stone-900">Today's balanced review batch</h2><p className="text-xs text-stone-500">{batchDate ? "Scheduled " + new Date(batchDate + "T12:00:00").toLocaleDateString() : "Next five completed Pins"} · grouped by Pinterest board</p></div><span className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">{dailyBatch.length} to review</span></div>
                 <div className="space-y-5">
@@ -481,6 +592,7 @@ export default function PinReview() {
                       {boardPins.map((pin) => <article key={pin.id} className="overflow-hidden rounded-xl border border-stone-200">
                         {pin.image_url && <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-80 w-full bg-stone-50 object-contain"/>}
                         <div className="space-y-2 p-3"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-stone-500">{isInformationalPin(pin)?"Informational":"Commercial"}</span><span className="text-xs text-stone-500">#{pin.daily_slot_position || "—"}</span></div><h4 className="font-bold text-stone-900">{pin.title}</h4><p className="whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>{pin.destination_url && <p className="break-all text-xs text-stone-500">{pin.destination_url}</p>}
+                          {requiresDestinationConfirmation(pin) && <label className="flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(event) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: event.target.checked }))} className="mt-0.5"/>I checked this destination. It is a valid retailer destination; if it is an affiliate link, JRC is approved to use it.</label>}
                           <div className="grid grid-cols-2 gap-2 pt-1"><button onClick={() => rejectFromSwipe(pin)} disabled={!!busy} className="min-h-11 rounded-lg border border-red-200 font-bold text-red-700">Reject</button><button onClick={() => approveFromSwipe(pin)} disabled={!!busy} className="min-h-11 rounded-lg bg-emerald-600 font-bold text-white disabled:opacity-40">Approve</button></div>
                         </div>
                       </article>)}
@@ -500,10 +612,11 @@ export default function PinReview() {
             <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
           </div>
         </section>
-        {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
+        {pins.some((pin) => pin.status === "ready" && !pin.image_verified) && <p className="mx-auto max-w-5xl rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Some previously approved Pins use images without verified JRC artwork or licensed-photo provenance. They are excluded from the upload queue.</p>}
+        {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.image_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).reduce((groups, pin) => { const boardName = boardForPin(pin); (groups[boardName] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([boardName, boardPins]) => <section key={boardName} className="space-y-2">
+          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.image_verified).reduce((groups, pin) => { const boardName = boardForPin(pin); (groups[boardName] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([boardName, boardPins]) => <section key={boardName} className="space-y-2">
             <h3 className="border-b border-stone-200 pb-1 text-sm font-bold text-stone-700">{boardName} <span className="font-normal text-stone-400">({boardPins.length})</span></h3>
             <div className="grid gap-3 md:grid-cols-2">
             {boardPins.map((pin) => (
@@ -528,17 +641,17 @@ export default function PinReview() {
               <a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center rounded-lg border border-stone-300 px-3 text-sm font-semibold text-stone-700">Open image to save</a>
               <button type="button" onClick={() => markManualPackageCopied(pin)} className="min-h-11 rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">I copied all fields — awaiting upload</button>
             </div>
-            <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-11 w-full rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">I posted this Pin</button>
+            <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canRecordManualPublishPin(pin)} className="mt-2 min-h-11 w-full rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">I posted this Pin</button>
           </article>
         ))}
             </div>
           </section>)}
           </div>
         </section>}
-        {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-xl border border-sky-200 bg-white p-4">
+        {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at && pin.image_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-xl border border-sky-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Copied — awaiting upload</h2><p className="mt-1 text-xs text-stone-500">These packages have been copied and won't return to the new-copy queue. Upload them when ready, then record the Pinterest Pin URL.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at).map((pin) => <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
+          {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at && pin.image_verified).map((pin) => <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
             <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-72 w-full object-contain"/>
             <h3 className="mt-2 font-bold">{pin.title}</h3><p className="text-xs text-stone-500">{boardForPin(pin)} · Copied {new Date(pin.manual_upload_copied_at).toLocaleString()}</p>
             <p className="mt-1 whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>
@@ -546,7 +659,7 @@ export default function PinReview() {
             <label className="mt-3 block text-xs text-stone-500">Pinterest Pin URL after posting (required for analytics)</label>
             <input value={manualPinUrls[pin.id] || ""} onChange={(event) => setManualPinUrls((current) => ({ ...current, [pin.id]: event.target.value }))} placeholder="Paste Pinterest Pin URL" className="min-h-10 w-full rounded-lg border border-stone-300 px-3 text-sm"/>
             <div className="mt-2 grid grid-cols-2 gap-2"><button type="button" onClick={() => copyManualPackage(pin)} className="min-h-10 rounded-lg border px-3 text-sm">Copy details again</button><a href={pin.image_url} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-center rounded-lg border px-3 text-sm">Open image</a></div>
-            <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin(pin)} className="mt-2 min-h-10 w-full rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">I posted this Pin</button>
+            <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canRecordManualPublishPin(pin)} className="mt-2 min-h-10 w-full rounded-lg bg-sky-700 px-3 text-sm font-bold text-white">I posted this Pin</button>
           </article>)}
           </div>
         </section>}
@@ -573,23 +686,30 @@ export default function PinReview() {
                   <button type="button" onClick={() => copyPinText(manualPackage(pin), "Full Pin package")} className="min-h-10 rounded-lg bg-blue-700 px-3 text-sm font-bold text-white">Copy all details</button>
                   {value(pin, "image_url") && <a href={value(pin, "image_url")} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-blue-300 bg-white px-3 text-sm font-semibold">Open image to save</a>}
                 </div>
-                <label className="mt-3 block text-xs font-semibold text-stone-700">Pinterest Pin URL after upload (optional)
-                  <input value={manualPinUrls[pin.id] ?? ""} onChange={(e) => setManualPinUrls((current) => ({...current, [pin.id]: e.target.value}))} placeholder="https://www.pinterest.com/pin/..." className="mt-1 min-h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"/>
+                <label className="mt-3 block text-xs font-semibold text-stone-700">Pinterest Pin URL after upload (required for tracking)
+                  <input value={manualPinUrls[pin.id] ?? ""} onChange={(e) => setManualPinUrls((current) => ({...current, [pin.id]: e.target.value}))} placeholder="https://www.pinterest.com/pin/..." required className="mt-1 min-h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-normal"/>
                 </label>
-                <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !canManuallyPublishPin({ ...pin, title: value(pin, "title"), description: value(pin, "description"), image_url: value(pin, "image_url"), destination_url: value(pin, "destination_url") })} className="mt-3 min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">Mark as manually uploaded</button>
+                <button type="button" onClick={() => markManuallyPublished(pin)} disabled={!!busy || !manualPinUrls[pin.id]?.trim() || !canRecordManualPublishPin({ ...pin, title: value(pin, "title"), description: value(pin, "description"), image_url: value(pin, "image_url"), destination_url: value(pin, "destination_url") })} className="mt-3 min-h-11 rounded-lg bg-sky-700 px-4 text-sm font-bold text-white disabled:opacity-40">Mark as Published</button>
               </section>
             )}
-            {pin.article_id && (
-              <p className="mb-3 text-sm text-stone-600">
-                Linked JRC guide: <Link className="font-semibold text-orange-600 underline" to={`/admin/articles/${pin.article_id}`}>Open article</Link>
-                <span className="ml-2 font-semibold">{articlesById[pin.article_id]?.status === "published" ? "Published" : "Not published"}</span>
-              </p>
-            )}
             {pin.status === "published" && pin.pinterest_url && <p className="mb-3 text-sm text-emerald-700">Pin created via {pin.publish_environment === "sandbox" ? "Sandbox API (test only)" : pin.publish_access_tier === "standard" ? "Production API · Standard access" : "Production API · Trial access (creator-only)"} · <a href={pin.pinterest_url} target="_blank" rel="noreferrer" className="font-semibold underline">View Pin on Pinterest</a></p>}
+            {["published", "manual_published"].includes(pin.status) && pin.pinterest_pin_id && <details className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-sky-900">Enter analytics manually (no API access needed)</summary>
+              <p className="mt-2 text-xs text-sky-800">Use this Pin's own Pinterest Analytics numbers, not board totals. Enter cumulative metrics for the selected period. Manual entries are labeled separately from API snapshots.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <label className="text-xs font-semibold text-stone-600">From<input type="date" value={manualAnalyticsValue(pin, "period_start")} onChange={(event) => changeManualAnalytics(pin, "period_start", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Through<input type="date" value={manualAnalyticsValue(pin, "period_end")} onChange={(event) => changeManualAnalytics(pin, "period_end", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Impressions<input type="number" min="0" step="1" value={manualAnalyticsValue(pin, "impressions")} onChange={(event) => changeManualAnalytics(pin, "impressions", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Saves<input type="number" min="0" step="1" value={manualAnalyticsValue(pin, "saves")} onChange={(event) => changeManualAnalytics(pin, "saves", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Outbound clicks<input type="number" min="0" step="1" value={manualAnalyticsValue(pin, "outbound_clicks")} onChange={(event) => changeManualAnalytics(pin, "outbound_clicks", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Pin clicks<input type="number" min="0" step="1" value={manualAnalyticsValue(pin, "pin_clicks")} onChange={(event) => changeManualAnalytics(pin, "pin_clicks", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+              </div>
+              <button type="button" onClick={() => queueManualAnalytics(pin)} disabled={manualAnalyticsBusy === pin.id} className="mt-3 min-h-10 w-full rounded-lg bg-sky-700 px-3 text-sm font-bold text-white disabled:opacity-50">{manualAnalyticsBusy === pin.id ? "Saving…" : "Save manual analytics"}</button>
+            </details>}
             <div className="mb-3 rounded-lg border border-orange-200 bg-orange-50 p-3">
               <label className="block text-xs font-bold text-stone-800">Destination Pinterest board
                 <select value={boardForPin(pin)} onChange={(e) => change(pin.id, "board_name", e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-orange-300 bg-white px-3 text-sm font-semibold text-stone-900">
-                  {BOARD_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}
+                  {[...new Set([...BOARD_NAMES, ...registeredBoards, boardForPin(pin)])].sort((a, b) => a.localeCompare(b)).map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
               </label>
               <p className="mt-1 text-xs text-stone-600">{KNOWN_EXISTING_BOARDS.includes(boardForPin(pin)) ? "This matches one of your three existing boards." : "NEW BOARD: if you have not already created it, create this exact public board in Pinterest before uploading."} {boardDescriptionForName(boardForPin(pin))}</p>
@@ -622,6 +742,7 @@ export default function PinReview() {
           <label className="mt-3 block text-sm font-semibold text-stone-700">Main reason
             <select value={rejectCategory} onChange={(event) => setRejectCategory(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3">
               <option>Graphic or layout is not good enough</option>
+              <option>Photo is awkward, obscured, or unrelated</option>
               <option>Text is hard to read or poorly arranged</option>
               <option>Title or description is weak</option>
               <option>Wrong product or topic</option>

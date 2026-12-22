@@ -29,7 +29,10 @@ class DailyTopicStrategyTests(unittest.TestCase):
         by_id = {row["id"]: row for row in selected}
         self.assertEqual(by_id["strong"]["daily_target"], 5)
         self.assertEqual(by_id["new"]["daily_target"], 1)
-        self.assertNotIn("stale", by_id)
+        self.assertIn("stale", by_id)
+        self.assertEqual(by_id["stale"]["daily_target"], 1)
+        self.assertEqual(by_id["stale"]["engagement_status"], "low_engagement_retest")
+        self.assertLess(by_id["stale"]["combined_score"], by_id["stale"]["base_score"])
 
     def test_daily_pin_drafts_rotate_and_exclude_existing_titles(self):
         first = build_daily_topic_pin_drafts(
@@ -78,7 +81,9 @@ class DailyTopicSchedulerTests(unittest.TestCase):
                 return [{"id": "created-task"}]
             return [{"id": "updated"}] if method == "PATCH" else []
 
-        with patch.object(worker, "db", side_effect=fake_db):
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_board_setting", return_value={"board_name": "Dog Beds & Pet Comfort", "daily_target": 2}), \
+             patch.object(worker, "remaining_board_daily_pin_budget", return_value=2):
             result = worker.ensure_daily_topic_pin_generation()
 
         self.assertEqual(result["active_topics"], 1)
@@ -91,8 +96,93 @@ class DailyTopicSchedulerTests(unittest.TestCase):
         task = next(payload for table, method, payload, _ in calls
                     if table == "agent_tasks" and method == "POST")
         self.assertEqual(task["task_type"], "topic_pin_drafts")
-        self.assertEqual(task["input"]["daily_target"], 1)
+        self.assertEqual(task["input"]["daily_target"], 2)
         self.assertEqual(task["input"]["opportunity_id"], "topic-1")
+
+
+    def test_scheduler_can_fill_ten_pin_board_target(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [{
+                    "id": "topic-wide", "opportunity_title": "Pet travel carriers",
+                    "niche": "pets", "status": "approved", "score": 90,
+                }]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table in {"pinterest_pins", "pinterest_pin_analytics"} and method == "GET":
+                return []
+            if method == "POST":
+                return [{"id": "created-task"}]
+            return [{"id": "updated"}] if method == "PATCH" else []
+
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_board_setting", return_value={
+                 "board_name": "Pet Travel Carriers", "daily_target": 10
+             }), \
+             patch.object(worker, "remaining_board_daily_pin_budget", return_value=10), \
+             patch.object(worker, "remaining_informational_pin_budget", return_value=40):
+            worker.ensure_daily_topic_pin_generation()
+
+        task = next(
+            payload for table, method, payload, _ in calls
+            if table == "agent_tasks" and method == "POST"
+        )
+        self.assertEqual(task["input"]["daily_target"], 10)
+
+
+    def test_scheduler_loads_broad_market_inventory_not_only_top_one_hundred(self):
+        calls = []
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            return []
+
+        with patch.object(worker, "db", side_effect=fake_db):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        opportunity_query = next(
+            query for table, method, _, query in calls
+            if table == "agent_opportunities" and method == "GET"
+        )
+        self.assertIn("limit=1000", opportunity_query)
+        self.assertEqual(result["topics_considered"], 0)
+
+
+    def test_fading_markets_are_not_queued_for_new_pin_production(self):
+        calls = []
+        opportunity = {
+            "id": "fading-topic", "opportunity_title": "Old trend product",
+            "niche": "home", "status": "approved", "score": 90,
+            "last_seen_at": "2026-12-19T00:00:00+00:00",
+            "score_explanation": {
+                "trend_direction": "declining", "trend_series_points": 8,
+                "trend_acceleration": "decelerating",
+            },
+        }
+
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "agent_opportunities" and method == "GET":
+                return [opportunity]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table in {"pinterest_pins", "pinterest_pin_analytics"} and method == "GET":
+                return []
+            return [{"id": "updated"}] if method == "PATCH" else []
+
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_board_setting", return_value={
+                 "board_name": "Old Trend Product", "daily_target": 2
+             }), \
+             patch.object(worker, "remaining_board_daily_pin_budget", return_value=2), \
+             patch.object(worker, "remaining_informational_pin_budget", return_value=40):
+            result = worker.ensure_daily_topic_pin_generation()
+
+        self.assertEqual(result["tasks_queued"], 0)
+        self.assertFalse(any(table == "agent_tasks" and method == "POST" for table, method, _, _ in calls))
 
 
 if __name__ == "__main__":

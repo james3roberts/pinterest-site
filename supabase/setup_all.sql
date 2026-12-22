@@ -1,8 +1,8 @@
 -- JRC Market Hunter: consolidated database setup
 -- Run this entire file once in the Supabase SQL Editor.
--- Includes migrations 001–012 in order. The individual files remain the source-of-truth history.
+-- Includes the base schema prerequisite plus every agent migration through 202612190004 in order. The individual files remain the source-of-truth history.
 -- Prerequisite: the existing JRC base schema migration 202611010001_initial_schema.sql
--- must already be applied. Do not also run the twelve individual files after this.
+-- must already be applied. Do not also run the individual agent migrations after this.
 
 
 -- ============================================================================
@@ -603,3 +603,183 @@ ALTER TABLE public.pinterest_pins
 CREATE INDEX IF NOT EXISTS idx_pinterest_pins_daily_plan
   ON public.pinterest_pins(planned_publish_date, daily_slot, daily_slot_position)
   WHERE planned_publish_date IS NOT NULL;
+
+
+-- ============================================================================
+-- 202612160001_manual_upload_copy_tracking.sql
+-- ============================================================================
+
+-- Track manual copy handoff separately from an actual Pinterest upload.
+-- A copied package leaves the ready-to-copy queue but remains visible until uploaded.
+ALTER TABLE public.pinterest_pins
+  ADD COLUMN IF NOT EXISTS manual_upload_copied_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_pinterest_pins_manual_upload_copied
+  ON public.pinterest_pins(manual_upload_copied_at DESC)
+  WHERE status = 'ready' AND manual_upload_copied_at IS NOT NULL;
+
+
+-- ============================================================================
+-- 202612190001_expand_informational_pin_capacity.sql
+-- ============================================================================
+
+-- Expand the daily informational Pin plan to support broader market coverage.
+-- This does not publish Pins or change Pinterest account API access.
+ALTER TABLE public.pinterest_pins
+  DROP CONSTRAINT IF EXISTS pinterest_pins_daily_slot_check;
+
+ALTER TABLE public.pinterest_pins
+  ADD CONSTRAINT pinterest_pins_daily_slot_check
+  CHECK (
+    (daily_slot IS NULL AND daily_slot_position IS NULL)
+    OR (
+      daily_slot = 'commercial'
+      AND daily_slot_position BETWEEN 1 AND 5
+    )
+    OR (
+      daily_slot = 'informational'
+      AND daily_slot_position BETWEEN 1 AND 10
+    )
+  );
+
+CREATE INDEX IF NOT EXISTS idx_pinterest_pins_info_daily_capacity
+  ON public.pinterest_pins(created_at, board_name)
+  WHERE agent_generated = TRUE AND pin_type = 'informational';
+
+
+-- ============================================================================
+-- 202612190002_agent_board_registry.sql
+-- ============================================================================
+
+-- Dynamic JRC Finds board registry and per-board publishing targets.
+CREATE TABLE IF NOT EXISTS public.agent_board_settings (
+  board_name TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  daily_target INTEGER NOT NULL DEFAULT 2 CHECK (daily_target BETWEEN 0 AND 10),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO public.agent_board_settings (board_name, slug, description, daily_target)
+VALUES
+  ('Construction Gear That Works', 'construction-gear-that-works',
+   'Practical construction gear, workwear, and tools selected for real work conditions.', 2),
+  ('Small Space Home Organization', 'small-space-home-organization',
+   'Space-saving storage, compact organizers, and practical small-home solutions.', 2),
+  ('Affordable Home Upgrades & Decor', 'affordable-home-upgrades-decor',
+   'Budget-friendly home improvements, renter-friendly upgrades, and affordable decor.', 2)
+ON CONFLICT (board_name) DO NOTHING;
+
+WITH source_boards AS (
+  SELECT DISTINCT
+    btrim(p.board_name) AS board_name,
+    trim(both '-' from regexp_replace(lower(btrim(p.board_name)), '[^a-z0-9]+', '-', 'g')) AS base_slug
+  FROM public.pinterest_pins p
+  WHERE NULLIF(btrim(p.board_name), '') IS NOT NULL
+),
+ranked_boards AS (
+  SELECT
+    board_name,
+    base_slug,
+    row_number() OVER (PARTITION BY base_slug ORDER BY board_name) AS slug_rank
+  FROM source_boards
+  WHERE base_slug <> ''
+)
+INSERT INTO public.agent_board_settings (board_name, slug, description, daily_target)
+SELECT
+  board_name,
+  CASE
+    WHEN slug_rank = 1
+      AND NOT EXISTS (
+        SELECT 1 FROM public.agent_board_settings existing
+        WHERE existing.slug = ranked_boards.base_slug
+      )
+    THEN base_slug
+    ELSE base_slug || '-' || substr(md5(board_name), 1, 6)
+  END,
+  'Useful finds and practical comparisons for ' || board_name || '.',
+  2
+FROM ranked_boards
+ON CONFLICT (board_name) DO NOTHING;
+
+ALTER TABLE public.agent_board_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public can read active JRC boards" ON public.agent_board_settings;
+CREATE POLICY "Public can read active JRC boards"
+  ON public.agent_board_settings FOR SELECT TO anon, authenticated
+  USING (is_active OR public.is_admin());
+
+DROP POLICY IF EXISTS "Admins manage JRC board settings" ON public.agent_board_settings;
+CREATE POLICY "Admins manage JRC board settings"
+  ON public.agent_board_settings FOR ALL TO authenticated
+  USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+GRANT SELECT ON public.agent_board_settings TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.agent_board_settings TO authenticated;
+
+-- Public pages may display only Pins that have actually been published.
+DROP POLICY IF EXISTS "Public can read published JRC Pins" ON public.pinterest_pins;
+CREATE POLICY "Public can read published JRC Pins"
+  ON public.pinterest_pins FOR SELECT TO anon, authenticated
+  USING (status IN ('published', 'manual_published'));
+
+GRANT SELECT ON public.pinterest_pins TO anon, authenticated;
+
+CREATE INDEX IF NOT EXISTS idx_agent_board_settings_active_name
+  ON public.agent_board_settings(is_active, board_name);
+CREATE INDEX IF NOT EXISTS idx_pinterest_pins_public_board
+  ON public.pinterest_pins(board_name, published_at DESC)
+  WHERE status IN ('published', 'manual_published');
+
+
+-- ============================================================================
+-- 202612190003_affiliate_link_staging.sql
+-- ============================================================================
+
+-- Affiliate destinations are a separate final-stage asset from verified product listings.
+-- No affiliate URL is populated or used until JRC has program approval and a verified link.
+ALTER TABLE public.agent_product_candidates
+  ADD COLUMN IF NOT EXISTS affiliate_url TEXT,
+  ADD COLUMN IF NOT EXISTS affiliate_link_verified_at TIMESTAMPTZ;
+
+COMMENT ON COLUMN public.agent_product_candidates.affiliate_url IS
+  'Verified Associates destination; must remain NULL until the affiliate integration is authorized.';
+COMMENT ON COLUMN public.agent_product_candidates.affiliate_link_verified_at IS
+  'Timestamp when the affiliate destination was verified against the approved program.';
+
+
+-- ============================================================================
+-- 202612190004_enable_jrc_finds_realtime.sql
+-- ============================================================================
+
+-- Keep JRC Finds public pages and admin queues synchronized with database changes.
+-- This removes the need for a frontend deployment when boards or published Pins change.
+-- Skip tables that are not present in older installations; later migrations can add them.
+DO $$
+DECLARE
+  table_name text;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    FOREACH table_name IN ARRAY ARRAY[
+      'agent_board_settings',
+      'pinterest_pins',
+      'agent_opportunities',
+      'agent_research_runs',
+      'agent_research_items',
+      'agent_decision_feedback'
+    ]
+    LOOP
+      IF to_regclass('public.' || table_name) IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM pg_publication_tables
+           WHERE pubname = 'supabase_realtime'
+             AND schemaname = 'public'
+             AND tablename = table_name
+         ) THEN
+        EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', table_name);
+      END IF;
+    END LOOP;
+  END IF;
+END $$;

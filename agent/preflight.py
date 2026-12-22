@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 MIGRATIONS = ROOT.parent / "supabase" / "migrations"
 
+BASE_SCHEMA_MIGRATION = "202611010001_initial_schema.sql"
+
 REQUIRED_MIGRATIONS = (
     "202612060001_agent_market_hunter.sql",
     "202612060002_product_scout.sql",
@@ -30,6 +32,10 @@ REQUIRED_MIGRATIONS = (
     "202612060011_manual_pin_uploads.sql",
     "202612060012_daily_pin_plan.sql",
     "202612160001_manual_upload_copy_tracking.sql",
+    "202612190001_expand_informational_pin_capacity.sql",
+    "202612190002_agent_board_registry.sql",
+    "202612190003_affiliate_link_staging.sql",
+    "202612190004_enable_jrc_finds_realtime.sql",
 )
 
 # A zero-row select validates the columns without reading user content.
@@ -38,13 +44,14 @@ REQUIRED_COLUMNS = {
     "agent_research_runs": "id,run_type,status,metrics,created_at",
     "agent_opportunities": "id,niche,opportunity_title,score,evidence,source_urls,last_seen_at",
     "agent_research_items": "id,run_id,opportunity_id,source_name,source_url,headline,summary,metadata,observed_at",
-    "agent_product_candidates": "id,opportunity_id,research_item_id,product_title,status,marketplace,amazon_search_url,affiliate_status",
+    "agent_product_candidates": "id,opportunity_id,research_item_id,product_title,status,marketplace,amazon_search_url,affiliate_status,affiliate_url,affiliate_link_verified_at",
     "pinterest_pins": "id,product_candidate_id,opportunity_id,agent_generated,status,image_url,title,creative_angle,article_id,destination_url,board_name,pinterest_board_id,pinterest_pin_id,publish_attempted_at,publish_error,pinterest_url,published_at,publish_environment,publish_access_tier,manual_published_at,manual_pinterest_url,manual_upload_copied_at,planned_publish_date,daily_slot,daily_slot_position",
     "articles": "id,product_candidate_id,opportunity_id,agent_generated,title,slug,status,content",
     "pinterest_pin_analytics": "id,pin_id,pinterest_pin_id,period_start,period_end,metrics,fetched_at",
     "media_assets": "id,bucket,storage_path,public_url,alt_text,mime_type,file_size",
     "agent_activity_logs": "id,task_id,actor_type,action,details",
     "agent_decision_feedback": "id,opportunity_id,pin_id,decision,reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at,reviewed_at",
+    "agent_board_settings": "board_name,slug,description,daily_target,is_active,created_at,updated_at",
 }
 
 
@@ -110,6 +117,13 @@ def main() -> int:
         return 1
 
     failures = 0
+    base_schema_path = MIGRATIONS / BASE_SCHEMA_MIGRATION
+    if base_schema_path.is_file():
+        print(f"PASS base schema prerequisite: {BASE_SCHEMA_MIGRATION} is present")
+    else:
+        failures += 1
+        print(f"FAIL base schema prerequisite: {BASE_SCHEMA_MIGRATION} is missing")
+
     missing_migrations = [name for name in REQUIRED_MIGRATIONS if not (MIGRATIONS / name).is_file()]
     if missing_migrations:
         failures += 1

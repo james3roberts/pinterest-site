@@ -97,7 +97,7 @@ class PinterestTrendsTests(unittest.TestCase):
         score, _, explanation, niche = score_term(related[0]["title"])
         self.assertIsNotNone(niche)
         self.assertTrue(explanation["qualified"])
-        self.assertTrue(should_auto_scout(score, related[0]["source"]))
+        self.assertTrue(should_auto_scout(score, related[0]["source"], enabled=True))
 
     def test_related_searches_without_product_intent_do_not_qualify_automatically(self):
         items = to_product_category_items(
@@ -112,7 +112,7 @@ class PinterestTrendsTests(unittest.TestCase):
         score, _, explanation, niche = score_term(related["title"])
         self.assertIsNone(niche)
         self.assertFalse(explanation["qualified"])
-        self.assertFalse(should_auto_scout(score, related["source"]))
+        self.assertFalse(should_auto_scout(score, related["source"], enabled=True))
 
     def test_maps_keyword_growth_and_relative_interest_without_claiming_sales(self):
         result = to_research_items({

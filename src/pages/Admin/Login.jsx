@@ -36,7 +36,7 @@ export default function Login() {
     <main className="flex min-h-screen items-center justify-center bg-stone-100 px-5 py-12">
       <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-8 shadow-sm">
         <Link to="/" className="text-sm font-semibold text-orange-600">
-          ← JRC Gear Guide
+          ← JRC Finds
         </Link>
 
         <p className="mt-8 text-sm font-bold uppercase tracking-widest text-orange-600">
@@ -46,7 +46,7 @@ export default function Login() {
           Sign in
         </h1>
         <p className="mt-3 text-stone-600">
-          Sign in to manage articles, products, and site content.
+          Sign in to manage market research, Pins, and publishing.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
