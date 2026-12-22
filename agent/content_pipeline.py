@@ -81,9 +81,19 @@ UNUSABLE_TOPIC_CONTEXT = {
 
 
 def is_usable_market_term(value: str) -> bool:
-    """Reject platform/game chatter that turns a product phrase into a poor Pin topic."""
-    words = set(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
-    return bool(words) and not bool(words.intersection(UNUSABLE_TOPIC_CONTEXT))
+    """Reject platform, local-search, geography, source, and stale-promotion noise."""
+    raw = re.sub(r"\\s+", " ", str(value or "")).strip().casefold()
+    words = set(re.findall(r"[a-z0-9]+", raw))
+    if not words or words.intersection(UNUSABLE_TOPIC_CONTEXT):
+        return False
+    blocked_phrases = (
+        r"\\bnear me\\b", r"\\bnearby\\b", r"\\bwhere to buy\\b",
+        r"\\b(?:shop|shops|store|stores)\\s+near\\b",
+        r"\\b(?:uk|united kingdom|australia|canada|usa|united states)\\b",
+        r"\\b(?:wirecutter|reviews?|review)\\b",
+        r"\\b(?:black friday|cyber monday|clearance)\\b",
+    )
+    return not any(re.search(pattern, raw) for pattern in blocked_phrases)
 
 
 def is_usable_daily_pin_draft(draft: dict) -> bool:
@@ -504,11 +514,18 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
                                  feedback: list[dict] | None = None) -> list[dict]:
     """Create fresh daily informational Pins from Pinterest related searches."""
     from datetime import date
+    # Validate the raw query before clean_topic removes source or geography
+    # suffixes. A noisy query must not become an apparently valid market just
+    # because its bad context was stripped for display.
+    if not is_usable_market_term(topic):
+        return []
     clean_main = clean_topic(topic)
     if not is_usable_market_term(clean_main):
         return []
     terms = []
     for value in (related_searches or []):
+        if not is_usable_market_term(str(value)):
+            continue
         term = clean_topic(str(value))
         if term and is_usable_market_term(term) and term.casefold() not in {item.casefold() for item in terms}:
             terms.append(term)
@@ -598,11 +615,29 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
     start = 0 if preferred_angles else (day_number * target) % len(pool)
     excluded = {str(value).strip().casefold() for value in (exclude_titles or set())}
     selected = []
+    selected_terms: set[str] = set()
+
+    # First pass: spread the batch across distinct related-search terms.
+    # Only create a second creative for a term after every usable term has had
+    # a chance to receive one Pin.
     for offset in range(len(pool)):
         row = pool[(start + offset) % len(pool)]
-        if row["title"].casefold() in excluded:
+        term_key = row["creative_angle"].rsplit(" — ", 1)[-1].casefold()
+        if term_key in selected_terms or row["title"].casefold() in excluded:
             continue
         if not is_usable_daily_pin_draft(row):
+            continue
+        selected.append(row)
+        selected_terms.add(term_key)
+        excluded.add(row["title"].casefold())
+        if len(selected) >= target:
+            return selected
+
+    # If the caller explicitly requests more Pins than there are distinct
+    # related-search terms, fill the remainder with different angles.
+    for offset in range(len(pool)):
+        row = pool[(start + offset) % len(pool)]
+        if row["title"].casefold() in excluded or not is_usable_daily_pin_draft(row):
             continue
         selected.append(row)
         excluded.add(row["title"].casefold())
