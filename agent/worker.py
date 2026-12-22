@@ -2336,12 +2336,20 @@ def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
         max_rows=10000,
     )
     guide_prefix = jrc_guide_url("")
+    existing_guides = db_all(
+        "articles", "select=id,slug,status&agent_generated=eq.true", max_rows=10000,
+    )
+    guides_by_id = {str(row.get("id") or ""): row for row in existing_guides if row.get("id")}
     pending_by_opportunity: dict[str, list[dict]] = {}
     for pin in pins:
         opportunity_id = str(pin.get("opportunity_id") or "").strip()
         if not opportunity_id or pin.get("manual_upload_copied_at"):
             continue
         destination = str(pin.get("destination_url") or "").strip()
+        guide = guides_by_id.get(str(pin.get("article_id") or ""))
+        if (guide and guide.get("status") == "published" and guide.get("slug")
+                and destination == jrc_guide_url(str(guide["slug"]))):
+            continue
         if destination and not destination.startswith(guide_prefix):
             continue
         pending_by_opportunity.setdefault(opportunity_id, []).append(pin)
