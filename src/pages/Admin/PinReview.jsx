@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, KNOWN_EXISTING_BOARDS, boardDescriptionForName, boardForTopic } from "../../lib/boardStrategy";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, isInformationalPin } from "../../lib/manualPin";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, isInformationalPin, requiresDestinationConfirmation } from "../../lib/manualPin";
 import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 export default function PinReview() {
@@ -238,7 +238,7 @@ export default function PinReview() {
       setError("Every Pin needs a title and description.");
       return;
     }
-    const needsDestinationConfirmation = !isInformationalPin(pin) || Boolean(destination_url);
+    const needsDestinationConfirmation = requiresDestinationConfirmation(pin, destination_url);
     if (ready && needsDestinationConfirmation && !destinationConfirmed[pin.id] && !approvalFromYes) {
       setError("Please confirm that you checked the destination. A normal retailer link is allowed before affiliate approval; use affiliate links only after the program authorizes them.");
       return;
@@ -401,7 +401,7 @@ export default function PinReview() {
 
 
   async function approveFromSwipe(pin) {
-    await save(pin, true, true);
+    await save(pin, true, false);
   }
 
   async function rejectFromSwipe(pin) {
@@ -517,6 +517,7 @@ export default function PinReview() {
                       {boardPins.map((pin) => <article key={pin.id} className="overflow-hidden rounded-xl border border-stone-200">
                         {pin.image_url && <img src={pin.image_url} alt={pin.title} className="mx-auto max-h-80 w-full bg-stone-50 object-contain"/>}
                         <div className="space-y-2 p-3"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-stone-500">{isInformationalPin(pin)?"Informational":"Commercial"}</span><span className="text-xs text-stone-500">#{pin.daily_slot_position || "—"}</span></div><h4 className="font-bold text-stone-900">{pin.title}</h4><p className="whitespace-pre-wrap text-sm text-stone-600">{pin.description}</p>{pin.destination_url && <p className="break-all text-xs text-stone-500">{pin.destination_url}</p>}
+                          {requiresDestinationConfirmation(pin) && <label className="flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(event) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: event.target.checked }))} className="mt-0.5"/>I checked this destination. It is a valid retailer destination; if it is an affiliate link, JRC is approved to use it.</label>}
                           <div className="grid grid-cols-2 gap-2 pt-1"><button onClick={() => rejectFromSwipe(pin)} disabled={!!busy} className="min-h-11 rounded-lg border border-red-200 font-bold text-red-700">Reject</button><button onClick={() => approveFromSwipe(pin)} disabled={!!busy} className="min-h-11 rounded-lg bg-emerald-600 font-bold text-white disabled:opacity-40">Approve</button></div>
                         </div>
                       </article>)}
