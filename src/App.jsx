@@ -10,6 +10,9 @@ import MobileDashboard from "./pages/Admin/MobileDashboard";
 import Agent from "./pages/Admin/Agent";
 import PinReview from "./pages/Admin/PinReview";
 import AdminBoards from "./pages/Admin/Boards";
+import Articles from "./pages/Admin/Articles";
+import Guides from "./pages/Guides";
+import Guide from "./pages/Guide";
 
 function App() {
   return (
@@ -19,7 +22,8 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/boards" element={<Boards />} />
         <Route path="/boards/:slug" element={<Boards />} />
-        <Route path="/guides/*" element={<Navigate to="/" replace />} />
+        <Route path="/guides" element={<Guides />} />
+        <Route path="/guides/:slug" element={<Guide />} />
         <Route path="/privacy" element={<Privacy />} />
       </Route>
 
@@ -56,6 +60,14 @@ function App() {
             <AdminBoards />
           </ProtectedRoute>
         }
+      />
+      <Route
+        path="/admin/articles"
+        element={<ProtectedRoute><Articles /></ProtectedRoute>}
+      />
+      <Route
+        path="/admin/articles/:id"
+        element={<ProtectedRoute><Articles /></ProtectedRoute>}
       />
       <Route
         path="/admin/pins"
