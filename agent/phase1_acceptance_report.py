@@ -44,10 +44,14 @@ def collect() -> dict:
     )
     pins = _rows(
         "pinterest_pins",
-        "select=id,title,description,creative_angle,keywords,image_url,destination_url,"
+        "select=id,title,description,creative_angle,keywords,image_url,destination_url,article_id,"
         "status,pin_type,daily_slot,opportunity_id,board_name,created_at,"
         "manual_upload_copied_at,manual_published_at,manual_pinterest_url,published_at,pinterest_pin_id"
         "&agent_generated=eq.true",
+    )
+    guides = _rows(
+        "articles",
+        "select=id,slug,status,opportunity_id&agent_generated=eq.true",
     )
     analytics = _rows(
         "pinterest_pin_analytics",
@@ -103,21 +107,37 @@ def collect() -> dict:
         str(row.get("public_url") or "").strip()
         for row in media_photos if str(row.get("public_url") or "").strip()
     }
+    approved_image_urls = verified_photo_urls | {
+        str(row.get("public_url") or "").strip()
+        for row in media_illustrations if str(row.get("public_url") or "").strip()
+    }
     recent_photo_drafts = [
         pin for pin in recent_drafts
         if str(pin.get("image_url") or "").strip() in verified_photo_urls
     ]
     recent_drafts_missing_photo = [
         pin for pin in recent_drafts
-        if str(pin.get("image_url") or "").strip() not in verified_photo_urls
+        if str(pin.get("image_url") or "").strip() not in approved_image_urls
     ]
-    photo_and_copy_pass = [
-        pin for pin in recent_photo_drafts if is_usable_daily_pin_draft(pin)
+    artwork_and_copy_pass = [
+        pin for pin in recent_drafts
+        if str(pin.get("image_url") or "").strip() in approved_image_urls
+        and is_usable_daily_pin_draft(pin)
+    ]
+    guides_by_id = {str(row.get("id") or ""): row for row in guides if row.get("id")}
+    recent_drafts_with_published_guide = [
+        pin for pin in recent_drafts
+        if (guide := guides_by_id.get(str(pin.get("article_id") or "")))
+        and guide.get("status") == "published"
+        and str(pin.get("destination_url") or "").strip() == worker.jrc_guide_url(guide.get("slug") or "")
+    ]
+    recent_drafts_missing_valid_guide = [
+        pin for pin in recent_drafts if pin not in recent_drafts_with_published_guide
     ]
     boards = sorted({str(pin.get("board_name") or "").strip() for pin in pins if str(pin.get("board_name") or "").strip()})
     return {
         "opportunities": opportunities, "pins": pins, "analytics": analytics,
-        "media": media, "tasks": tasks, "active": active,
+        "media": media, "guides": guides, "tasks": tasks, "active": active,
         "recent_pins": recent_pins, "recent_drafts": recent_drafts,
         "quality_pass": quality_pass, "published": published,
         "manual_published": manual_published, "analytics_pin_ids": analytics_pin_ids,
@@ -127,7 +147,9 @@ def collect() -> dict:
         "media_photos": media_photos, "media_illustrations": media_illustrations,
         "recent_photo_drafts": recent_photo_drafts,
         "recent_drafts_missing_photo": recent_drafts_missing_photo,
-        "photo_and_copy_pass": photo_and_copy_pass,
+        "artwork_and_copy_pass": artwork_and_copy_pass,
+        "recent_drafts_with_published_guide": recent_drafts_with_published_guide,
+        "recent_drafts_missing_valid_guide": recent_drafts_missing_valid_guide,
         "boards": boards,
     }
 
@@ -160,8 +182,11 @@ def main() -> int:
     print(f"  New drafts passing deterministic quality gate: {len(report['quality_pass'])}")
     print(f"  New drafts held by copy quality gate: {len(report['recent_drafts']) - len(report['quality_pass'])}")
     print(f"  Recent drafts with verified licensed photos: {len(report['recent_photo_drafts'])}")
-    print(f"  Recent drafts missing verified photo provenance: {len(report['recent_drafts_missing_photo'])}")
-    print(f"  Recent drafts passing both copy and photo gates: {len(report['photo_and_copy_pass'])}")
+    print(f"  Recent drafts without approved artwork: {len(report['recent_drafts_missing_photo'])}")
+    print(f"  Recent drafts passing copy and artwork gates: {len(report['artwork_and_copy_pass'])}")
+    print(f"  Agent-generated public guides: {len(report['guides'])}")
+    print(f"  Recent drafts linked to their published JRC guide: {len(report['recent_drafts_with_published_guide'])}")
+    print(f"  Recent drafts missing a valid published guide link: {len(report['recent_drafts_missing_valid_guide'])}")
     print("  Note: passing these gates makes a draft eligible for human review; it does not auto-approve it.")
 
     print("\nIMAGE PROVENANCE")
@@ -179,7 +204,6 @@ def main() -> int:
     print(f"  Pins with analytics snapshots: {len(report['analytics_pin_ids'])}")
     print(f"  Analytics snapshots stored: {len(report['analytics'])}")
     print(f"  Manually entered analytics snapshots: {len(report['manual_analytics'])}")
-    print(f"  Manually entered analytics snapshots: {len(report['manual_analytics'])}")
 
     print("\nRECENT PIPELINE TASKS")
     for task in report["tasks"][:12]:
@@ -194,8 +218,7 @@ def main() -> int:
         "PINTEREST_ACCESS_TOKEN", "PINTEREST_REFRESH_TOKEN",
     ):
         print(f"  {key}: {'configured' if os.getenv(key, '').strip() else 'not configured'}")
-    require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
-    print(f"  PINTEREST_REQUIRE_PHOTO_IMAGES: {'enabled' if require_photo else 'disabled'} (default: enabled)")
+    print("  Pin rendering: licensed photos are optional; original JRC artwork is the fallback.")
     print("\nAcceptance report complete. Run unit tests and production preflight separately in the final verification batch.")
     return 0
 

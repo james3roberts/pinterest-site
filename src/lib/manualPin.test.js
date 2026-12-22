@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedPhotoProvenance, isInformationalPin, requiresDestinationConfirmation } from "./manualPin.js";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedPhotoProvenance, hasVerifiedOriginalArtworkProvenance, isInformationalPin, requiresDestinationConfirmation } from "./manualPin.js";
+
+test("original JRC artwork provenance is recognized separately from licensed photos", () => {
+  assert.equal(hasVerifiedOriginalArtworkProvenance("JRC Finds original Pin artwork v3: original topic illustration for Dog beds"), true);
+  assert.equal(hasVerifiedOriginalArtworkProvenance("Photo: vector art"), false);
+});
 
 test("photo provenance requires CC0/PDM license and complete HTTPS attribution URLs", () => {
   const valid = "Photo: Dog Bed by Photographer (CC0; https://creativecommons.org/publicdomain/zero/1.0/); source https://example.test/photo; image https://cdn.example.test/photo.jpg";
@@ -124,6 +129,12 @@ test("manual hashtags use product keywords rather than generic headline words", 
   assert.doesNotMatch(fields.hashtags, /common|mistakes|avoid|shopping|guide|tips/);
 });
 
+
+test("manual publishing accepts verified original JRC artwork", () => {
+  const pin = { pin_type: "informational", title: "Title", description: "Description", image_url: "https://example.com/pin.png", artwork_verified: true };
+  assert.equal(canManuallyPublishPin(pin), true);
+  assert.equal(canManuallyPublishPin({ ...pin, artwork_verified: false }), false);
+});
 
 test("manual publishing rejects image URLs without verified photo provenance", () => {
   const pin = { pin_type: "informational", title: "Title", description: "Description", image_url: "https://example.com/pin.png" };

@@ -249,6 +249,7 @@ from pinterest_trends import (fetch_trending_keywords, to_research_items,
                               to_product_category_items, fetch_featured_topics,
                               to_featured_topic_items)
 from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks, is_usable_market_term
+from article_pipeline import build_opportunity_article_draft
 from research_sources import collect_google_suggestions, parse_google_approx_traffic
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, verified_amazon_affiliate_url, is_amazon_host
 from daily_pin_plan import build_daily_assignments, normalize_topic_family
@@ -934,8 +935,51 @@ def remaining_board_daily_pin_budget(board_name: str, daily_target: int) -> int:
     return max(0, int(daily_target) - published_today - ready_inventory)
 
 
+def ensure_opportunity_guide(opportunity: dict) -> dict:
+    """Create or reuse a published JRC buying guide for an approved market."""
+    opportunity_id = str(opportunity.get("id") or "").strip()
+    topic = str(opportunity.get("opportunity_title") or "").strip()
+    if not opportunity_id or not topic:
+        raise ValueError("A valid opportunity ID and title are required to create its JRC guide.")
+    encoded_id = urllib.parse.quote(opportunity_id, safe="")
+    existing = db(
+        "articles", "GET", None,
+        "select=id,slug,status&opportunity_id=eq." + encoded_id
+        + "&agent_generated=eq.true&order=created_at.asc&limit=1",
+    ) or []
+    if existing:
+        guide = existing[0]
+        if guide.get("status") != "published":
+            updated = db(
+                "articles", "PATCH",
+                {"status": "published", "published_at": now()},
+                "id=eq." + urllib.parse.quote(str(guide["id"]), safe=""),
+            ) or []
+            if updated:
+                guide = updated[0]
+        return guide
+    article = build_opportunity_article_draft(topic, opportunity_id)
+    article["published_at"] = now()
+    created = db("articles", "POST", article) or []
+    if not created or not created[0].get("id") or not created[0].get("slug"):
+        raise RuntimeError("The JRC guide could not be created or its public URL was not returned.")
+    return created[0]
+
+
+def jrc_guide_url(slug: str) -> str:
+    """Return the canonical public URL for a generated JRC guide."""
+    base = (
+        os.getenv("JRC_PUBLIC_SITE_URL")
+        or os.getenv("VITE_PUBLIC_SITE_URL")
+        or "https://jrc-pin-site.netlify.app"
+    ).strip().rstrip("/")
+    if not base.startswith("https://"):
+        raise ValueError("JRC_PUBLIC_SITE_URL must be an HTTPS URL.")
+    return base + "/guides/" + urllib.parse.quote(str(slug or "").strip(), safe="-")
+
+
 def process_topic_pin_drafts(task: dict) -> None:
-    """Create save-first Pins with licensed Openverse photos when available and no destinations."""
+    """Create save-first Pins linked to a JRC guide, with optional licensed photos."""
     try:
         options = task.get("input") or {}
         opportunity_id = str(options.get("opportunity_id") or "").strip()
@@ -1150,11 +1194,27 @@ def process_topic_pin_drafts(task: dict) -> None:
             if str(draft.get("title") or "").strip().casefold() not in known
         ][:daily_target]
 
+        guide = ensure_opportunity_guide(opportunity) if (drafts or existing) else None
+        guide_url = jrc_guide_url(guide["slug"]) if guide else ""
+
+        # Attach older untouched drafts to the generated guide without
+        # overwriting any destination an administrator has already set.
+        if guide:
+            for old_pin in existing:
+                if old_pin.get("status") == "draft" and not old_pin.get("destination_url"):
+                    db(
+                        "pinterest_pins", "PATCH",
+                        {"article_id": guide["id"], "destination_url": guide_url},
+                        "id=eq." + urllib.parse.quote(str(old_pin["id"]), safe="")
+                        + "&status=eq.draft&destination_url=is.null",
+                    )
+
         missing = []
         for draft in drafts:
             draft["opportunity_id"] = opportunity_id
+            draft["article_id"] = guide["id"] if guide else None
             draft["board_name"] = board_name
-            draft["destination_url"] = None
+            draft["destination_url"] = guide_url or None
             draft["image_url"] = None
             draft["pin_type"] = "informational"
             draft["agent_generated"] = True
@@ -1213,13 +1273,15 @@ def process_topic_pin_drafts(task: dict) -> None:
             "rejection_feedback_count": len(feedback_rows),
             "rejection_feedback_categories": feedback_categories,
             "feedback_applied": bool(feedback_rows),
-            "destination_policy": "No destination URL, retailer link, or affiliate link. Photo-only rendering is enabled by default; no retailer images or vector fallback are used when required.",
+            "guide_id": guide.get("id") if guide else None,
+            "guide_url": guide_url or None,
+            "destination_policy": "Generated market Pins link to their automatically published JRC buying guide. No retailer or affiliate links are added before authorization.",
         }
         db("agent_tasks", "PATCH", {
             "status": "completed", "result": result, "completed_at": now(), "error_message": None,
         }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
         log(task["id"], "pinterest_topic_pin_drafts_created", result)
-        print(f"[{now()}] Created {len(created)} linkless informational Pins for {opportunity['opportunity_title']} (target={daily_target})")
+        print(f"[{now()}] Created {len(created)} guide-linked informational Pins for {opportunity['opportunity_title']} (target={daily_target})")
     except Exception as exc:
         message = str(exc)[:1200]
         db("agent_tasks", "PATCH", {
@@ -1574,8 +1636,8 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
         opportunity_rows = db("agent_opportunities", "GET", None,
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
-    # Prefer licensed, product-relevant photos. Production can require a
-    # real photo so generic vector artwork never reaches the approval queue.
+    # Prefer licensed, topic-relevant photos when available. Original JRC
+    # artwork is the approved fallback and does not depend on photo availability.
     photo_query = topic_name or pin.get("title") or ""
     photo = None
     if allow_photo:
@@ -1603,7 +1665,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
             if require_photo:
                 raise
     if require_photo and not photo:
-        raise OpenverseImageError(f"No suitable licensed photo found for {photo_query!r}; refusing to create a generic illustration.")
+        raise OpenverseImageError(f"No suitable licensed photo found for {photo_query!r}; photo-only mode is enabled.")
     photo_bytes = (photo or {}).get("content") or b""
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo_bytes)
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
@@ -1678,6 +1740,7 @@ def process_pin_render(task: dict) -> None:
 
         # Only agent-generated drafts are eligible. Premium refreshes are limited
         # to informational Pins; ordinary render tasks fill missing images only.
+        # Licensed photos are optional: original JRC artwork is the supported fallback.
         pin_filter = (
             f"select=id,title,creative_angle,image_url&{owner_field}=eq."
             + urllib.parse.quote(owner_id, safe="")
@@ -1696,10 +1759,9 @@ def process_pin_render(task: dict) -> None:
             pins = [row for row in all_owner_pins if not row.get("image_url")]
         rendered = 0
         for index, pin in enumerate(pins):
-            require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
             public_url = upload_pin_asset(
                 owner_id, pin, variant_offset + index,
-                allow_photo=True, require_photo=require_photo,
+                allow_photo=True, require_photo=False,
             )
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": public_url},
@@ -2148,7 +2210,6 @@ def ensure_premium_pin_graphics() -> dict:
     attempted = 0
     refreshed = 0
     errors = []
-    require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
     for pin in pins:
         image_url = str(pin.get("image_url") or "").strip()
         if not image_url:
@@ -2172,7 +2233,7 @@ def ensure_premium_pin_graphics() -> dict:
         try:
             new_url = upload_pin_asset(
                 str(asset_owner_id), pin, attempted - 1,
-                allow_photo=True, require_photo=require_photo,
+                allow_photo=True, require_photo=False,
             )
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": new_url},
@@ -2181,11 +2242,11 @@ def ensure_premium_pin_graphics() -> dict:
             )
             if updated:
                 refreshed += 1
-                alt_by_url[new_url] = "Photo: refreshed licensed Openverse photograph" if require_photo else ""
+                alt_by_url[new_url] = "JRC Finds original Pin artwork v3: refreshed graphic"
         except Exception as exc:
             errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
     if refreshed:
-        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with approved photo assets")
+        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with licensed photos when available and original artwork otherwise")
     return {"pins_checked": checked, "graphics_refreshed": refreshed, "errors": errors[:10]}
 
 
@@ -2257,6 +2318,88 @@ def missing_pin_render_owners(pins: list[dict]) -> list[dict]:
         {"owner_field": field, "owner_id": owner_id}
         for field, owner_id in sorted(owners)
     ]
+
+
+
+def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
+    """Backfill published JRC guides for existing, untouched opportunity Pin drafts.
+
+    Repairs existing review-queue content without creating Pins. Manually
+    copied/uploaded drafts and administrator-entered external destinations
+    are preserved.
+    """
+    pins = db_all(
+        "pinterest_pins",
+        "select=id,opportunity_id,article_id,destination_url,manual_upload_copied_at"
+        "&agent_generated=eq.true&pin_type=eq.informational&status=eq.draft"
+        "&opportunity_id=not.is.null&order=created_at.asc",
+        max_rows=10000,
+    )
+    guide_prefix = jrc_guide_url("")
+    existing_guides = db_all(
+        "articles", "select=id,slug,status&agent_generated=eq.true", max_rows=10000,
+    )
+    guides_by_id = {str(row.get("id") or ""): row for row in existing_guides if row.get("id")}
+    pending_by_opportunity: dict[str, list[dict]] = {}
+    for pin in pins:
+        opportunity_id = str(pin.get("opportunity_id") or "").strip()
+        if not opportunity_id or pin.get("manual_upload_copied_at"):
+            continue
+        destination = str(pin.get("destination_url") or "").strip()
+        guide = guides_by_id.get(str(pin.get("article_id") or ""))
+        if (guide and guide.get("status") == "published" and guide.get("slug")
+                and destination == jrc_guide_url(str(guide["slug"]))):
+            continue
+        if destination and not destination.startswith(guide_prefix):
+            continue
+        pending_by_opportunity.setdefault(opportunity_id, []).append(pin)
+
+    checked = guides_reused = repaired = skipped_unapproved = 0
+    errors = []
+    limit = max(1, min(100, int(batch_size)))
+    for opportunity_id, opportunity_pins in list(pending_by_opportunity.items())[:limit]:
+        checked += 1
+        try:
+            rows = db(
+                "agent_opportunities", "GET", None,
+                "select=id,opportunity_title,niche,status&id=eq."
+                + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
+            ) or []
+            if not rows or rows[0].get("status") != "approved":
+                skipped_unapproved += 1
+                continue
+            guide = ensure_opportunity_guide(rows[0])
+            if not guide.get("id") or not guide.get("slug"):
+                raise RuntimeError("Generated guide did not return its ID and public slug.")
+            guide_url = jrc_guide_url(str(guide["slug"]))
+            guides_reused += 1
+            for pin in opportunity_pins:
+                if (str(pin.get("article_id") or "") == str(guide["id"])
+                        and str(pin.get("destination_url") or "").strip() == guide_url):
+                    continue
+                changed = db(
+                    "pinterest_pins", "PATCH",
+                    {"article_id": guide["id"], "destination_url": guide_url},
+                    "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                    + "&status=eq.draft&manual_upload_copied_at=is.null",
+                ) or []
+                if changed:
+                    repaired += 1
+        except Exception as exc:
+            errors.append({"opportunity_id": opportunity_id, "error": str(exc)[:400]})
+    result = {
+        "draft_pins_checked": len(pins),
+        "opportunities_checked": checked,
+        "guides_created_or_reused": guides_reused,
+        "pins_repaired": repaired,
+        "skipped_unapproved_opportunities": skipped_unapproved,
+        "errors": errors[:10],
+        "opportunities_remaining": max(0, len(pending_by_opportunity) - checked),
+    }
+    if repaired:
+        print(f"[{now()}] Repaired {repaired} existing draft Pins with published JRC guide links")
+    return result
+
 
 
 def ensure_missing_pin_render_tasks() -> dict:
@@ -2932,6 +3075,7 @@ def main() -> None:
                     ensure_scheduled_pinterest_trends_scan,
                     ensure_scheduled_pin_analytics_sync,
                     ensure_daily_topic_pin_generation,
+                    ensure_missing_opportunity_guide_links,
                     ensure_missing_pin_render_tasks,
                     ensure_daily_pin_plan,
                     ensure_premium_pin_graphics,

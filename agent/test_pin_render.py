@@ -64,7 +64,7 @@ class PinRenderSelectionTests(unittest.TestCase):
         self.assertIn("image_url", pin_query)
         upload.assert_called_once()
         self.assertTrue(upload.call_args.kwargs["allow_photo"])
-        self.assertTrue(upload.call_args.kwargs["require_photo"])
+        self.assertFalse(upload.call_args.kwargs["require_photo"])
         self.assertEqual(upload.call_args.args[1]["id"], "pin-1")
         self.assertEqual(upload.call_args.args[2], 1)
         self.assertTrue(any(table == "pinterest_pins" and method == "PATCH" for table, method, _, _ in calls))
@@ -164,7 +164,7 @@ class PhotoOnlyOpportunityRenderTests(unittest.TestCase):
 
         self.assertEqual(upload.call_count, 2)
         self.assertTrue(all(call.kwargs["allow_photo"] for call in upload.call_args_list))
-        self.assertTrue(all(call.kwargs["require_photo"] for call in upload.call_args_list))
+        self.assertTrue(all(call.kwargs["require_photo"] is False for call in upload.call_args_list))
         self.assertEqual([call.args[1]["id"] for call in upload.call_args_list],
                          ["topic-pin-1", "topic-pin-2"])
 
