@@ -511,7 +511,8 @@ def daily_title_templates(checks: tuple[str, ...]) -> list[tuple[str, str, str]]
 def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None = None,
                                  max_drafts: int = 3, production_date: str | None = None,
                                  exclude_titles: set[str] | None = None,
-                                 feedback: list[dict] | None = None) -> list[dict]:
+                                 feedback: list[dict] | None = None,
+                                 exclude_creative_angles: set[str] | None = None) -> list[dict]:
     """Create fresh daily informational Pins from Pinterest related searches."""
     from datetime import date
     # Validate the raw query before clean_topic removes source or geography
@@ -614,6 +615,9 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
         day_number = date.today().toordinal()
     start = 0 if preferred_angles else (day_number * target) % len(pool)
     excluded = {str(value).strip().casefold() for value in (exclude_titles or set())}
+    excluded_angles = {
+        str(value).strip().casefold() for value in (exclude_creative_angles or set())
+    }
     selected = []
     selected_terms: set[str] = set()
 
@@ -623,9 +627,10 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
     for offset in range(len(pool)):
         row = pool[(start + offset) % len(pool)]
         term_key = row["creative_angle"].rsplit(" — ", 1)[-1].casefold()
-        if term_key in selected_terms or any(
-            SequenceMatcher(None, row["title"].casefold(), previous).ratio() >= 0.82
-            for previous in excluded
+        if (
+            term_key in selected_terms
+            or row["title"].casefold() in excluded
+            or row["creative_angle"].casefold() in excluded_angles
         ):
             continue
         if not is_usable_daily_pin_draft(row):
@@ -633,6 +638,7 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
         selected.append(row)
         selected_terms.add(term_key)
         excluded.add(row["title"].casefold())
+        excluded_angles.add(row["creative_angle"].casefold())
         if len(selected) >= target:
             return selected
 
@@ -640,13 +646,15 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
     # related-search terms, fill the remainder with different angles.
     for offset in range(len(pool)):
         row = pool[(start + offset) % len(pool)]
-        if any(
-            SequenceMatcher(None, row["title"].casefold(), previous).ratio() >= 0.82
-            for previous in excluded
-        ) or not is_usable_daily_pin_draft(row):
+        if (
+            row["title"].casefold() in excluded
+            or row["creative_angle"].casefold() in excluded_angles
+            or not is_usable_daily_pin_draft(row)
+        ):
             continue
         selected.append(row)
         excluded.add(row["title"].casefold())
+        excluded_angles.add(row["creative_angle"].casefold())
         if len(selected) >= target:
             break
     return selected
