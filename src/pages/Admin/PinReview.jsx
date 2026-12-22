@@ -3,12 +3,12 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, KNOWN_EXISTING_BOARDS, boardDescriptionForName, boardForTopic } from "../../lib/boardStrategy";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedPhotoProvenance, isInformationalPin, requiresDestinationConfirmation } from "../../lib/manualPin";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedOriginalArtworkProvenance, hasVerifiedPhotoProvenance, isInformationalPin, requiresDestinationConfirmation } from "../../lib/manualPin";
 import { buildManualPinAnalyticsMetrics, latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
-  const [photoAssetUrls, setPhotoAssetUrls] = useState(() => new Set());
+  const [approvedImageAssetUrls, setApprovedImageAssetUrls] = useState(() => new Set());
   const [registeredBoards, setRegisteredBoards] = useState([]);
   const [forms, setForms] = useState({});
   const [destinationConfirmed, setDestinationConfirmed] = useState({});
@@ -77,6 +77,7 @@ export default function PinReview() {
     const nextPins = [...reviewPins, ...(historyResult.data || [])];
     const imageUrls = [...new Set(nextPins.map((pin) => String(pin.image_url || "").trim()).filter(Boolean))];
     const verifiedPhotoUrls = new Set();
+    const verifiedArtworkUrls = new Set();
     let photoProvenanceError = null;
     for (let offset = 0; offset < imageUrls.length; offset += 200) {
       const { data, error: mediaError } = await supabase.from("media_assets")
@@ -88,14 +89,14 @@ export default function PinReview() {
         break;
       }
       for (const asset of data || []) {
-        if (hasVerifiedPhotoProvenance(asset.alt_text) && asset.public_url) {
-          verifiedPhotoUrls.add(asset.public_url);
-        }
+        if (asset.public_url && hasVerifiedPhotoProvenance(asset.alt_text)) verifiedPhotoUrls.add(asset.public_url);
+        if (asset.public_url && hasVerifiedOriginalArtworkProvenance(asset.alt_text)) verifiedArtworkUrls.add(asset.public_url);
       }
     }
     // Fail closed if provenance cannot be checked. An HTTPS URL alone does not
     // prove that a Pin uses a licensed photograph rather than legacy vector art.
-    setPhotoAssetUrls(photoProvenanceError ? new Set() : verifiedPhotoUrls);
+    const approvedImageUrls = new Set([...verifiedPhotoUrls, ...verifiedArtworkUrls]);
+    setApprovedImageAssetUrls(photoProvenanceError ? new Set() : approvedImageUrls);
     setPins(nextPins.map((pin) => ({
       ...pin,
       photo_verified: !photoProvenanceError && verifiedPhotoUrls.has(String(pin.image_url || "").trim()),
@@ -298,7 +299,8 @@ export default function PinReview() {
       const validationErrors = validatePinForApproval({
         title, description, imageUrl: image_url, destinationUrl: destination_url,
         informational: isInformationalPin(pin),
-        photoVerified: photoAssetUrls.has(image_url),
+        photoVerified: pin.photo_verified === true,
+        artworkVerified: pin.artwork_verified === true,
       });
       if (validationErrors.length) {
         setError(validationErrors.join(" "));
@@ -368,8 +370,8 @@ export default function PinReview() {
   }
 
   async function markManualPackageCopied(pin) {
-    if (!photoAssetUrls.has(String(pin.image_url || "").trim())) {
-      setError("This Pin does not have verified licensed-photo provenance. It cannot be copied for publishing.");
+    if (!approvedImageAssetUrls.has(String(pin.image_url || "").trim())) {
+      setError("This Pin does not have verified JRC artwork or licensed-photo provenance. It cannot be copied for publishing.");
       return;
     }
     const { data: updated, error: copyError } = await supabase.from("pinterest_pins")
@@ -398,8 +400,8 @@ export default function PinReview() {
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
     const photo_verified = photoAssetUrls.has(image_url);
-    if (!canRecordManualPublishPin({ ...pin, title, description, image_url, photo_verified })) {
-      setError("Approve this Pin and ensure its required content includes a verified licensed photo before recording it as manually published.");
+    if (!canRecordManualPublishPin({ ...pin, title, description, image_url, photo_verified, artwork_verified })) {
+      setError("Approve this Pin and ensure its required content includes a verified JRC artwork or licensed photo before recording it as manually published.");
       return;
     }
     const uploadDraft = { ...pin, title, description, image_url, destination_url, photo_verified };
@@ -607,7 +609,7 @@ export default function PinReview() {
             <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
           </div>
         </section>
-        {pins.some((pin) => pin.status === "ready" && !pin.photo_verified) && <p className="mx-auto max-w-5xl rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Some previously approved Pins use images without verified licensed-photo provenance. They are excluded from the upload queue and cannot be recorded as published. Replace their images with verified photos before using them.</p>}
+        {pins.some((pin) => pin.status === "ready" && !pin.image_verified) && <p className="mx-auto max-w-5xl rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Some previously approved Pins use images without verified licensed-photo provenance. They are excluded from the upload queue and cannot be recorded as published. Replace their images with verified photos before using them.</p>}
         {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.photo_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
