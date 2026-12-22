@@ -100,6 +100,8 @@ export default function PinReview() {
     setPins(nextPins.map((pin) => ({
       ...pin,
       photo_verified: !photoProvenanceError && verifiedPhotoUrls.has(String(pin.image_url || "").trim()),
+      artwork_verified: !photoProvenanceError && verifiedArtworkUrls.has(String(pin.image_url || "").trim()),
+      image_verified: !photoProvenanceError && approvedImageUrls.has(String(pin.image_url || "").trim()),
     })));
     if (photoProvenanceError) {
       setError((current) => current || "Photo provenance could not be verified. Pin approval and manual publishing are disabled until the photo library can be checked.");
@@ -386,7 +388,7 @@ export default function PinReview() {
   }
 
   async function copyManualPackage(pin) {
-    if (!photoAssetUrls.has(String(pin.image_url || "").trim())) {
+    if (!approvedImageAssetUrls.has(String(pin.image_url || "").trim())) {
       setError("This Pin does not have verified licensed-photo provenance. It cannot be copied for publishing.");
       return;
     }
@@ -404,7 +406,7 @@ export default function PinReview() {
       setError("Approve this Pin and ensure its required content includes a verified JRC artwork or licensed photo before recording it as manually published.");
       return;
     }
-    const uploadDraft = { ...pin, title, description, image_url, destination_url, photo_verified };
+    const uploadDraft = { ...pin, title, description, image_url, destination_url, photo_verified, artwork_verified };
     if (!canManuallyPublishPin(uploadDraft)) {
       setError(isInformationalPin(uploadDraft)
         ? "This informational Pin needs an image, title, and description before it can be marked uploaded."
@@ -609,11 +611,11 @@ export default function PinReview() {
             <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
           </div>
         </section>
-        {pins.some((pin) => pin.status === "ready" && !pin.image_verified) && <p className="mx-auto max-w-5xl rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Some previously approved Pins use images without verified licensed-photo provenance. They are excluded from the upload queue and cannot be recorded as published. Replace their images with verified photos before using them.</p>}
-        {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.photo_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
+        {pins.some((pin) => pin.status === "ready" && !pin.image_verified) && <p className="mx-auto max-w-5xl rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Some previously approved Pins use images without verified JRC artwork or licensed-photo provenance. They are excluded from the upload queue.</p>}
+        {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.image_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.photo_verified).reduce((groups, pin) => { const boardName = boardForPin(pin); (groups[boardName] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([boardName, boardPins]) => <section key={boardName} className="space-y-2">
+          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.image_verified).reduce((groups, pin) => { const boardName = boardForPin(pin); (groups[boardName] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([boardName, boardPins]) => <section key={boardName} className="space-y-2">
             <h3 className="border-b border-stone-200 pb-1 text-sm font-bold text-stone-700">{boardName} <span className="font-normal text-stone-400">({boardPins.length})</span></h3>
             <div className="grid gap-3 md:grid-cols-2">
             {boardPins.map((pin) => (
