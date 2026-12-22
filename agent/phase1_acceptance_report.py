@@ -115,8 +115,10 @@ def collect() -> dict:
         pin for pin in recent_drafts
         if str(pin.get("image_url") or "").strip() not in approved_image_urls
     ]
-    photo_and_copy_pass = [
-        pin for pin in recent_photo_drafts if is_usable_daily_pin_draft(pin)
+    artwork_and_copy_pass = [
+        pin for pin in recent_drafts
+        if str(pin.get("image_url") or "").strip() in approved_image_urls
+        and is_usable_daily_pin_draft(pin)
     ]
     boards = sorted({str(pin.get("board_name") or "").strip() for pin in pins if str(pin.get("board_name") or "").strip()})
     return {
@@ -131,7 +133,7 @@ def collect() -> dict:
         "media_photos": media_photos, "media_illustrations": media_illustrations,
         "recent_photo_drafts": recent_photo_drafts,
         "recent_drafts_missing_photo": recent_drafts_missing_photo,
-        "photo_and_copy_pass": photo_and_copy_pass,
+        "artwork_and_copy_pass": artwork_and_copy_pass,
         "boards": boards,
     }
 
@@ -164,8 +166,8 @@ def main() -> int:
     print(f"  New drafts passing deterministic quality gate: {len(report['quality_pass'])}")
     print(f"  New drafts held by copy quality gate: {len(report['recent_drafts']) - len(report['quality_pass'])}")
     print(f"  Recent drafts with verified licensed photos: {len(report['recent_photo_drafts'])}")
-    print(f"  Recent drafts missing verified photo provenance: {len(report['recent_drafts_missing_photo'])}")
-    print(f"  Recent drafts passing both copy and photo gates: {len(report['photo_and_copy_pass'])}")
+    print(f"  Recent drafts without approved artwork: {len(report['recent_drafts_missing_photo'])}")
+    print(f"  Recent drafts passing copy and artwork gates: {len(report['artwork_and_copy_pass'])}")
     print("  Note: passing these gates makes a draft eligible for human review; it does not auto-approve it.")
 
     print("\nIMAGE PROVENANCE")
@@ -198,8 +200,7 @@ def main() -> int:
         "PINTEREST_ACCESS_TOKEN", "PINTEREST_REFRESH_TOKEN",
     ):
         print(f"  {key}: {'configured' if os.getenv(key, '').strip() else 'not configured'}")
-    require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
-    print(f"  PINTEREST_REQUIRE_PHOTO_IMAGES: {'enabled' if require_photo else 'disabled'} (default: enabled)")
+    print("  Pin rendering: licensed photos are optional; original JRC artwork is the fallback.")
     print("\nAcceptance report complete. Run unit tests and production preflight separately in the final verification batch.")
     return 0
 
