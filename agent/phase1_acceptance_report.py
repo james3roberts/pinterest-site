@@ -46,7 +46,7 @@ def collect() -> dict:
         "pinterest_pins",
         "select=id,title,description,creative_angle,keywords,image_url,destination_url,"
         "status,pin_type,daily_slot,opportunity_id,board_name,created_at,"
-        "manual_upload_copied_at,manual_published_at,manual_pinterest_url,pinterest_pin_id"
+        "manual_upload_copied_at,manual_published_at,manual_pinterest_url,published_at,pinterest_pin_id"
         "&agent_generated=eq.true",
     )
     analytics = _rows(
@@ -83,10 +83,15 @@ def collect() -> dict:
     published_missing_pin_id = [
         pin for pin in published if not str(pin.get("pinterest_pin_id") or "").strip()
     ]
+    analytics_since = datetime.now(timezone.utc) - timedelta(days=90)
     published_missing_analytics = [
         pin for pin in published
         if str(pin.get("pinterest_pin_id") or "").strip()
         and str(pin.get("id") or "") not in analytics_pin_ids
+        and (
+            _is_recent(pin.get("published_at"), analytics_since)
+            or _is_recent(pin.get("manual_published_at"), analytics_since)
+        )
     ]
     media_photos = [row for row in media if has_verified_photo_provenance(row.get("alt_text"))]
     media_illustrations = [row for row in media if "original Pin artwork" in str(row.get("alt_text") or "")]
@@ -143,7 +148,7 @@ def main() -> int:
 
     print("\nPIN QUEUE")
     print("  " + " | ".join(f"{status}: {counts.get(status, 0)}" for status in (
-        "draft", "ready", "queued", "publishing", "published", "manual_published", "rejected", "publish_failed"
+        "draft", "ready", "queued", "publishing", "published", "manual_published", "rejected", "publish_failed", "publish_unknown"
     )))
     print(f"  Board names assigned across generated Pins: {len(report['boards'])}")
     print(f"  New drafts in last 7 days: {len(report['recent_drafts'])}")
