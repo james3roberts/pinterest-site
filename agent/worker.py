@@ -1665,7 +1665,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
             if require_photo:
                 raise
     if require_photo and not photo:
-        raise OpenverseImageError(f"No suitable licensed photo found for {photo_query!r}; refusing to create a generic illustration.")
+        raise OpenverseImageError(f"No suitable licensed photo found for {photo_query!r}; photo-only mode is enabled.")
     photo_bytes = (photo or {}).get("content") or b""
     content = render_pin_png(pin["title"], pin.get("creative_angle") or "Product guide", variant, photo_bytes)
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(pin["id"]))
@@ -1758,7 +1758,7 @@ def process_pin_render(task: dict) -> None:
             pins = [row for row in all_owner_pins if not row.get("image_url")]
         rendered = 0
         for index, pin in enumerate(pins):
-            require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
+            require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "false").strip().casefold() not in {"0", "false", "no", "off"}
             public_url = upload_pin_asset(
                 owner_id, pin, variant_offset + index,
                 allow_photo=True, require_photo=require_photo,
