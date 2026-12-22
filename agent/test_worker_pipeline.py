@@ -446,9 +446,25 @@ class PinterestAnalyticsSyncTests(unittest.TestCase):
         self.assertEqual(saved_pin_ids, ["manual-pin", "api-pin"])
 
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_api_sync_preserves_manual_snapshot_for_the_same_date_range(self):
+        calls = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            calls.append((table, method, payload, query))
+            if table == "pinterest_pins" and method == "GET":
+                return [{"id": "manual-pin", "pinterest_pin_id": "123456789"}]
+            if table == "pinterest_pin_analytics" and method == "GET":
+                return [{"id": "manual-snapshot", "metrics": {"jrc_source": "manual"}}]
+            return []
 
+        with patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "get_pinterest_analytics_access_token", return_value="test-token"), \
+             patch.object(worker, "fetch_pinterest_pin_analytics", return_value={"IMPRESSION": 100}):
+            result = worker.sync_pinterest_pin_analytics()
+
+        self.assertEqual(result["manual_snapshots_preserved"], 1)
+        self.assertEqual(result["snapshots_saved"], 0)
+        self.assertFalse(any(table == "pinterest_pin_analytics" and method == "POST"
+                             for table, method, _, _ in calls))
 
 
 class ManualPinAnalyticsTaskTests(unittest.TestCase):
@@ -525,3 +541,5 @@ class ManualPinAnalyticsTaskTests(unittest.TestCase):
                                  for table, method, _, _ in calls))
 
 
+if __name__ == "__main__":
+    unittest.main()
