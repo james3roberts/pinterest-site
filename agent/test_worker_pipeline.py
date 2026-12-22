@@ -474,6 +474,8 @@ class ManualPinAnalyticsTaskTests(unittest.TestCase):
             calls.append((table, method, payload, query))
             if table == "pinterest_pins" and method == "GET":
                 return [{"id": "pin-row-1", "pinterest_pin_id": "123456789", "status": "manual_published"}]
+            if table == "pinterest_pin_analytics" and method == "GET":
+                return []
             return [{"id": "saved"}] if method == "POST" else [{"id": "task-1"}]
 
         task = {
