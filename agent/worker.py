@@ -256,7 +256,7 @@ from daily_topic_strategy import choose_active_topics, normalize_market_family
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import PinterestTrendsAuthError, request_trends_token
-from openverse_images import OpenverseImageError, find_openverse_photo
+from openverse_images import OpenverseImageError, find_openverse_photo, has_verified_photo_provenance
 
 
 def collect_google_trends() -> list[dict]:
@@ -2155,7 +2155,7 @@ def ensure_premium_pin_graphics() -> dict:
             continue
         checked += 1
         alt_text = alt_by_url.get(image_url, "")
-        if alt_text.startswith("Photo:"):
+        if has_verified_photo_provenance(alt_text):
             continue
         # Current v3 artwork is already the accepted creative format; only
         # older legacy graphics are candidates for a photo refresh.
