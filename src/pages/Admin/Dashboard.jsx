@@ -53,7 +53,7 @@ export default function Dashboard() {
         <section className="mt-8">
           <h2 className="text-xl font-bold text-stone-900">JRC Finds workspace</h2>
           <p className="mt-2 max-w-2xl text-stone-600">
-            Discover product markets, review the evidence, and prepare original Pins. Product photos and destination links are intentionally deferred until the final authorized affiliate-integration stage.
+            Discover product markets, review the evidence, and prepare original Pins. JRC buying guides are generated and published automatically for approved markets. Product photos and retailer or affiliate links remain deferred until the final authorized integration stage.
           </p>
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <Link to="/admin/agent" className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
@@ -69,6 +69,13 @@ export default function Dashboard() {
                 Manage market boards, public board pages, and daily Pin production targets.
               </p>
               <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">Manage boards →</p>
+            </Link>
+            <Link to="/admin/articles" className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
+              <h3 className="text-lg font-bold text-stone-900">JRC Buying Guides</h3>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Browse and manage the automatically generated market guides that give published Pins a relevant JRC destination.
+              </p>
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-orange-600">Manage guides →</p>
             </Link>
             <Link to="/admin/pins" className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
               <h3 className="text-lg font-bold text-stone-900">Pin Review & Publishing</h3>
