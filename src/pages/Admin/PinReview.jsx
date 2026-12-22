@@ -8,6 +8,7 @@ import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinteres
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
+  const [photoAssetUrls, setPhotoAssetUrls] = useState(() => new Set());
   const [registeredBoards, setRegisteredBoards] = useState([]);
   const [forms, setForms] = useState({});
   const [destinationConfirmed, setDestinationConfirmed] = useState({});
@@ -72,7 +73,34 @@ export default function PinReview() {
     }
 
     const nextPins = [...reviewPins, ...(historyResult.data || [])];
-    setPins(nextPins);
+    const imageUrls = [...new Set(nextPins.map((pin) => String(pin.image_url || "").trim()).filter(Boolean))];
+    const verifiedPhotoUrls = new Set();
+    let photoProvenanceError = null;
+    for (let offset = 0; offset < imageUrls.length; offset += 200) {
+      const { data, error: mediaError } = await supabase.from("media_assets")
+        .select("public_url,alt_text")
+        .eq("bucket", "jrc-pins")
+        .in("public_url", imageUrls.slice(offset, offset + 200));
+      if (mediaError) {
+        photoProvenanceError = mediaError;
+        break;
+      }
+      for (const asset of data || []) {
+        if (String(asset.alt_text || "").startsWith("Photo:") && asset.public_url) {
+          verifiedPhotoUrls.add(asset.public_url);
+        }
+      }
+    }
+    // Fail closed if provenance cannot be checked. An HTTPS URL alone does not
+    // prove that a Pin uses a licensed photograph rather than legacy vector art.
+    setPhotoAssetUrls(photoProvenanceError ? new Set() : verifiedPhotoUrls);
+    setPins(nextPins.map((pin) => ({
+      ...pin,
+      photo_verified: !photoProvenanceError && verifiedPhotoUrls.has(String(pin.image_url || "").trim()),
+    })));
+    if (photoProvenanceError) {
+      setError((current) => current || "Photo provenance could not be verified. Pin approval and manual publishing are disabled until the photo library can be checked.");
+    }
     setFeedback(feedbackResult.data || []);
     setAnalyticsRows(analyticsResult.error ? [] : (analyticsResult.data || []));
     setAnalyticsError(analyticsResult.error?.message || "");
@@ -200,6 +228,7 @@ export default function PinReview() {
       const validationErrors = validatePinForApproval({
         title, description, imageUrl: image_url, destinationUrl: destination_url,
         informational: isInformationalPin(pin),
+        photoVerified: photoAssetUrls.has(image_url),
       });
       if (validationErrors.length) {
         setError(validationErrors.join(" "));
@@ -286,15 +315,16 @@ export default function PinReview() {
   }
 
   async function markManuallyPublished(pin) {
-    if (!canRecordManualPublishPin(pin)) {
-      setError("Approve this Pin and ensure its required content is complete before recording it as manually published.");
-      return;
-    }
     const title = value(pin, "title").trim();
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
-    const uploadDraft = { ...pin, title, description, image_url, destination_url };
+    const photo_verified = photoAssetUrls.has(image_url);
+    if (!canRecordManualPublishPin({ ...pin, title, description, image_url, photo_verified })) {
+      setError("Approve this Pin and ensure its required content includes a verified licensed photo before recording it as manually published.");
+      return;
+    }
+    const uploadDraft = { ...pin, title, description, image_url, destination_url, photo_verified };
     if (!canManuallyPublishPin(uploadDraft)) {
       setError(isInformationalPin(uploadDraft)
         ? "This informational Pin needs an image, title, and description before it can be marked uploaded."
