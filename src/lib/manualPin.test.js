@@ -1,11 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, isInformationalPin } from "./manualPin.js";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, isInformationalPin, requiresDestinationConfirmation } from "./manualPin.js";
 
 test("commercial Pins require a destination before manual upload", () => {
   const pin = { pin_type: "commercial", title: "Title", description: "Description", image_url: "https://example.com/pin.png", photo_verified: true };
   assert.equal(canManuallyPublishPin(pin), false);
   assert.equal(canManuallyPublishPin({ ...pin, destination_url: "https://amazon.com/s?k=example" }), true);
+});
+
+test("destination confirmation is required for commercial Pins and informational Pins with links", () => {
+  const informational = { pin_type: "informational" };
+  const commercial = { pin_type: "commercial" };
+  assert.equal(requiresDestinationConfirmation(informational, ""), false);
+  assert.equal(requiresDestinationConfirmation(informational, "https://example.com"), true);
+  assert.equal(requiresDestinationConfirmation(commercial, "https://example.com"), true);
+  assert.equal(requiresDestinationConfirmation(commercial, ""), true);
 });
 
 test("manual upload rejects non-HTTPS images and destinations", () => {
