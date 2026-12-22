@@ -79,6 +79,14 @@ def collect() -> dict:
     published = [pin for pin in pins if pin.get("status") in {"published", "manual_published"}]
     manual_published = [pin for pin in pins if pin.get("status") == "manual_published"]
     analytics_pin_ids = {str(row.get("pin_id") or "") for row in analytics if row.get("pin_id")}
+    published_missing_pin_id = [
+        pin for pin in published if not str(pin.get("pinterest_pin_id") or "").strip()
+    ]
+    published_missing_analytics = [
+        pin for pin in published
+        if str(pin.get("pinterest_pin_id") or "").strip()
+        and str(pin.get("id") or "") not in analytics_pin_ids
+    ]
     media_photos = [row for row in media if str(row.get("alt_text") or "").startswith("Photo:")]
     media_illustrations = [row for row in media if "original Pin artwork" in str(row.get("alt_text") or "")]
     verified_photo_urls = {
@@ -103,6 +111,8 @@ def collect() -> dict:
         "recent_pins": recent_pins, "recent_drafts": recent_drafts,
         "quality_pass": quality_pass, "published": published,
         "manual_published": manual_published, "analytics_pin_ids": analytics_pin_ids,
+        "published_missing_pin_id": published_missing_pin_id,
+        "published_missing_analytics": published_missing_analytics,
         "media_photos": media_photos, "media_illustrations": media_illustrations,
         "recent_photo_drafts": recent_photo_drafts,
         "recent_drafts_missing_photo": recent_drafts_missing_photo,
@@ -153,6 +163,8 @@ def main() -> int:
     print(f"  Manual uploads recorded: {len(report['manual_published'])}")
     missing_id = sum(1 for pin in report["manual_published"] if not pin.get("pinterest_pin_id"))
     print(f"  Manual uploads missing Pinterest Pin ID: {missing_id}")
+    print(f"  All published Pins missing Pinterest Pin ID: {len(report['published_missing_pin_id'])}")
+    print(f"  Published Pins awaiting first analytics snapshot: {len(report['published_missing_analytics'])}")
     print(f"  Pins with analytics snapshots: {len(report['analytics_pin_ids'])}")
     print(f"  Analytics snapshots stored: {len(report['analytics'])}")
 
