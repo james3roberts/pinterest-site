@@ -24,3 +24,7 @@ test("informational Pin approval allows no destination", () => {
 test("informational Pin approval validates a destination when one is supplied", () => {
   assert.ok(validatePinForApproval({ ...base, destinationUrl: "javascript:alert(1)", informational: true }).some((error) => error.includes("destination")));
 });
+
+test("informational Pin approval accepts verified original JRC artwork", () => {
+  assert.deepEqual(validatePinForApproval({ ...base, photoVerified: false, artworkVerified: true, destinationUrl: "", informational: true }), []);
+});
