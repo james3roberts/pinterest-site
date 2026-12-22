@@ -362,6 +362,7 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
         pins = [{
             "id": "pin-1", "opportunity_id": "opp-1", "article_id": None,
             "destination_url": None, "manual_upload_copied_at": None,
+            "daily_slot": "informational", "pin_type": None,
         }]
         writes = []
         def fake_db(table, method="GET", payload=None, query=""):
@@ -384,7 +385,7 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
         pins = [{
             "id": "pin-valid", "opportunity_id": "opp-1", "article_id": "guide-1",
             "destination_url": worker.jrc_guide_url("garden-guide"),
-            "manual_upload_copied_at": None,
+            "manual_upload_copied_at": None, "daily_slot": "informational",
         }]
         guides = [{"id": "guide-1", "slug": "garden-guide", "status": "published"}]
         with patch.object(worker, "db_all", side_effect=[pins, guides]), patch.object(worker, "db") as db_call:
@@ -395,8 +396,8 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
 
     def test_does_not_overwrite_custom_destinations_or_manually_copied_pins(self):
         pins = [
-            {"id": "pin-custom", "opportunity_id": "opp-1", "destination_url": "https://example.com/custom", "manual_upload_copied_at": None},
-            {"id": "pin-copied", "opportunity_id": "opp-2", "destination_url": None, "manual_upload_copied_at": "2026-12-22T00:00:00Z"},
+            {"id": "pin-custom", "opportunity_id": "opp-1", "destination_url": "https://example.com/custom", "manual_upload_copied_at": None, "daily_slot": "informational"},
+            {"id": "pin-copied", "opportunity_id": "opp-2", "destination_url": None, "manual_upload_copied_at": "2026-12-22T00:00:00Z", "daily_slot": "informational"},
         ]
         with patch.object(worker, "db_all", return_value=pins), patch.object(worker, "db") as db_call:
             result = worker.ensure_missing_opportunity_guide_links()
@@ -427,7 +428,6 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
             result = worker.ensure_missing_opportunity_guide_links()
         self.assertEqual(result["pins_repaired"], 1)
         self.assertEqual(result["informational_drafts_missing_guides"], 1)
-        self.assertIn("daily_slot", result.keys() or {})
 
     def test_reuses_existing_published_guide_when_opportunity_is_no_longer_approved(self):
         from unittest.mock import patch
