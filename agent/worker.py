@@ -98,6 +98,15 @@ def get_pinterest_access_token() -> str:
 
 
 
+def get_optional_user_pinterest_token() -> str:
+    """Return a user-authorized token when configured; never force app-token access."""
+    has_access = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
+    has_refresh = all(os.getenv(key, "").strip() for key in (
+        "PINTEREST_CLIENT_ID", "PINTEREST_CLIENT_SECRET", "PINTEREST_REFRESH_TOKEN"
+    ))
+    return get_pinterest_access_token() if has_access or has_refresh else ""
+
+
 def get_pinterest_trends_access_token() -> str:
     """Use a least-privilege Client Credentials token for Trends, refreshing it as needed."""
     trends_token = os.getenv("PINTEREST_TRENDS_ACCESS_TOKEN", "").strip()
@@ -112,10 +121,17 @@ def get_pinterest_trends_access_token() -> str:
     if client_id and client_secret and (
         not trends_token or not expires_at or expires_at <= time.time() + 300
     ):
-        refreshed = request_trends_token(
-            client_id=client_id,
-            client_secret=client_secret,
-        )
+        try:
+            refreshed = request_trends_token(
+                client_id=client_id,
+                client_secret=client_secret,
+            )
+        except PinterestTrendsAuthError:
+            user_token = get_optional_user_pinterest_token()
+            if not user_token:
+                raise
+            os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"] = user_token
+            return user_token
         values = {
             "PINTEREST_TRENDS_ACCESS_TOKEN": str(refreshed["access_token"]),
             "PINTEREST_TRENDS_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
@@ -127,7 +143,9 @@ def get_pinterest_trends_access_token() -> str:
     # Backward compatibility: an existing user-authorized OAuth token can still
     # serve Trends if no app-level Client Credentials are configured.
     if not trends_token:
-        trends_token = get_pinterest_access_token()
+        trends_token = get_optional_user_pinterest_token()
+    if not trends_token:
+        raise PinterestPublishError("Pinterest Trends requires an authorized access token.")
     os.environ["PINTEREST_TRENDS_ACCESS_TOKEN"] = trends_token
     return trends_token
 
@@ -1890,11 +1908,17 @@ def get_pinterest_analytics_access_token() -> str:
     if client_id and client_secret and (
         not token or not expires_at or expires_at <= time.time() + 300
     ):
-        refreshed = request_trends_token(
-            client_id=client_id,
-            client_secret=client_secret,
-            scopes="boards:read,pins:read",
-        )
+        try:
+            refreshed = request_trends_token(
+                client_id=client_id,
+                client_secret=client_secret,
+                scopes="boards:read,pins:read",
+            )
+        except PinterestTrendsAuthError:
+            user_token = get_optional_user_pinterest_token()
+            if not user_token:
+                raise
+            return user_token
         values = {
             "PINTEREST_ANALYTICS_ACCESS_TOKEN": str(refreshed["access_token"]),
             "PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT": str(refreshed["access_token_expires_at"]),
@@ -1904,8 +1928,9 @@ def get_pinterest_analytics_access_token() -> str:
         token = str(refreshed["access_token"])
 
     if not token:
-        # Preserve support for existing user-authorized installs.
-        token = get_pinterest_access_token()
+        token = get_optional_user_pinterest_token()
+    if not token:
+        raise PinterestPublishError("Pinterest analytics requires an authorized access token.")
     return token
 
 
@@ -1934,7 +1959,6 @@ def fetch_pinterest_pin_analytics(url: str, token: str) -> dict:
 
 def sync_pinterest_pin_analytics() -> dict:
     """Fetch a 90-day organic performance snapshot for recently published Pins."""
-    token = get_pinterest_analytics_access_token()
     end_date = datetime.now(timezone.utc).date()
     start_date = end_date - timedelta(days=89)
     pins = db(
@@ -1946,6 +1970,9 @@ def sync_pinterest_pin_analytics() -> dict:
         + urllib.parse.quote((datetime.now(timezone.utc) - timedelta(days=90)).isoformat(), safe=":")
         + ")&order=created_at.desc&limit=100",
     )
+    if not pins:
+        return {"pins_checked": 0, "snapshots_saved": 0, "errors": []}
+    token = get_pinterest_analytics_access_token()
     stored = 0
     errors = []
     metric_types = "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,ENGAGEMENT_RATE,OUTBOUND_CLICK_RATE"
@@ -2436,8 +2463,18 @@ def ensure_scheduled_pin_analytics_sync() -> None:
     ))
     if not (has_access_token or has_analytics_token or has_app_credentials or has_refresh_credentials):
         return
+    eligible_since = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
+    eligible_pins = db(
+        "pinterest_pins", "GET", None,
+        "select=id&pinterest_pin_id=not.is.null&status=in.(published,manual_published)"
+        "&or=(published_at.gte." + urllib.parse.quote(eligible_since, safe=":")
+        + ",manual_published_at.gte." + urllib.parse.quote(eligible_since, safe=":")
+        + ")&limit=1",
+    )
+    if not eligible_pins:
+        return
     since = (datetime.now(timezone.utc) - timedelta(hours=23)).isoformat()
-    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     recent = db("agent_tasks", "GET", None,
         "select=id&task_type=eq.pin_analytics_sync&status=eq.completed&completed_at=gte."
         + urllib.parse.quote(since, safe=":") + "&limit=1")
@@ -2507,7 +2544,7 @@ def ensure_scheduled_pinterest_trends_scan() -> None:
     if keyword_error_needs_compatible_rescan:
         # Re-run once with the new opt-in policy instead of waiting a full day.
         recent = []
-    retry_after = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    retry_after = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     recent_failure = db("agent_research_runs", "GET", None,
         "select=id&run_type=eq.pinterest_trends_scan&status=eq.failed&created_at=gte."
         + urllib.parse.quote(retry_after, safe=":") + "&limit=1")
