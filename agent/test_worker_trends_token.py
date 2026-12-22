@@ -267,6 +267,24 @@ class PinterestTrendsTokenTests(unittest.TestCase):
         self.assertTrue(writes[0]["input"]["include_keywords"])
 
 
+    def test_trends_scheduler_obeys_24_hour_failure_cooldown(self):
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_research_runs" and "status=eq.failed" in query:
+                return [{"id": "failed-run"}]
+            if table == "agent_tasks" and method == "POST":
+                writes.append(payload)
+            return []
+        with patch.dict(os.environ, {
+            "PINTEREST_TRENDS_ACCESS_TOKEN": "existing-token",
+            "PINTEREST_ACCESS_TOKEN": "",
+            "PINTEREST_CLIENT_ID": "",
+            "PINTEREST_CLIENT_SECRET": "",
+            "PINTEREST_TRENDS_KEYWORDS_ENABLED": "",
+        }, clear=False), patch.object(worker, "db", side_effect=fake_db):
+            worker.ensure_scheduled_pinterest_trends_scan()
+        self.assertEqual(writes, [])
+
     def test_trends_scheduler_retries_recent_scan_after_keyword_endpoint_error(self):
         writes = []
         latest = [{"id": "latest-run", "metrics": {
