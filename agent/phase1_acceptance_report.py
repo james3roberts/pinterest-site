@@ -99,6 +99,7 @@ def collect() -> dict:
     ]
     media_photos = [row for row in media if has_verified_photo_provenance(row.get("alt_text"))]
     media_illustrations = [row for row in media if "original Pin artwork" in str(row.get("alt_text") or "")]
+    approved_image_urls = verified_photo_urls | {str(row.get("public_url") or "").strip() for row in media_illustrations if str(row.get("public_url") or "").strip()}
     verified_photo_urls = {
         str(row.get("public_url") or "").strip()
         for row in media_photos if str(row.get("public_url") or "").strip()
@@ -109,7 +110,7 @@ def collect() -> dict:
     ]
     recent_drafts_missing_photo = [
         pin for pin in recent_drafts
-        if str(pin.get("image_url") or "").strip() not in verified_photo_urls
+        if str(pin.get("image_url") or "").strip() not in approved_image_urls
     ]
     photo_and_copy_pass = [
         pin for pin in recent_photo_drafts if is_usable_daily_pin_draft(pin)
