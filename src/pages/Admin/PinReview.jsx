@@ -219,7 +219,7 @@ export default function PinReview() {
   function boardForPin(pin) {
     return value(pin, "board_name") || suggestedBoardForPin(pin);
   }
-  async function save(pin, ready = false, approvalFromYes = false) {
+  async function save(pin, ready = false) {
     const title = value(pin, "title").trim();
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
@@ -239,7 +239,7 @@ export default function PinReview() {
       return;
     }
     const needsDestinationConfirmation = requiresDestinationConfirmation(pin, destination_url);
-    if (ready && needsDestinationConfirmation && !destinationConfirmed[pin.id] && !approvalFromYes) {
+    if (ready && needsDestinationConfirmation && !destinationConfirmed[pin.id]) {
       setError("Please confirm that you checked the destination. A normal retailer link is allowed before affiliate approval; use affiliate links only after the program authorizes them.");
       return;
     }
@@ -401,7 +401,7 @@ export default function PinReview() {
 
 
   async function approveFromSwipe(pin) {
-    await save(pin, true, false);
+    await save(pin, true);
   }
 
   async function rejectFromSwipe(pin) {
