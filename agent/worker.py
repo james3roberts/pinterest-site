@@ -2335,13 +2335,14 @@ def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
         "&opportunity_id=not.is.null&order=created_at.asc",
         max_rows=10000,
     )
+    guide_prefix = jrc_guide_url("")
     pending_by_opportunity: dict[str, list[dict]] = {}
     for pin in pins:
         opportunity_id = str(pin.get("opportunity_id") or "").strip()
         if not opportunity_id or pin.get("manual_upload_copied_at"):
             continue
         destination = str(pin.get("destination_url") or "").strip()
-        if destination and not destination.startswith("https://jrc-pin-site.netlify.app/guides/"):
+        if destination and not destination.startswith(guide_prefix):
             continue
         pending_by_opportunity.setdefault(opportunity_id, []).append(pin)
 
