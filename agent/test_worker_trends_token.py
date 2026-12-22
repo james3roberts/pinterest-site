@@ -86,6 +86,7 @@ class PinterestTrendsTokenTests(unittest.TestCase):
             "PINTEREST_TRENDS_ACCESS_TOKEN": "",
             "PINTEREST_CLIENT_ID": "",
             "PINTEREST_CLIENT_SECRET": "",
+            "PINTEREST_ACCESS_TOKEN": "user-authorized-token",
         }, clear=False), patch.object(worker, "get_pinterest_access_token", return_value="pina-user-token"):
             token = worker.get_pinterest_trends_access_token()
             self.assertEqual(token, "pina-user-token")
@@ -144,6 +145,7 @@ class PinterestTrendsTokenTests(unittest.TestCase):
             "PINTEREST_ANALYTICS_ACCESS_TOKEN_EXPIRES_AT": "",
             "PINTEREST_CLIENT_ID": "",
             "PINTEREST_CLIENT_SECRET": "",
+            "PINTEREST_ACCESS_TOKEN": "user-authorized-token",
         }, clear=False), patch.object(worker, "get_pinterest_access_token", return_value="pina-user-token") as fallback:
             token = worker.get_pinterest_analytics_access_token()
         self.assertEqual(token, "pina-user-token")
