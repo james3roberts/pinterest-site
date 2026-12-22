@@ -196,6 +196,13 @@ export default function PinReview() {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(period_start) || !/^\d{4}-\d{2}-\d{2}$/.test(period_end) || period_end < period_start) {
         throw new Error("Choose a valid date range with an end date on or after the start date.");
       }
+      const { data: existingSnapshot, error: snapshotLookupError } = await supabase.from("pinterest_pin_analytics")
+        .select("id,metrics").eq("pin_id", pin.id)
+        .eq("period_start", period_start).eq("period_end", period_end).maybeSingle();
+      if (snapshotLookupError) throw new Error("Could not check for an existing analytics snapshot: " + snapshotLookupError.message);
+      if (existingSnapshot && existingSnapshot.metrics?.jrc_source !== "manual") {
+        throw new Error("Pinterest API metrics already exist for this date range. Choose a different range to preserve them.");
+      }
       setManualAnalyticsBusy(pin.id); setError(""); setNotice("");
       const { error: taskError } = await supabase.from("agent_tasks").insert({
         task_type: "manual_pin_analytics",
