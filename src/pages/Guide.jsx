@@ -59,25 +59,62 @@ export default function Guide() {
     };
   }, [slug]);
 
-  // Set the browser tab title and meta description for this article.
+  // Keep browser metadata and JavaScript-aware previews aligned with the guide.
+  // Social crawlers that do not execute JavaScript still need server/prerendered HTML.
   useEffect(() => {
     if (!article) return undefined;
 
     const previousTitle = document.title;
-    const meta = document.querySelector('meta[name="description"]');
-    const previousDescription = meta ? meta.getAttribute("content") : null;
-    const description = article.seo_description || article.excerpt;
+    const description = article.seo_description || article.excerpt || "";
+    const title = `${article.seo_title || article.title} | JRC Finds`;
+    const canonicalUrl = new URL(`/guides/${encodeURIComponent(slug)}`, window.location.origin).toString();
+    const changedAttributes = [];
 
-    document.title = `${article.seo_title || article.title} | JRC Finds`;
-    if (meta && description) meta.setAttribute("content", description);
+    function updateTag(selector, tagName, attribute, value, keyAttribute) {
+      let element = document.head.querySelector(selector);
+      const created = !element;
+
+      if (!element) {
+        element = document.createElement(tagName);
+        if (keyAttribute) element.setAttribute(keyAttribute[0], keyAttribute[1]);
+        document.head.appendChild(element);
+      }
+
+      changedAttributes.push({
+        element,
+        attribute,
+        previousValue: element.getAttribute(attribute),
+        created,
+      });
+
+      if (value) element.setAttribute(attribute, value);
+    }
+
+    document.title = title;
+    updateTag('meta[name="description"]', "meta", "content", description, ["name", "description"]);
+    updateTag('meta[property="og:type"]', "meta", "content", "article", ["property", "og:type"]);
+    updateTag('meta[property="og:site_name"]', "meta", "content", "JRC Finds", ["property", "og:site_name"]);
+    updateTag('meta[property="og:title"]', "meta", "content", title, ["property", "og:title"]);
+    updateTag('meta[property="og:description"]', "meta", "content", description, ["property", "og:description"]);
+    updateTag('meta[property="og:url"]', "meta", "content", canonicalUrl, ["property", "og:url"]);
+    updateTag('meta[name="twitter:card"]', "meta", "content", "summary", ["name", "twitter:card"]);
+    updateTag('meta[name="twitter:title"]', "meta", "content", title, ["name", "twitter:title"]);
+    updateTag('meta[name="twitter:description"]', "meta", "content", description, ["name", "twitter:description"]);
+    updateTag('link[rel="canonical"]', "link", "href", canonicalUrl, ["rel", "canonical"]);
 
     return () => {
       document.title = previousTitle;
-      if (meta && previousDescription !== null) {
-        meta.setAttribute("content", previousDescription);
+      for (const { element, attribute, previousValue, created } of changedAttributes.reverse()) {
+        if (created) {
+          element.remove();
+        } else if (previousValue === null) {
+          element.removeAttribute(attribute);
+        } else {
+          element.setAttribute(attribute, previousValue);
+        }
       }
     };
-  }, [article]);
+  }, [article, slug]);
 
   if (loading) {
     return (
