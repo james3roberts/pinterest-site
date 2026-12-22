@@ -76,23 +76,31 @@ export default function PinReview() {
     }
 
     const nextPins = [...reviewPins, ...(historyResult.data || [])];
-    const imageUrls = [...new Set(nextPins.map((pin) => String(pin.image_url || "").trim()).filter(Boolean))];
+    const imageUrls = new Set(nextPins.map((pin) => String(pin.image_url || "").trim()).filter(Boolean));
     const verifiedPhotoUrls = new Set();
     const verifiedArtworkUrls = new Set();
     let photoProvenanceError = null;
-    for (let offset = 0; offset < imageUrls.length; offset += 200) {
+    // Read the media library in bounded pages instead of building a large
+    // PostgREST IN(...) query from every Pin image URL. Hundreds of long
+    // Supabase Storage URLs can exceed browser/proxy request-line limits,
+    // making a healthy media_assets table look unavailable and disabling review.
+    for (let offset = 0; ; offset += 500) {
       const { data, error: mediaError } = await supabase.from("media_assets")
         .select("public_url,alt_text")
         .eq("bucket", "jrc-pins")
-        .in("public_url", imageUrls.slice(offset, offset + 200));
+        .order("id", { ascending: true })
+        .range(offset, offset + 499);
       if (mediaError) {
         photoProvenanceError = mediaError;
         break;
       }
-      for (const asset of data || []) {
-        if (asset.public_url && hasVerifiedPhotoProvenance(asset.alt_text)) verifiedPhotoUrls.add(asset.public_url);
-        if (asset.public_url && hasVerifiedOriginalArtworkProvenance(asset.alt_text)) verifiedArtworkUrls.add(asset.public_url);
+      const page = data || [];
+      for (const asset of page) {
+        if (!asset.public_url || !imageUrls.has(String(asset.public_url).trim())) continue;
+        if (hasVerifiedPhotoProvenance(asset.alt_text)) verifiedPhotoUrls.add(asset.public_url);
+        if (hasVerifiedOriginalArtworkProvenance(asset.alt_text)) verifiedArtworkUrls.add(asset.public_url);
       }
+      if (page.length < 500) break;
     }
     // Fail closed if provenance cannot be checked. An HTTPS URL alone does not
     // prove that a Pin uses a licensed photograph rather than legacy vector art.
@@ -105,7 +113,7 @@ export default function PinReview() {
       image_verified: !photoProvenanceError && approvedImageUrls.has(String(pin.image_url || "").trim()),
     })));
     if (photoProvenanceError) {
-      setError((current) => current || "Photo provenance could not be verified. Pin approval and manual publishing are disabled until the photo library can be checked.");
+      setError((current) => current || `Photo provenance lookup failed: ${photoProvenanceError.message || "unknown media library error"}. Pin approval and manual publishing remain disabled until the photo library can be checked.`);
     }
     setFeedback(feedbackResult.data || []);
     setAnalyticsRows(analyticsResult.error ? [] : (analyticsResult.data || []));
