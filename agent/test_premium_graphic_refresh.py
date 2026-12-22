@@ -49,7 +49,7 @@ class PremiumGraphicRefreshTests(unittest.TestCase):
             return []
 
         def fake_upload(owner_id, pin, variant, **kwargs):
-            uploaded.append((owner_id, pin["id"], variant))
+            uploaded.append((owner_id, pin["id"], variant, kwargs))
             return f"https://storage.test/{pin['id']}-v2.png"
 
         with patch.object(worker, "db", side_effect=fake_db), \
@@ -59,6 +59,8 @@ class PremiumGraphicRefreshTests(unittest.TestCase):
         self.assertEqual(result["pins_checked"], 5)
         self.assertEqual(result["graphics_refreshed"], 3)
         self.assertEqual([row[0] for row in uploaded], ["candidate-old", "opportunity-topic", "candidate-photo"])
+        self.assertTrue(all(row[3].get("allow_photo") is True for row in uploaded))
+        self.assertTrue(all(row[3].get("require_photo") is False for row in uploaded))
         self.assertEqual([query.split("&")[0] for query, _ in patched],
                          ["id=eq.pin-old", "id=eq.pin-topic", "id=eq.pin-unverified-photo"])
 
