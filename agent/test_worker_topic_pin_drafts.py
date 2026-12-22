@@ -380,6 +380,19 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
         self.assertEqual(writes[0][0]["destination_url"], "https://jrc-pin-site.netlify.app/guides/garden-storage-guide")
         self.assertIn("manual_upload_copied_at=is.null", writes[0][1])
 
+    def test_skips_already_valid_published_guide_links(self):
+        pins = [{
+            "id": "pin-valid", "opportunity_id": "opp-1", "article_id": "guide-1",
+            "destination_url": "https://jrc-pin-site.netlify.app/guides/garden-guide",
+            "manual_upload_copied_at": None,
+        }]
+        guides = [{"id": "guide-1", "slug": "garden-guide", "status": "published"}]
+        with patch.object(worker, "db_all", side_effect=[pins, guides]), patch.object(worker, "db") as db_call:
+            result = worker.ensure_missing_opportunity_guide_links()
+        self.assertEqual(result["opportunities_checked"], 0)
+        self.assertEqual(result["pins_repaired"], 0)
+        db_call.assert_not_called()
+
     def test_does_not_overwrite_custom_destinations_or_manually_copied_pins(self):
         pins = [
             {"id": "pin-custom", "opportunity_id": "opp-1", "destination_url": "https://example.com/custom", "manual_upload_copied_at": None},
