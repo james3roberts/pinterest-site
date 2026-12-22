@@ -2080,6 +2080,14 @@ def process_manual_pin_analytics(task: dict) -> None:
         if not pins or str(pins[0].get("pinterest_pin_id") or "").strip() != pinterest_pin_id:
             raise ValueError("The saved Pinterest Pin ID does not match a published Pin in Market Hunter.")
 
+        existing_snapshot = db(
+            "pinterest_pin_analytics", "GET", None,
+            "select=id,metrics&pin_id=eq." + urllib.parse.quote(pin_id, safe="")
+            + "&period_start=eq." + period_start.isoformat()
+            + "&period_end=eq." + period_end.isoformat() + "&limit=1",
+        ) or []
+        if existing_snapshot and (existing_snapshot[0].get("metrics") or {}).get("jrc_source") != "manual":
+            raise ValueError("An API-synced snapshot already exists for this date range. Choose a different range so API data is not overwritten.")
         metrics_payload = {
             "all": {"summary_metrics": summary_metrics},
             "jrc_source": "manual",
