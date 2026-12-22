@@ -1740,6 +1740,7 @@ def process_pin_render(task: dict) -> None:
 
         # Only agent-generated drafts are eligible. Premium refreshes are limited
         # to informational Pins; ordinary render tasks fill missing images only.
+        # Licensed photos are optional: original JRC artwork is the supported fallback.
         pin_filter = (
             f"select=id,title,creative_angle,image_url&{owner_field}=eq."
             + urllib.parse.quote(owner_id, safe="")
@@ -1758,10 +1759,9 @@ def process_pin_render(task: dict) -> None:
             pins = [row for row in all_owner_pins if not row.get("image_url")]
         rendered = 0
         for index, pin in enumerate(pins):
-            require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "false").strip().casefold() not in {"0", "false", "no", "off"}
             public_url = upload_pin_asset(
                 owner_id, pin, variant_offset + index,
-                allow_photo=True, require_photo=require_photo,
+                allow_photo=True, require_photo=False,
             )
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": public_url},
