@@ -104,9 +104,9 @@ def build_article_draft(topic: str, candidate_id: str, opportunity_id: str | Non
         _paragraph(
             "Editorial note: This is a general buying framework for the topic, not a review or "
             "endorsement of a specific product. JRC has not verified individual listings, "
-            "prices, ratings, availability, or product performance in this draft. Any product "
-            "recommendations and affiliate links must be added only after the relevant details "
-            "and eligibility have been checked."
+            "prices, ratings, availability, or product performance. Product recommendations "
+            "and affiliate links are added only after the relevant details and eligibility "
+            "have been checked."
         ),
     ]
     slug = f"{_slug(topic)[:55]}-guide-{str(candidate_id).replace('-', '')[:8].lower()}"
@@ -122,3 +122,17 @@ def build_article_draft(topic: str, candidate_id: str, opportunity_id: str | Non
         "opportunity_id": opportunity_id,
         "agent_generated": True,
     }
+
+
+def build_opportunity_article_draft(topic: str, opportunity_id: str) -> dict:
+    """Build a public evergreen buying guide for an approved market opportunity."""
+    opportunity_id = str(opportunity_id or "").strip()
+    if not opportunity_id:
+        raise ValueError("An opportunity ID is required to build a public guide.")
+    row = build_article_draft(topic, opportunity_id, opportunity_id)
+    row["product_candidate_id"] = None
+    row["status"] = "published"
+    row["slug"] = f"{_slug(topic)[:55]}-guide-{opportunity_id.replace('-', '')[:8].lower()}"
+    row["seo_title"] = row["title"][:60]
+    row["seo_description"] = row["excerpt"][:160]
+    return row

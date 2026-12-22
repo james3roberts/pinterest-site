@@ -11,6 +11,7 @@ export default function SiteLayout() {
 
           <nav className="flex flex-wrap items-center justify-end gap-2 text-xs font-medium sm:gap-5 sm:text-sm">
             <Link to="/boards" className="hover:text-orange-600">Boards</Link>
+            <Link to="/guides" className="hover:text-orange-600">Buying Guides</Link>
             <a href="/#how-we-choose" className="hover:text-orange-600">How we choose</a>
             <Link
               to="/admin/login"
