@@ -1139,7 +1139,7 @@ def process_topic_pin_drafts(task: dict) -> None:
 
         existing = db(
             "pinterest_pins", "GET", None,
-            "select=id,title,creative_angle,image_url,status,pin_type,destination_url,article_id&opportunity_id=eq."
+            "select=id,title,creative_angle,image_url,status,pin_type&opportunity_id=eq."
             + urllib.parse.quote(opportunity_id, safe="")
             + "&agent_generated=eq.true&order=created_at.asc",
         ) or []

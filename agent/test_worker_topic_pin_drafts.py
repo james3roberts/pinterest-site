@@ -5,7 +5,7 @@ import worker
 
 
 class PinterestTopicPinDraftTests(unittest.TestCase):
-    def test_approved_opportunity_creates_linkless_informational_pins_with_original_artwork(self):
+    def test_approved_opportunity_creates_informational_pins_linked_to_generated_guide(self):
         inserted = []
         image_updates = []
         task_updates = []
@@ -24,6 +24,10 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
                     "id": "opportunity-1", "opportunity_title": "Dog Beds",
                     "niche": "pets", "status": "approved", "score": 82, "evidence": [],
                 }]
+            if table == "articles" and method == "GET":
+                return []
+            if table == "articles" and method == "POST":
+                return [{"id": "article-1", "slug": "dog-beds-guide-opportun", "status": "published"}]
             if table == "agent_decision_feedback" and method == "GET":
                 return feedback
             if table == "pinterest_pins" and method == "GET":
@@ -74,7 +78,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertEqual(build.call_args.args[0], "Dog Beds")
         self.assertEqual(build.call_args.kwargs["max_drafts"], 2)
         self.assertEqual(build.call_args.kwargs["feedback"], feedback)
-        self.assertTrue(all(row["destination_url"] is None for row in inserted))
+        self.assertTrue(all(row["destination_url"] == "https://jrc-pin-site.netlify.app/guides/dog-beds-guide-opportun" for row in inserted))
+        self.assertTrue(all(row["article_id"] == "article-1" for row in inserted))
         self.assertTrue(all(row["image_url"] is None for row in inserted))
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
         upload.assert_not_called()
@@ -87,8 +92,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertEqual(task_updates[-1]["result"]["rejection_feedback_count"], 1)
         self.assertEqual(task_updates[-1]["result"]["rejection_feedback_categories"], ["Text is hard to read or poorly arranged"])
         self.assertTrue(task_updates[-1]["result"]["feedback_applied"])
-        self.assertIn("No destination URL", task_updates[-1]["result"]["destination_policy"])
-        self.assertIn("Photo-only", task_updates[-1]["result"]["destination_policy"])
+        self.assertIn("automatically published JRC buying guide", task_updates[-1]["result"]["destination_policy"])
+        self.assertIn("No retailer or affiliate links", task_updates[-1]["result"]["destination_policy"])
 
     def test_queued_topic_task_rechecks_informational_budget_before_creating_drafts(self):
         inserted = []
@@ -97,6 +102,10 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             if table == "agent_opportunities" and method == "GET":
                 return [{"id": "opportunity-1", "opportunity_title": "Dog Beds",
                          "niche": "pets", "status": "approved", "score": 82, "evidence": []}]
+            if table == "articles" and method == "GET":
+                return []
+            if table == "articles" and method == "POST":
+                return [{"id": "article-1", "slug": "dog-beds-guide-opportun", "status": "published"}]
             if table == "agent_decision_feedback" and method == "GET":
                 return []
             if table == "pinterest_pins" and method == "GET":
@@ -125,7 +134,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
 
         self.assertEqual(len(inserted), 1)
         self.assertEqual(inserted[0]["pin_type"], "informational")
-        self.assertIsNone(inserted[0]["destination_url"])
+        self.assertEqual(inserted[0]["destination_url"], "https://jrc-pin-site.netlify.app/guides/dog-beds-guide-opportun")
+        self.assertEqual(inserted[0]["article_id"], "article-1")
 
     def test_topic_at_lifetime_cap_is_not_given_another_batch(self):
         task_updates = []
@@ -134,6 +144,9 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             if table == "agent_opportunities" and method == "GET":
                 return [{"id": "opportunity-1", "opportunity_title": "Dog Beds",
                          "niche": "pets", "status": "approved", "score": 82, "evidence": []}]
+            if table == "articles" and method == "GET": return []
+            if table == "articles" and method == "POST":
+                return [{"id": "article-1", "slug": "dog-beds-guide-opportun", "status": "published"}]
             if table == "agent_decision_feedback" and method == "GET": return []
             if table == "pinterest_pins" and method == "GET":
                 if "agent_generated=eq.true" in query and "pin_type=eq.commercial" not in query:
