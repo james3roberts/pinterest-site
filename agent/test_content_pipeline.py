@@ -317,3 +317,33 @@ class MarketPhraseQualityRegressionTests(unittest.TestCase):
         self.assertEqual(len(drafts), 2)
         self.assertEqual(len(set(terms)), 2)
         self.assertFalse(any("near me" in term or "australia" in term for term in terms))
+
+
+class MarketPhraseQualityRegressionTests(unittest.TestCase):
+    def test_rejects_geographic_local_source_and_stale_promotion_queries(self):
+        for topic in (
+            "best washable dog beds australia",
+            "best pet toys reviews",
+            "best compost bins uk",
+            "baking accessories shop near me",
+            "best kids toys black friday deals",
+        ):
+            with self.subTest(topic=topic):
+                self.assertEqual(build_daily_topic_pin_drafts(topic, max_drafts=5), [])
+
+    def test_daily_batch_spreads_pins_across_distinct_related_searches_first(self):
+        drafts = build_daily_topic_pin_drafts(
+            "dog beds",
+            related_searches=[
+                "washable dog beds",
+                "orthopedic dog beds",
+                "dog beds near me",
+                "dog beds australia",
+            ],
+            max_drafts=2,
+            production_date="2026-12-22",
+        )
+        terms = [row["creative_angle"].rsplit(" — ", 1)[-1].casefold() for row in drafts]
+        self.assertEqual(len(drafts), 2)
+        self.assertEqual(len(set(terms)), 2)
+        self.assertFalse(any("near me" in term or "australia" in term for term in terms))
