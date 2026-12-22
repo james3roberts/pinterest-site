@@ -54,7 +54,7 @@ def collect() -> dict:
     )
     media = _rows(
         "media_assets",
-        "select=storage_path,alt_text&bucket=eq.jrc-pins",
+        "select=storage_path,public_url,alt_text&bucket=eq.jrc-pins",
         limit=50000,
     )
     tasks = _rows(
@@ -81,6 +81,21 @@ def collect() -> dict:
     analytics_pin_ids = {str(row.get("pin_id") or "") for row in analytics if row.get("pin_id")}
     media_photos = [row for row in media if str(row.get("alt_text") or "").startswith("Photo:")]
     media_illustrations = [row for row in media if "original Pin artwork" in str(row.get("alt_text") or "")]
+    verified_photo_urls = {
+        str(row.get("public_url") or "").strip()
+        for row in media_photos if str(row.get("public_url") or "").strip()
+    }
+    recent_photo_drafts = [
+        pin for pin in recent_drafts
+        if str(pin.get("image_url") or "").strip() in verified_photo_urls
+    ]
+    recent_drafts_missing_photo = [
+        pin for pin in recent_drafts
+        if str(pin.get("image_url") or "").strip() not in verified_photo_urls
+    ]
+    photo_and_copy_pass = [
+        pin for pin in recent_photo_drafts if is_usable_daily_pin_draft(pin)
+    ]
     boards = sorted({str(pin.get("board_name") or "").strip() for pin in pins if str(pin.get("board_name") or "").strip()})
     return {
         "opportunities": opportunities, "pins": pins, "analytics": analytics,
@@ -89,6 +104,9 @@ def collect() -> dict:
         "quality_pass": quality_pass, "published": published,
         "manual_published": manual_published, "analytics_pin_ids": analytics_pin_ids,
         "media_photos": media_photos, "media_illustrations": media_illustrations,
+        "recent_photo_drafts": recent_photo_drafts,
+        "recent_drafts_missing_photo": recent_drafts_missing_photo,
+        "photo_and_copy_pass": photo_and_copy_pass,
         "boards": boards,
     }
 
@@ -119,7 +137,11 @@ def main() -> int:
     print(f"  Board names assigned across generated Pins: {len(report['boards'])}")
     print(f"  New drafts in last 7 days: {len(report['recent_drafts'])}")
     print(f"  New drafts passing deterministic quality gate: {len(report['quality_pass'])}")
-    print(f"  New drafts held by quality gate: {len(report['recent_drafts']) - len(report['quality_pass'])}")
+    print(f"  New drafts held by copy quality gate: {len(report['recent_drafts']) - len(report['quality_pass'])}")
+    print(f"  Recent drafts with verified licensed photos: {len(report['recent_photo_drafts'])}")
+    print(f"  Recent drafts missing verified photo provenance: {len(report['recent_drafts_missing_photo'])}")
+    print(f"  Recent drafts passing both copy and photo gates: {len(report['photo_and_copy_pass'])}")
+    print("  Note: passing these gates makes a draft eligible for human review; it does not auto-approve it.")
 
     print("\nIMAGE PROVENANCE")
     print(f"  Licensed Openverse photo assets: {len(report['media_photos'])}")
