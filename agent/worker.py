@@ -2354,21 +2354,33 @@ def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
             continue
         pending_by_opportunity.setdefault(opportunity_id, []).append(pin)
 
-    checked = guides_reused = repaired = skipped_unapproved = 0
+    checked = guides_reused = repaired = 0
     errors = []
     limit = max(1, min(100, int(batch_size)))
-    for opportunity_id, opportunity_pins in list(pending_by_opportunity.items())[:limit]:
+
+    # Select approved opportunities before applying the batch limit. Applying
+    # the limit to the oldest pending Pins first can permanently starve later
+    # approved opportunities when the first batch contains unapproved markets.
+    approved_rows = db_all(
+        "agent_opportunities",
+        "select=id,opportunity_title,niche,status&status=eq.approved&order=updated_at.desc",
+        max_rows=10000,
+    )
+    approved_by_id = {
+        str(row.get("id") or ""): row
+        for row in approved_rows if row.get("id")
+    }
+    eligible = [
+        (opportunity_id, opportunity_pins, approved_by_id[opportunity_id])
+        for opportunity_id, opportunity_pins in pending_by_opportunity.items()
+        if opportunity_id in approved_by_id
+    ]
+    skipped_unapproved = len(pending_by_opportunity) - len(eligible)
+
+    for opportunity_id, opportunity_pins, opportunity in eligible[:limit]:
         checked += 1
         try:
-            rows = db(
-                "agent_opportunities", "GET", None,
-                "select=id,opportunity_title,niche,status&id=eq."
-                + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
-            ) or []
-            if not rows or rows[0].get("status") != "approved":
-                skipped_unapproved += 1
-                continue
-            guide = ensure_opportunity_guide(rows[0])
+            guide = ensure_opportunity_guide(opportunity)
             if not guide.get("id") or not guide.get("slug"):
                 raise RuntimeError("Generated guide did not return its ID and public slug.")
             guide_url = jrc_guide_url(str(guide["slug"]))
