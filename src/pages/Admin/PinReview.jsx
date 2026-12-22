@@ -540,7 +540,7 @@ export default function PinReview() {
         {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.photo_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at).reduce((groups, pin) => { const boardName = boardForPin(pin); (groups[boardName] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([boardName, boardPins]) => <section key={boardName} className="space-y-2">
+          {Object.entries(pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.photo_verified).reduce((groups, pin) => { const boardName = boardForPin(pin); (groups[boardName] ||= []).push(pin); return groups; }, {})).sort(([a], [b]) => a.localeCompare(b)).map(([boardName, boardPins]) => <section key={boardName} className="space-y-2">
             <h3 className="border-b border-stone-200 pb-1 text-sm font-bold text-stone-700">{boardName} <span className="font-normal text-stone-400">({boardPins.length})</span></h3>
             <div className="grid gap-3 md:grid-cols-2">
             {boardPins.map((pin) => (
