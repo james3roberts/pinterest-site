@@ -156,12 +156,6 @@ export default function Guide() {
         </p>
       )}
 
-      <p className="mt-6 rounded-lg border border-stone-200 bg-white p-4 text-xs leading-relaxed text-stone-500">
-        Affiliate disclosure: Some links in this guide may be affiliate links.
-        If you buy through them, we may earn a commission at no additional cost
-        to you.
-      </p>
-
       <div className="mt-8">
         <ArticleContent key={article.id} content={article.content} />
       </div>
