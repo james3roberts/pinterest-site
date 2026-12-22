@@ -623,7 +623,10 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
     for offset in range(len(pool)):
         row = pool[(start + offset) % len(pool)]
         term_key = row["creative_angle"].rsplit(" — ", 1)[-1].casefold()
-        if term_key in selected_terms or row["title"].casefold() in excluded:
+        if term_key in selected_terms or any(
+            SequenceMatcher(None, row["title"].casefold(), previous).ratio() >= 0.82
+            for previous in excluded
+        ):
             continue
         if not is_usable_daily_pin_draft(row):
             continue
@@ -637,7 +640,10 @@ def build_daily_topic_pin_drafts(topic: str, related_searches: list[str] | None 
     # related-search terms, fill the remainder with different angles.
     for offset in range(len(pool)):
         row = pool[(start + offset) % len(pool)]
-        if row["title"].casefold() in excluded or not is_usable_daily_pin_draft(row):
+        if any(
+            SequenceMatcher(None, row["title"].casefold(), previous).ratio() >= 0.82
+            for previous in excluded
+        ) or not is_usable_daily_pin_draft(row):
             continue
         selected.append(row)
         excluded.add(row["title"].casefold())
