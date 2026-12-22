@@ -99,10 +99,13 @@ def collect() -> dict:
     ]
     media_photos = [row for row in media if has_verified_photo_provenance(row.get("alt_text"))]
     media_illustrations = [row for row in media if "original Pin artwork" in str(row.get("alt_text") or "")]
-    approved_image_urls = verified_photo_urls | {str(row.get("public_url") or "").strip() for row in media_illustrations if str(row.get("public_url") or "").strip()}
     verified_photo_urls = {
         str(row.get("public_url") or "").strip()
         for row in media_photos if str(row.get("public_url") or "").strip()
+    }
+    approved_image_urls = verified_photo_urls | {
+        str(row.get("public_url") or "").strip()
+        for row in media_illustrations if str(row.get("public_url") or "").strip()
     }
     recent_photo_drafts = [
         pin for pin in recent_drafts
