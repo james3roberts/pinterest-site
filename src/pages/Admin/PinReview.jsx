@@ -255,6 +255,10 @@ export default function PinReview() {
   function change(id, field, value) {
     setForms((current) => ({ ...current, [id]: { ...(current[id] || {}), [field]: value } }));
   }
+  function normalizeKeywords(value) {
+    const items = Array.isArray(value) ? value : String(value || "").split(",");
+    return [...new Set(items.map((item) => String(item).trim()).filter(Boolean))];
+  }
   function value(pin, field) {
     return forms[pin.id]?.[field] ?? pin[field] ?? "";
   }
@@ -262,7 +266,7 @@ export default function PinReview() {
     return buildManualPinFields({
       title: value(pin, "title"),
       description: value(pin, "description"),
-      keywords: pin.keywords,
+      keywords: normalizeKeywords(value(pin, "keywords")),
       destinationUrl: value(pin, "destination_url"),
       boardName: boardForPin(pin),
       informational: isInformationalPin(pin),
@@ -272,7 +276,7 @@ export default function PinReview() {
     return manualPackageEdits[pin.id] ?? buildManualPinPackage({
       title: value(pin, "title"),
       description: value(pin, "description"),
-      keywords: pin.keywords,
+      keywords: normalizeKeywords(value(pin, "keywords")),
       destinationUrl: value(pin, "destination_url"),
       boardName: boardForPin(pin),
       informational: isInformationalPin(pin),
@@ -283,8 +287,8 @@ export default function PinReview() {
     if (primary !== "Everyday Finds" && primary !== "Gift Ideas") return primary;
     const supportingContext = [
       value(pin, "description"),
-      pin.creative_angle || "",
-      Array.isArray(pin.keywords) ? pin.keywords.join(" ") : "",
+      value(pin, "creative_angle"),
+      normalizeKeywords(value(pin, "keywords")).join(" "),
     ].filter(Boolean).join(" ");
     const secondary = boardForTopic(supportingContext);
     if (secondary !== "Everyday Finds" && secondary !== "Gift Ideas") return secondary;
@@ -298,7 +302,9 @@ export default function PinReview() {
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
-    if (ready && isInformationalPin(pin) && !isUsableDailyPinDraft({ ...pin, title, description })) {
+    const creative_angle = value(pin, "creative_angle").trim();
+    const keywords = normalizeKeywords(value(pin, "keywords"));
+    if (ready && isInformationalPin(pin) && !isUsableDailyPinDraft({ ...pin, title, description, creative_angle, keywords })) {
       setError("This informational Pin is held by the copy-quality gate. Improve its market-specific title, description, creative angle, and keywords before approval.");
       return;
     }
@@ -329,13 +335,21 @@ export default function PinReview() {
       if (accessTier !== "standard") {
         const { error: updateError } = await supabase.from("pinterest_pins").update({
           title, description, image_url, destination_url: destination_url || null,
-          board_name: boardName, status: "ready",
+          creative_angle, keywords, board_name: boardName, status: "ready",
         }).eq("id", pin.id).in("status", ["draft", "ready"]);
         if (updateError) setError("Approval could not be saved: " + updateError.message);
         else {
           setNotice("Approved. Pinterest Trial access cannot distribute Pins publicly, so your manual upload package is ready below.");
           await load();
         }
+        setBusy("");
+        return;
+      }
+      const { error: metadataError } = await supabase.from("pinterest_pins")
+        .update({ creative_angle, keywords })
+        .eq("id", pin.id).in("status", ["draft", "ready"]);
+      if (metadataError) {
+        setError("Could not save the edited market angle and keywords: " + metadataError.message);
         setBusy("");
         return;
       }
@@ -357,7 +371,7 @@ export default function PinReview() {
     } else {
       const { error: updateError } = await supabase.from("pinterest_pins").update({
         title, description, image_url: image_url || null, destination_url: destination_url || null,
-        board_name: boardForPin(pin), status: "draft",
+        creative_angle, keywords, board_name: boardForPin(pin), status: "draft",
       }).eq("id", pin.id);
       if (updateError) setError(updateError.message);
       else { setNotice("Pin draft saved."); await load(); }
@@ -728,6 +742,11 @@ export default function PinReview() {
               <label className="text-xs font-semibold text-stone-600">Pin title<input value={value(pin, "title")} maxLength={100} onChange={(e) => change(pin.id, "title", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600">Image URL<input value={value(pin, "image_url")} onChange={(e) => change(pin.id, "image_url", e.target.value)} placeholder="Generated image URL" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
               <label className="text-xs font-semibold text-stone-600 md:col-span-2">Description<textarea rows="3" maxLength={500} value={value(pin, "description")} onChange={(e) => change(pin.id, "description", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+              {isInformationalPin(pin) && <>
+                <label className="text-xs font-semibold text-stone-600 md:col-span-2">Creative angle<input value={value(pin, "creative_angle")} onChange={(e) => change(pin.id, "creative_angle", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <label className="text-xs font-semibold text-stone-600 md:col-span-2">Keywords (comma-separated)<input value={Array.isArray(value(pin, "keywords")) ? value(pin, "keywords").join(", ") : value(pin, "keywords")} onChange={(e) => change(pin.id, "keywords", e.target.value)} className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
+                <p className="text-xs text-stone-500 md:col-span-2">These market-specific fields are part of the copy-quality check. Save the draft after editing, then approve it once the quality gate passes.</p>
+              </>}
               <label className="text-xs font-semibold text-stone-600 md:col-span-2">Destination URL {isInformationalPin(pin) ? "(optional for informational Pins)" : "(required)"}<input value={value(pin, "destination_url")} onChange={(e) => { change(pin.id, "destination_url", e.target.value); setDestinationConfirmed((current) => ({ ...current, [pin.id]: false })); }} placeholder="Amazon or another verified retailer destination (affiliate links only after approval)" className="mt-1 w-full rounded-lg border border-stone-300 p-2 text-sm font-normal"/></label>
             </div>
             {(!isInformationalPin(pin) || value(pin, "destination_url").trim()) && <label className="mt-4 flex items-start gap-2 text-sm text-stone-700"><input type="checkbox" checked={!!destinationConfirmed[pin.id]} onChange={(e) => setDestinationConfirmed((current) => ({ ...current, [pin.id]: e.target.checked }))} className="mt-1"/>I checked this destination. It is a valid retailer destination; if it is an affiliate link, JRC is approved to use it.</label>}
