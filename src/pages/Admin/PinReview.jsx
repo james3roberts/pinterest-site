@@ -192,7 +192,7 @@ export default function PinReview() {
       const metrics = buildManualPinAnalyticsMetrics(values);
       const period_start = manualAnalyticsValue(pin, "period_start");
       const period_end = manualAnalyticsValue(pin, "period_end");
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(period_start) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(period_end) || period_end < period_start) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(period_start) || !/^\d{4}-\d{2}-\d{2}$/.test(period_end) || period_end < period_start) {
         throw new Error("Choose a valid date range with an end date on or after the start date.");
       }
       setManualAnalyticsBusy(pin.id); setError(""); setNotice("");
