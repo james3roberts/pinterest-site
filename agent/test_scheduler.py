@@ -60,6 +60,8 @@ class ScheduledPinterestDiscoveryTests(unittest.TestCase):
 
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
+            if table == "pinterest_pins":
+                return [{"id": "published-pin"}]
             if table == "agent_tasks" and "status=in.(pending,in_progress)" in query:
                 return [{"id": "pending"}]
             return []
@@ -140,6 +142,8 @@ class ScheduledPinterestAnalyticsTests(unittest.TestCase):
             calls.append((table, method, payload, query))
             if method == "POST":
                 return [{"id": "queued-analytics"}]
+            if table == "pinterest_pins":
+                return [{"id": "published-pin"}]
             return responses.get((table, query), [])
 
         with patch.dict(os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}):
@@ -154,11 +158,13 @@ class ScheduledPinterestAnalyticsTests(unittest.TestCase):
                 worker.ensure_scheduled_pin_analytics_sync()
         self.assertEqual(calls, [])
 
-    def test_recent_failed_sync_obeys_one_hour_retry_cooldown(self):
+    def test_recent_failed_sync_obeys_24_hour_retry_cooldown(self):
         calls = []
 
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
+            if table == "pinterest_pins":
+                return [{"id": "published-pin"}]
             if table == "agent_tasks" and "status=eq.failed" in query:
                 return [{"id": "failed-sync"}]
             return []
@@ -173,6 +179,8 @@ class ScheduledPinterestAnalyticsTests(unittest.TestCase):
 
         def fake_db(table, method="GET", payload=None, query=""):
             calls.append((table, method, payload, query))
+            if table == "pinterest_pins":
+                return [{"id": "published-pin"}]
             if table == "agent_tasks" and "status=eq.completed" in query:
                 return [{"id": "completed-sync"}]
             return []
@@ -195,6 +203,13 @@ class ScheduledPinterestAnalyticsTests(unittest.TestCase):
             with patch.object(worker, "db", side_effect=fake_db):
                 worker.ensure_scheduled_pin_analytics_sync()
         self.assertFalse(any(method == "POST" for _, method, _, _ in calls))
+
+    def test_does_not_queue_when_no_recently_published_pins_have_ids(self):
+        calls = []
+        with patch.dict(os.environ, {"PINTEREST_ACCESS_TOKEN": "test-token"}):
+            with patch.object(worker, "db", side_effect=lambda *args, **kwargs: calls.append(args) or []):
+                worker.ensure_scheduled_pin_analytics_sync()
+        self.assertFalse(any(len(call) > 1 and call[1] == "POST" for call in calls))
 
     def test_queues_daily_sync_when_no_recent_success_failure_or_pending_task(self):
         calls = self.run_analytics_scheduler({})
