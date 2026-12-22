@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
 
 import worker
 from content_pipeline import is_usable_daily_pin_draft
+from openverse_images import has_verified_photo_provenance
 from daily_topic_strategy import choose_active_topics, normalize_market_family
 
 
@@ -87,7 +88,7 @@ def collect() -> dict:
         if str(pin.get("pinterest_pin_id") or "").strip()
         and str(pin.get("id") or "") not in analytics_pin_ids
     ]
-    media_photos = [row for row in media if str(row.get("alt_text") or "").startswith("Photo:")]
+    media_photos = [row for row in media if has_verified_photo_provenance(row.get("alt_text"))]
     media_illustrations = [row for row in media if "original Pin artwork" in str(row.get("alt_text") or "")]
     verified_photo_urls = {
         str(row.get("public_url") or "").strip()
