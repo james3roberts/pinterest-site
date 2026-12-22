@@ -1108,7 +1108,8 @@ def process_topic_pin_drafts(task: dict) -> None:
             value.casefold() for value in related_searches
             if is_usable_market_term(value)
         })
-        daily_target = min(daily_target, max(1, usable_related_count + 1))
+        if usable_related_count:
+            daily_target = min(daily_target, usable_related_count + 1)
         drafts = [
             draft for draft in build_daily_topic_pin_drafts(
                 opportunity["opportunity_title"],
@@ -2021,7 +2022,9 @@ def ensure_premium_pin_graphics() -> dict:
         alt_text = alt_by_url.get(image_url, "")
         if alt_text.startswith("Photo:"):
             continue
-        if not require_photo and alt_text.startswith("JRC Finds original Pin artwork v3:"):
+        # Current v3 artwork is already the accepted creative format; only
+        # older legacy graphics are candidates for a photo refresh.
+        if alt_text.startswith("JRC Finds original Pin artwork v3:"):
             continue
         # Topic-generated Pins use opportunity_id as the storage folder;
         # candidate-generated Pins use product_candidate_id.
