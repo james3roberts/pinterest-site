@@ -102,8 +102,6 @@ export default function PinReview() {
       photo_verified: !photoProvenanceError && verifiedPhotoUrls.has(String(pin.image_url || "").trim()),
       artwork_verified: !photoProvenanceError && verifiedArtworkUrls.has(String(pin.image_url || "").trim()),
       image_verified: !photoProvenanceError && approvedImageUrls.has(String(pin.image_url || "").trim()),
-      artwork_verified: !photoProvenanceError && verifiedArtworkUrls.has(String(pin.image_url || "").trim()),
-      image_verified: !photoProvenanceError && approvedImageUrls.has(String(pin.image_url || "").trim()),
     })));
     if (photoProvenanceError) {
       setError((current) => current || "Photo provenance could not be verified. Pin approval and manual publishing are disabled until the photo library can be checked.");
@@ -304,7 +302,7 @@ export default function PinReview() {
         title, description, imageUrl: image_url, destinationUrl: destination_url,
         informational: isInformationalPin(pin),
         photoVerified: pin.photo_verified === true,
-        artworkVerified: pin.artwork_verified === true,
+        artworkVerified: pin.artwork_verified === true || approvedImageAssetUrls.has(image_url),
       });
       if (validationErrors.length) {
         setError(validationErrors.join(" "));
@@ -404,7 +402,7 @@ export default function PinReview() {
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
     const photo_verified = pin.photo_verified === true;
-    const artwork_verified = pin.artwork_verified === true;
+    const artwork_verified = pin.artwork_verified === true || approvedImageAssetUrls.has(image_url);
     if (!canRecordManualPublishPin({ ...pin, title, description, image_url, photo_verified, artwork_verified })) {
       setError("Approve this Pin and ensure its required content includes a verified JRC artwork or licensed photo before recording it as manually published.");
       return;
