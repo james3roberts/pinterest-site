@@ -88,7 +88,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertEqual(task_updates[-1]["result"]["rejection_feedback_categories"], ["Text is hard to read or poorly arranged"])
         self.assertTrue(task_updates[-1]["result"]["feedback_applied"])
         self.assertIn("No destination URL", task_updates[-1]["result"]["destination_policy"])
-        self.assertIn("photo-only", task_updates[-1]["result"]["destination_policy"])
+        self.assertIn("Photo-only", task_updates[-1]["result"]["destination_policy"])
 
     def test_queued_topic_task_rechecks_informational_budget_before_creating_drafts(self):
         inserted = []
