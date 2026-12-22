@@ -979,7 +979,7 @@ def jrc_guide_url(slug: str) -> str:
 
 
 def process_topic_pin_drafts(task: dict) -> None:
-    """Create save-first Pins with original JRC artwork and optional licensed photos."""
+    """Create save-first Pins linked to a JRC guide, with optional licensed photos."""
     try:
         options = task.get("input") or {}
         opportunity_id = str(options.get("opportunity_id") or "").strip()
@@ -1636,8 +1636,8 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
         opportunity_rows = db("agent_opportunities", "GET", None,
             "select=opportunity_title&id=eq." + encoded_id + "&limit=1")
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
-    # Prefer licensed, product-relevant photos. Production can require a
-    # real photo so generic vector artwork never reaches the approval queue.
+    # Prefer licensed, topic-relevant photos when available. Original JRC
+    # artwork is the approved fallback and does not depend on photo availability.
     photo_query = topic_name or pin.get("title") or ""
     photo = None
     if allow_photo:
