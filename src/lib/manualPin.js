@@ -25,6 +25,10 @@ function isHttpsUrl(value) {
   }
 }
 
+export function hasVerifiedOriginalArtworkProvenance(altText) {
+  return /^JRC Finds original Pin artwork v3: .+$/i.test(String(altText || '').trim());
+}
+
 export function hasVerifiedPhotoProvenance(altText) {
   const value = String(altText || "").trim();
   if (!value.startsWith("Photo: ")) return false;
@@ -54,7 +58,7 @@ export function canManuallyPublishPin(pin = {}) {
     && String(pin.description || "").trim()
     && isHttpsUrl(pin.image_url)
   );
-  if (!hasCoreContent || pin.photo_verified !== true) return false;
+  if (!hasCoreContent || (pin.photo_verified !== true && pin.artwork_verified !== true)) return false;
   const destination = String(pin.destination_url || "").trim();
   if (isInformationalPin(pin)) return !destination || isHttpsUrl(destination);
   return isHttpsUrl(destination);
