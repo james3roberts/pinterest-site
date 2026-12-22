@@ -1281,7 +1281,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             "status": "completed", "result": result, "completed_at": now(), "error_message": None,
         }, "id=eq." + urllib.parse.quote(str(task["id"]), safe=""))
         log(task["id"], "pinterest_topic_pin_drafts_created", result)
-        print(f"[{now()}] Created {len(created)} linkless informational Pins for {opportunity['opportunity_title']} (target={daily_target})")
+        print(f"[{now()}] Created {len(created)} guide-linked informational Pins for {opportunity['opportunity_title']} (target={daily_target})")
     except Exception as exc:
         message = str(exc)[:1200]
         db("agent_tasks", "PATCH", {
@@ -2320,6 +2320,79 @@ def missing_pin_render_owners(pins: list[dict]) -> list[dict]:
     ]
 
 
+
+def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
+    """Backfill published JRC guides for existing, untouched opportunity Pin drafts.
+
+    Repairs existing review-queue content without creating Pins. Manually
+    copied/uploaded drafts and administrator-entered external destinations
+    are preserved.
+    """
+    pins = db_all(
+        "pinterest_pins",
+        "select=id,opportunity_id,article_id,destination_url,manual_upload_copied_at"
+        "&agent_generated=eq.true&pin_type=eq.informational&status=eq.draft"
+        "&opportunity_id=not.is.null&order=created_at.asc",
+        max_rows=10000,
+    )
+    pending_by_opportunity: dict[str, list[dict]] = {}
+    for pin in pins:
+        opportunity_id = str(pin.get("opportunity_id") or "").strip()
+        if not opportunity_id or pin.get("manual_upload_copied_at"):
+            continue
+        destination = str(pin.get("destination_url") or "").strip()
+        if destination and not destination.startswith("https://jrc-pin-site.netlify.app/guides/"):
+            continue
+        pending_by_opportunity.setdefault(opportunity_id, []).append(pin)
+
+    checked = guides_reused = repaired = skipped_unapproved = 0
+    errors = []
+    limit = max(1, min(100, int(batch_size)))
+    for opportunity_id, opportunity_pins in list(pending_by_opportunity.items())[:limit]:
+        checked += 1
+        try:
+            rows = db(
+                "agent_opportunities", "GET", None,
+                "select=id,opportunity_title,niche,status&id=eq."
+                + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
+            ) or []
+            if not rows or rows[0].get("status") != "approved":
+                skipped_unapproved += 1
+                continue
+            guide = ensure_opportunity_guide(rows[0])
+            if not guide.get("id") or not guide.get("slug"):
+                raise RuntimeError("Generated guide did not return its ID and public slug.")
+            guide_url = jrc_guide_url(str(guide["slug"]))
+            guides_reused += 1
+            for pin in opportunity_pins:
+                if (str(pin.get("article_id") or "") == str(guide["id"])
+                        and str(pin.get("destination_url") or "").strip() == guide_url):
+                    continue
+                changed = db(
+                    "pinterest_pins", "PATCH",
+                    {"article_id": guide["id"], "destination_url": guide_url},
+                    "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                    + "&status=eq.draft&manual_upload_copied_at=is.null",
+                ) or []
+                if changed:
+                    repaired += 1
+        except Exception as exc:
+            errors.append({"opportunity_id": opportunity_id, "error": str(exc)[:400]})
+    result = {
+        "draft_pins_checked": len(pins),
+        "opportunities_checked": checked,
+        "guides_created_or_reused": guides_reused,
+        "pins_repaired": repaired,
+        "skipped_unapproved_opportunities": skipped_unapproved,
+        "errors": errors[:10],
+        "opportunities_remaining": max(0, len(pending_by_opportunity) - checked),
+    }
+    if repaired:
+        print(f"[{now()}] Repaired {repaired} existing draft Pins with published JRC guide links")
+    return result
+
+
+
 def ensure_missing_pin_render_tasks() -> dict:
     """Recover candidate- and opportunity-linked draft Pins missing images.
 
@@ -2993,6 +3066,7 @@ def main() -> None:
                     ensure_scheduled_pinterest_trends_scan,
                     ensure_scheduled_pin_analytics_sync,
                     ensure_daily_topic_pin_generation,
+                    ensure_missing_opportunity_guide_links,
                     ensure_missing_pin_render_tasks,
                     ensure_daily_pin_plan,
                     ensure_premium_pin_graphics,
