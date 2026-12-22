@@ -2321,29 +2321,39 @@ def missing_pin_render_owners(pins: list[dict]) -> list[dict]:
 
 
 
-def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
-    """Backfill published JRC guides for existing, untouched opportunity Pin drafts.
+def ensure_missing_opportunity_guide_links(batch_size: int = 100) -> dict:
+    """Backfill published JRC guides for existing, untouched informational drafts.
 
-    Repairs existing review-queue content without creating Pins. Manually
-    copied/uploaded drafts and administrator-entered external destinations
-    are preserved.
+    The acceptance report classifies a Pin by daily_slot OR pin_type. Mirror
+    that rule here: older rows can have daily_slot='informational' while
+    pin_type is unset or legacy-valued. Reuse an existing published guide
+    even if its opportunity is no longer marked approved; only create a new
+    public guide when the opportunity is currently approved.
     """
     pins = db_all(
         "pinterest_pins",
-        "select=id,opportunity_id,article_id,destination_url,manual_upload_copied_at"
-        "&agent_generated=eq.true&pin_type=eq.informational&status=eq.draft"
+        "select=id,opportunity_id,article_id,destination_url,manual_upload_copied_at,pin_type,daily_slot"
+        "&agent_generated=eq.true&status=eq.draft"
         "&opportunity_id=not.is.null&order=created_at.asc",
         max_rows=10000,
     )
     guide_prefix = jrc_guide_url("")
     existing_guides = db_all(
-        "articles", "select=id,slug,status&agent_generated=eq.true", max_rows=10000,
+        "articles", "select=id,slug,status,opportunity_id&agent_generated=eq.true", max_rows=10000,
     )
     guides_by_id = {str(row.get("id") or ""): row for row in existing_guides if row.get("id")}
+    published_guides_by_opportunity = {
+        str(row.get("opportunity_id") or ""): row
+        for row in existing_guides
+        if row.get("opportunity_id") and row.get("status") == "published" and row.get("slug")
+    }
     pending_by_opportunity: dict[str, list[dict]] = {}
     for pin in pins:
         opportunity_id = str(pin.get("opportunity_id") or "").strip()
         if not opportunity_id or pin.get("manual_upload_copied_at"):
+            continue
+        slot = str(pin.get("daily_slot") or pin.get("pin_type") or "").casefold()
+        if slot != "informational":
             continue
         destination = str(pin.get("destination_url") or "").strip()
         guide = guides_by_id.get(str(pin.get("article_id") or ""))
@@ -2360,15 +2370,17 @@ def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
     for opportunity_id, opportunity_pins in list(pending_by_opportunity.items())[:limit]:
         checked += 1
         try:
-            rows = db(
-                "agent_opportunities", "GET", None,
-                "select=id,opportunity_title,niche,status&id=eq."
-                + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
-            ) or []
-            if not rows or rows[0].get("status") != "approved":
-                skipped_unapproved += 1
-                continue
-            guide = ensure_opportunity_guide(rows[0])
+            guide = published_guides_by_opportunity.get(opportunity_id)
+            if not guide:
+                rows = db(
+                    "agent_opportunities", "GET", None,
+                    "select=id,opportunity_title,niche,status&id=eq."
+                    + urllib.parse.quote(opportunity_id, safe="") + "&limit=1",
+                ) or []
+                if not rows or rows[0].get("status") != "approved":
+                    skipped_unapproved += 1
+                    continue
+                guide = ensure_opportunity_guide(rows[0])
             if not guide.get("id") or not guide.get("slug"):
                 raise RuntimeError("Generated guide did not return its ID and public slug.")
             guide_url = jrc_guide_url(str(guide["slug"]))
@@ -2389,6 +2401,7 @@ def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
             errors.append({"opportunity_id": opportunity_id, "error": str(exc)[:400]})
     result = {
         "draft_pins_checked": len(pins),
+        "informational_drafts_missing_guides": sum(len(rows) for rows in pending_by_opportunity.values()),
         "opportunities_checked": checked,
         "guides_created_or_reused": guides_reused,
         "pins_repaired": repaired,
@@ -2396,10 +2409,13 @@ def ensure_missing_opportunity_guide_links(batch_size: int = 15) -> dict:
         "errors": errors[:10],
         "opportunities_remaining": max(0, len(pending_by_opportunity) - checked),
     }
-    if repaired:
-        print(f"[{now()}] Repaired {repaired} existing draft Pins with published JRC guide links")
+    print(
+        f"[{now()}] Guide-link recovery: scanned {result['draft_pins_checked']} drafts; "
+        f"{result['informational_drafts_missing_guides']} eligible Pins need links; "
+        f"repaired {repaired}; skipped {skipped_unapproved} unapproved opportunities; "
+        f"{len(errors)} errors"
+    )
     return result
-
 
 
 def ensure_missing_pin_render_tasks() -> dict:
