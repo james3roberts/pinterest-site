@@ -179,6 +179,7 @@ def main() -> int:
     print(f"  Pins with analytics snapshots: {len(report['analytics_pin_ids'])}")
     print(f"  Analytics snapshots stored: {len(report['analytics'])}")
     print(f"  Manually entered analytics snapshots: {len(report['manual_analytics'])}")
+    print(f"  Manually entered analytics snapshots: {len(report['manual_analytics'])}")
 
     print("\nRECENT PIPELINE TASKS")
     for task in report["tasks"][:12]:
