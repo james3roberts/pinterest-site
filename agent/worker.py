@@ -257,6 +257,7 @@ from daily_topic_strategy import choose_active_topics, normalize_market_family
 from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import PinterestTrendsAuthError, request_trends_token
+from pixabay_images import find_pixabay_photo
 from openverse_images import OpenverseImageError, find_openverse_photo, has_verified_photo_provenance
 
 
@@ -1657,7 +1658,11 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
                 if image_part.strip():
                     used_photo_urls.append(image_part.strip())
         try:
-            photo = find_openverse_photo(
+            photo = find_pixabay_photo(photo_query, used_photo_urls)
+        except Exception as exc:
+            print(f"[{now()}] Pixabay lookup unavailable for {photo_query!r}: {exc}")
+        try:
+            photo = photo or find_openverse_photo(
                 photo_query, variant=variant, exclude_urls=used_photo_urls
             )
         except Exception as exc:

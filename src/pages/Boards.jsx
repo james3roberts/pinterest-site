@@ -196,8 +196,8 @@ export default function Boards() {
                 {pin.description && <p className="mt-2 text-sm leading-relaxed text-stone-600">{pin.description}</p>}
                 {pin.destination_url && (
                   <>
-                    <a href={pin.destination_url} target="_blank" rel="sponsored nofollow noopener noreferrer" className="mt-4 inline-block rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700">View product →</a>
-                    <p className="mt-2 text-xs leading-relaxed text-stone-500">Some links may be affiliate links. If you buy through them, JRC may earn a commission at no extra cost to you.</p>
+                    <a href={pin.destination_url} target="_blank" rel={String(pin.destination_url).startsWith(`${window.location.origin}/guides/`) ? "noreferrer" : "sponsored nofollow noopener noreferrer"} className="mt-4 inline-block rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700">{String(pin.destination_url).startsWith(`${window.location.origin}/guides/`) ? "Read guide →" : "View product →"}</a>
+                    {!String(pin.destination_url).startsWith(`${window.location.origin}/guides/`) && <p className="mt-2 text-xs leading-relaxed text-stone-500">Some links may be affiliate links. If you buy through them, JRC may earn a commission at no extra cost to you.</p>}
                   </>
                 )}
                 {(pin.manual_pinterest_url || pin.pinterest_url) && <a href={pin.manual_pinterest_url || pin.pinterest_url} target="_blank" rel="noreferrer" className="mt-4 block text-sm font-semibold text-orange-600 hover:underline">View on Pinterest →</a>}
@@ -218,6 +218,7 @@ export default function Boards() {
           </button>
         </div>
       )}
+      <p className="mt-10 text-xs text-stone-500">Some photos provided by <a href="https://pixabay.com" target="_blank" rel="noreferrer" className="underline">Pixabay</a>.</p>
     </main>
   );
 }

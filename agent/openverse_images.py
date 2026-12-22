@@ -30,14 +30,14 @@ def has_verified_photo_provenance(alt_text: str) -> bool:
     if not marker:
         return False
     license_match = re.search(
-        r"\((CC0|PDM);\s*(https://creativecommons\.org/[^)]+)\)$",
+        r"\((?:(?:CC0|PDM);\s*(?=https://creativecommons\.org/)|Pixabay;\s*(?=https://pixabay\.com/service/license-summary/))(https://[^)]+)\)$",
         header,
         flags=re.IGNORECASE,
     )
     source_url, image_marker, image_url = remainder.partition("; image ")
     if not license_match or not image_marker:
         return False
-    for candidate in (license_match.group(2), source_url.strip(), image_url.strip()):
+    for candidate in (license_match.group(1), source_url.strip(), image_url.strip()):
         parsed = urllib.parse.urlparse(candidate)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
             return False

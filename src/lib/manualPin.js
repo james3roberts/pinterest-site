@@ -34,11 +34,11 @@ export function hasVerifiedPhotoProvenance(altText) {
   if (!value.startsWith("Photo: ")) return false;
   const [header, remainder] = value.split("; source ", 2);
   if (!remainder) return false;
-  const licenseMatch = header.match(/\((CC0|PDM);\s*(https:\/\/creativecommons\.org\/[^)]+)\)$/i);
+  const licenseMatch = header.match(/\((?:(?:CC0|PDM);\s*(?=https:\/\/creativecommons\.org\/)|Pixabay;\s*(?=https:\/\/pixabay\.com\/service\/license-summary\/))(https:\/\/[^)]+)\)$/i);
   if (!licenseMatch) return false;
   const [sourceUrl, imageUrl] = remainder.split("; image ", 2);
   if (!imageUrl) return false;
-  return [licenseMatch[2], sourceUrl, imageUrl].every((candidate) => {
+  return [licenseMatch[1], sourceUrl, imageUrl].every((candidate) => {
     try {
       const url = new URL(String(candidate || "").trim());
       return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;

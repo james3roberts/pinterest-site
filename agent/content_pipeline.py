@@ -61,6 +61,7 @@ CATEGORY_CHECKS = {
     "golf": ("club or equipment fit", "size and material selection", "course and practice use", "compatibility with existing gear", "care and storage"),
     "soccer": ("sport and activity suitability", "ball size and age suitability", "surface and playing conditions", "material and construction", "training or match use", "care and inflation needs"),
     "sports": ("sport and activity suitability", "fit and sizing", "materials and durability", "safety and compatibility", "care and expected use"),
+    "riding_gear": ("riding gear size and fit", "protective padding and stated safety ratings", "weather and temperature suitability", "grip, mobility, and comfort", "materials, care, and return terms"),
     "general": ("fit for your needs", "materials and construction", "useful features", "care and maintenance", "total cost and warranty"),
 }
 
@@ -122,8 +123,17 @@ def is_usable_daily_pin_draft(draft: dict) -> bool:
         return False
     return True
 
+def is_riding_gear(topic: str) -> bool:
+    """Clothing and protection worn on a motorcycle, as opposed to vehicle parts."""
+    value = str(topic or "").casefold()
+    return bool(re.search(r"\b(?:motorcycle|motorbike|dirt bike)\b", value)
+                and re.search(r"\b(?:gloves?|helmets?|jackets?|boots?|pants|vests?|goggles|balaclavas?|gear)\b", value))
+
+
 def category_checks(topic: str) -> tuple[str, ...]:
     value = topic.casefold()
+    if is_riding_gear(value):
+        return CATEGORY_CHECKS["riding_gear"]
     if any(term in value for term in ("wallet", "wallets", "card case", "card holder")):
         return CATEGORY_CHECKS["wallets"]
     if any(term in value for term in ("glasses", "sunglasses", "eyewear")):

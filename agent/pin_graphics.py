@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from content_pipeline import category_checks
+from content_pipeline import category_checks, is_riding_gear
 
 W, H = 1000, 1500
 PALETTES = [
@@ -328,7 +328,9 @@ def _beauty_art(draw, p):
 
 def _illustration(draw, title: str, p, variant: int):
     value = title.casefold()
-    if any(w in value for w in ("gift", "gifts", "present", "stocking")):
+    if is_riding_gear(value):
+        fn = _generic_art
+    elif any(w in value for w in ("gift", "gifts", "present", "stocking")):
         fn = _gift_art
     elif any(w in value for w in ("dog", "cat", "pet", "puppy", "kitten", "aquarium", "bird")):
         fn = _pet_art
