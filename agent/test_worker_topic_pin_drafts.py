@@ -404,3 +404,54 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
         self.assertEqual(result["pins_repaired"], 0)
         db_call.assert_not_called()
 
+
+
+    def test_recovers_legacy_informational_slot_even_when_pin_type_is_unset(self):
+        from unittest.mock import patch
+        pins = [{
+            "id": "pin-legacy", "opportunity_id": "opp-legacy", "article_id": None,
+            "destination_url": None, "manual_upload_copied_at": None,
+            "daily_slot": "informational", "pin_type": None,
+        }]
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_opportunities":
+                return [{"id": "opp-legacy", "opportunity_title": "Food Storage", "status": "approved"}]
+            if table == "pinterest_pins" and method == "PATCH":
+                writes.append((payload, query))
+                return [{"id": "pin-legacy"}]
+            return []
+        with patch.object(worker, "db_all", return_value=pins), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_opportunity_guide", return_value={"id": "guide-legacy", "slug": "food-storage-guide"}):
+            result = worker.ensure_missing_opportunity_guide_links()
+        self.assertEqual(result["pins_repaired"], 1)
+        self.assertEqual(result["informational_drafts_missing_guides"], 1)
+        self.assertIn("daily_slot", result.keys() or {})
+
+    def test_reuses_existing_published_guide_when_opportunity_is_no_longer_approved(self):
+        from unittest.mock import patch
+        pins = [{
+            "id": "pin-old", "opportunity_id": "opp-old", "article_id": None,
+            "destination_url": None, "manual_upload_copied_at": None,
+            "daily_slot": "informational", "pin_type": "informational",
+        }]
+        guides = [{
+            "id": "guide-old", "slug": "old-market-guide", "status": "published",
+            "opportunity_id": "opp-old",
+        }]
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "pinterest_pins" and method == "PATCH":
+                writes.append(payload)
+                return [{"id": "pin-old"}]
+            if table == "agent_opportunities":
+                self.fail("An existing published guide should not require opportunity approval")
+            return []
+        with patch.object(worker, "db_all", side_effect=[pins, guides]), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_opportunity_guide") as create_guide:
+            result = worker.ensure_missing_opportunity_guide_links()
+        self.assertEqual(result["pins_repaired"], 1)
+        self.assertEqual(writes[0]["article_id"], "guide-old")
+        create_guide.assert_not_called()
