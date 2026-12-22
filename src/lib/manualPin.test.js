@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, isInformationalPin, requiresDestinationConfirmation } from "./manualPin.js";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedPhotoProvenance, isInformationalPin, requiresDestinationConfirmation } from "./manualPin.js";
+
+test("photo provenance requires CC0/PDM license and complete HTTPS attribution URLs", () => {
+  const valid = "Photo: Dog Bed by Photographer (CC0; https://creativecommons.org/publicdomain/zero/1.0/); source https://example.test/photo; image https://cdn.example.test/photo.jpg";
+  assert.equal(hasVerifiedPhotoProvenance(valid), true);
+  assert.equal(hasVerifiedPhotoProvenance(valid.replace("CC0", "BY-NC")), false);
+  assert.equal(hasVerifiedPhotoProvenance(valid.replace("https://example.test/photo", "http://example.test/photo")), false);
+  assert.equal(hasVerifiedPhotoProvenance("Photo: vector art"), false);
+});
 
 test("commercial Pins require a destination before manual upload", () => {
   const pin = { pin_type: "commercial", title: "Title", description: "Description", image_url: "https://example.com/pin.png", photo_verified: true };
