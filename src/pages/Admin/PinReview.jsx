@@ -132,6 +132,9 @@ export default function PinReview() {
       .on("postgres_changes", {
         event: "*", schema: "public", table: "agent_board_settings",
       }, scheduleRefresh)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "pinterest_pin_analytics",
+      }, scheduleRefresh)
       .subscribe();
     return () => {
       window.clearTimeout(refreshTimer);
@@ -528,7 +531,7 @@ export default function PinReview() {
         </div>
         <section className="mx-auto w-full max-w-5xl rounded-xl border border-stone-200 bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h2 className="font-bold text-stone-900">Pinterest performance</h2><p className="mt-1 text-xs text-stone-500">Latest 90-day organic snapshot per Pin. Repeated syncs are not double-counted.</p></div>
+            <div><h2 className="font-bold text-stone-900">Pinterest performance</h2><p className="mt-1 text-xs text-stone-500">Latest saved snapshot per Pin, whether entered manually or synced by Pinterest. Repeated snapshots are not double-counted.</p></div>
             <button type="button" onClick={queueAnalyticsSync} disabled={analyticsSyncBusy} className="min-h-10 rounded-lg border border-stone-300 px-3 text-sm font-semibold disabled:opacity-50">{analyticsSyncBusy ? "Queueing…" : "Refresh analytics"}</button>
           </div>
           {analyticsError ? <p className="mt-3 text-sm text-amber-700">Analytics table could not be read: {analyticsError}</p> : <>
@@ -548,7 +551,7 @@ export default function PinReview() {
                 <div className="min-w-0"><p className="font-semibold text-stone-800">{item.pin?.title || "Pinterest Pin"}</p><p className="text-xs text-stone-500">{item.pin?.board_name || "Board not recorded"} · {item.metrics.impressions.toLocaleString()} impressions · {item.metrics.saves.toLocaleString()} saves · {item.source}</p></div>
                 <p className="shrink-0 font-bold tabular-nums text-stone-900">{item.metrics.outboundClicks.toLocaleString()} clicks</p>
               </div>)}
-            </div> : <p className="mt-3 text-sm text-stone-500">No Pin analytics snapshots yet. After posting, save the Pinterest Pin URL in the upload record, then use Refresh analytics.</p>}
+            </div> : <p className="mt-3 text-sm text-stone-500">No Pin analytics snapshots yet. After posting, save the Pinterest Pin URL. Use Refresh analytics when API access is available, or enter this Pin's metrics manually in its publishing history.</p>}
           </>}
         </section>
         {loading ? <p className="rounded-xl bg-white p-6 text-sm text-stone-500">Loading Pins for review…</p> : (
