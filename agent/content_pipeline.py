@@ -106,9 +106,9 @@ def is_usable_daily_pin_draft(draft: dict) -> bool:
         return False
     if not isinstance(keywords, list) or not keywords:
         return False
-    if not is_usable_market_term(title) or not is_usable_market_term(description):
-        return False
     market_term = str(angle).split(" — ", 1)[-1]
+    if not is_usable_market_term(market_term):
+        return False
     market_words = set(re.findall(r"[a-z0-9]+", market_term.casefold()))
     market_words -= {"the", "for", "and", "with", "from", "your", "best", "cheap", "under"}
     title_words = set(re.findall(r"[a-z0-9]+", title.casefold()))
