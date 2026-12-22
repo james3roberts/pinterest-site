@@ -982,7 +982,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             )
             family_pins = db_all(
                 "pinterest_pins",
-                "select=id,opportunity_id&agent_generated=eq.true&opportunity_id=in.(" + family_query_ids + ")",
+                "select=id,opportunity_id,title&agent_generated=eq.true&opportunity_id=in.(" + family_query_ids + ")",
                 max_rows=10000,
             ) if family_query_ids else []
             family_counts: dict[str, int] = {}
@@ -1082,7 +1082,10 @@ def process_topic_pin_drafts(task: dict) -> None:
         ) or []
         topic_remaining = remaining_topic_pin_capacity(len(existing))
         daily_target = min(daily_target, topic_remaining)
-        known = {str(row.get("title") or "").strip().casefold() for row in existing}
+        known = {
+            str(row.get("title") or "").strip().casefold()
+            for row in (family_pins + existing) if str(row.get("title") or "").strip()
+        }
         feedback_rows = db(
             "agent_decision_feedback", "GET", None,
             "select=reason_category,reason_notes,opportunity_title_snapshot,niche_snapshot,created_at"
