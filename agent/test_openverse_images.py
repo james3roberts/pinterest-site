@@ -60,6 +60,19 @@ class OpenverseImageSearchTests(unittest.TestCase):
         request_url = urlopen.call_args.args[0].full_url
         self.assertIn("excluded_source=wikimedia", request_url)
 
+    def test_verified_photo_provenance_requires_license_source_and_image_urls(self):
+        valid = "Photo: Dog Bed by Photographer (CC0; https://creativecommons.org/publicdomain/zero/1.0/); source https://example.test/photo; image https://cdn.example.test/photo.jpg"
+        self.assertTrue(openverse_images.has_verified_photo_provenance(valid))
+        self.assertFalse(openverse_images.has_verified_photo_provenance(
+            "Photo: Dog Bed by Photographer (CC0; https://creativecommons.org/publicdomain/zero/1.0/); image https://cdn.example.test/photo.jpg"
+        ))
+        self.assertFalse(openverse_images.has_verified_photo_provenance(
+            valid.replace("CC0", "BY-NC")
+        ))
+        self.assertFalse(openverse_images.has_verified_photo_provenance(
+            valid.replace("https://example.test/photo", "http://example.test/photo")
+        ))
+
     def test_rejects_attribution_required_license(self):
         payload = {"results": [result("Dog sleeping on a bed", license_name="by")]}
         with patch.object(openverse_images.urllib.request, "urlopen",
