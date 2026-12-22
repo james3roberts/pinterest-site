@@ -87,7 +87,7 @@ export default function Guide() {
         created,
       });
 
-      if (value) element.setAttribute(attribute, value);
+      if (value !== null && value !== undefined) element.setAttribute(attribute, value);
     }
 
     document.title = title;
