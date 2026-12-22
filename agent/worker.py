@@ -229,7 +229,7 @@ from pinterest_trends import (fetch_trending_keywords, to_research_items,
                               fetch_trending_product_categories, fetch_product_category_details,
                               to_product_category_items, fetch_featured_topics,
                               to_featured_topic_items)
-from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks
+from content_pipeline import build_daily_topic_pin_drafts, build_informational_pin_drafts, build_pin_drafts, category_checks, is_usable_market_term
 from research_sources import collect_google_suggestions, parse_google_approx_traffic
 from product_evidence import opportunity_source_fields, should_auto_scout, next_render_attempt, verified_amazon_product_url, verified_amazon_affiliate_url, is_amazon_host
 from daily_pin_plan import build_daily_assignments, normalize_topic_family
@@ -1102,6 +1102,13 @@ def process_topic_pin_drafts(task: dict) -> None:
                 related = str(evidence_item.get("headline") or "").strip()
                 if related and related.casefold() not in {value.casefold() for value in related_searches}:
                     related_searches.append(related)
+        # Avoid generating multiple generic angles for one term while other
+        # usable related searches remain unexplored.
+        usable_related_count = len({
+            value.casefold() for value in related_searches
+            if is_usable_market_term(value)
+        })
+        daily_target = min(daily_target, max(1, usable_related_count + 1))
         drafts = [
             draft for draft in build_daily_topic_pin_drafts(
                 opportunity["opportunity_title"],
@@ -1177,7 +1184,7 @@ def process_topic_pin_drafts(task: dict) -> None:
             "rejection_feedback_count": len(feedback_rows),
             "rejection_feedback_categories": feedback_categories,
             "feedback_applied": bool(feedback_rows),
-            "destination_policy": "No destination URL, retailer link, or affiliate link. Use a distinct relevant CC0/PDM Openverse photo when available; otherwise use original Pin artwork.",
+            "destination_policy": "No destination URL, retailer link, or affiliate link. Photo-only rendering is enabled by default; no retailer images or vector fallback are used when required.",
         }
         db("agent_tasks", "PATCH", {
             "status": "completed", "result": result, "completed_at": now(), "error_message": None,
@@ -2002,26 +2009,31 @@ def ensure_premium_pin_graphics() -> dict:
         for row in assets if row.get("public_url")
     }
     checked = 0
+    attempted = 0
     refreshed = 0
     errors = []
+    require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
     for pin in pins:
         image_url = str(pin.get("image_url") or "").strip()
         if not image_url:
             continue
         checked += 1
-        if alt_by_url.get(image_url, "").startswith("JRC Finds original Pin artwork v3:"):
+        alt_text = alt_by_url.get(image_url, "")
+        if alt_text.startswith("Photo:"):
             continue
-        # Topic-generated Pins use opportunity_id as their storage folder;
+        if not require_photo and alt_text.startswith("JRC Finds original Pin artwork v3:"):
+            continue
+        # Topic-generated Pins use opportunity_id as the storage folder;
         # candidate-generated Pins use product_candidate_id.
         asset_owner_id = pin.get("product_candidate_id") or pin.get("opportunity_id")
         if not asset_owner_id:
             continue
-        if refreshed >= 6:
+        if attempted >= 6:
             break
+        attempted += 1
         try:
-            require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
             new_url = upload_pin_asset(
-                str(asset_owner_id), pin, refreshed % 4,
+                str(asset_owner_id), pin, attempted - 1,
                 allow_photo=True, require_photo=require_photo,
             )
             updated = db(
@@ -2031,11 +2043,11 @@ def ensure_premium_pin_graphics() -> dict:
             )
             if updated:
                 refreshed += 1
-                alt_by_url[new_url] = "JRC Finds original Pin artwork v3: refreshed original artwork"
+                alt_by_url[new_url] = "Photo: refreshed licensed Openverse photograph" if require_photo else ""
         except Exception as exc:
             errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
     if refreshed:
-        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with original artwork")
+        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with approved photo assets")
     return {"pins_checked": checked, "graphics_refreshed": refreshed, "errors": errors[:10]}
 
 
