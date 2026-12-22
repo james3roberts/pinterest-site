@@ -168,18 +168,16 @@ class ContentPipelineTests(unittest.TestCase):
         self.assertTrue(all(row["title"] != rejected_title for row in drafts))
 
 
-    def test_existing_near_duplicate_titles_are_excluded_from_new_topic_batches(self):
-        from difflib import SequenceMatcher
-        existing_title = "What to Know Before You Buy Dog Beds Today"
+    def test_existing_market_and_creative_angle_is_not_reused(self):
+        existing_angle = "Quick reference — dog beds"
         drafts = build_daily_topic_pin_drafts(
             "dog beds", max_drafts=10, production_date="2026-12-19",
-            exclude_titles={existing_title},
+            exclude_creative_angles={existing_angle},
         )
         self.assertTrue(drafts)
-        self.assertTrue(all(
-            SequenceMatcher(None, row["title"].casefold(), existing_title.casefold()).ratio() < 0.82
-            for row in drafts
-        ))
+        self.assertNotIn(existing_angle.casefold(), {
+            row["creative_angle"].casefold() for row in drafts
+        })
 
     def test_wrong_topic_feedback_stops_related_subtopic_expansion(self):
         drafts = build_daily_topic_pin_drafts(
