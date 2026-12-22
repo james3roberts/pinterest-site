@@ -9,6 +9,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         inserted = []
         image_updates = []
         task_updates = []
+        render_tasks = []
 
         feedback = [{
             "reason_category": "Text is hard to read or poorly arranged",
@@ -26,6 +27,8 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             if table == "agent_decision_feedback" and method == "GET":
                 return feedback
             if table == "pinterest_pins" and method == "GET":
+                if query.startswith("select=id&opportunity_id="):
+                    return [{"id": row.get("id")} for row in inserted]
                 return []
             if table == "pinterest_pins" and method == "POST":
                 inserted.extend(payload)
@@ -33,6 +36,11 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
             if table == "pinterest_pins" and method == "PATCH" and payload and "image_url" in payload:
                 image_updates.append(payload)
                 return [{"id": "updated"}]
+            if table == "agent_tasks" and method == "GET":
+                return []
+            if table == "agent_tasks" and method == "POST":
+                render_tasks.append(payload)
+                return [{"id": "render-task"}]
             if table == "agent_tasks" and method == "PATCH":
                 task_updates.append(payload)
             return [{"id": "ok"}]
@@ -54,7 +62,7 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
              patch.object(worker, "remaining_informational_pin_budget", return_value=3), \
              patch.object(worker, "ensure_board_setting", return_value={"board_name": "Dog Beds & Pet Comfort", "daily_target": 2}), \
              patch.object(worker, "remaining_board_daily_pin_budget", return_value=2), \
-             patch.object(worker, "upload_pin_asset", return_value="https://example.test/pin.png") as upload:
+             patch.object(worker, "upload_pin_asset") as upload:
             worker.process_topic_pin_drafts({
                 "id": "task-1",
                 "input": {"opportunity_id": "opportunity-1", "daily_target": 2},
@@ -69,15 +77,18 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
         self.assertTrue(all(row["destination_url"] is None for row in inserted))
         self.assertTrue(all(row["image_url"] is None for row in inserted))
         self.assertTrue(all(row["opportunity_id"] == "opportunity-1" for row in inserted))
-        self.assertEqual(upload.call_count, 2)
-        self.assertTrue(upload.call_args.kwargs["allow_photo"])
-        self.assertEqual(len(image_updates), 2)
+        upload.assert_not_called()
+        self.assertEqual(image_updates, [])
+        self.assertEqual(len(render_tasks), 1)
+        self.assertEqual(render_tasks[0]["task_type"], "pin_render")
+        self.assertEqual(render_tasks[0]["input"]["opportunity_id"], "opportunity-1")
         self.assertEqual(task_updates[-1]["status"], "completed")
         self.assertEqual(task_updates[-1]["result"]["pin_drafts_present"], 2)
         self.assertEqual(task_updates[-1]["result"]["rejection_feedback_count"], 1)
         self.assertEqual(task_updates[-1]["result"]["rejection_feedback_categories"], ["Text is hard to read or poorly arranged"])
         self.assertTrue(task_updates[-1]["result"]["feedback_applied"])
         self.assertIn("No destination URL", task_updates[-1]["result"]["destination_policy"])
+        self.assertIn("photo-only", task_updates[-1]["result"]["destination_policy"])
 
     def test_queued_topic_task_rechecks_informational_budget_before_creating_drafts(self):
         inserted = []
