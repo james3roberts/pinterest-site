@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import io
+import math
 import os
 import re
 import time
@@ -1974,6 +1975,7 @@ def sync_pinterest_pin_analytics() -> dict:
         return {"pins_checked": 0, "snapshots_saved": 0, "errors": []}
     token = get_pinterest_analytics_access_token()
     stored = 0
+    manual_snapshots_preserved = 0
     errors = []
     metric_types = "IMPRESSION,SAVE,PIN_CLICK,OUTBOUND_CLICK,ENGAGEMENT_RATE,OUTBOUND_CLICK_RATE"
     for pin in pins:
@@ -1990,6 +1992,15 @@ def sync_pinterest_pin_analytics() -> dict:
             metrics = fetch_pinterest_pin_analytics(url, token)
             # Carry a refreshed token forward for the remaining Pins in this batch.
             token = os.getenv("PINTEREST_ANALYTICS_ACCESS_TOKEN", token).strip() or token
+            existing_snapshot = db(
+                "pinterest_pin_analytics", "GET", None,
+                "select=id,metrics&pin_id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
+                + "&period_start=eq." + start_date.isoformat()
+                + "&period_end=eq." + end_date.isoformat() + "&limit=1",
+            ) or []
+            if existing_snapshot and (existing_snapshot[0].get("metrics") or {}).get("jrc_source") == "manual":
+                manual_snapshots_preserved += 1
+                continue
             db("pinterest_pin_analytics", "POST", {
                 "pin_id": pin["id"],
                 "pinterest_pin_id": pinterest_pin_id,
@@ -2005,7 +2016,12 @@ def sync_pinterest_pin_analytics() -> dict:
             raise
         except Exception as exc:
             errors.append({"pin_id": pin["id"], "error": str(exc)[:400]})
-    return {"pins_checked": len(pins), "snapshots_saved": stored, "errors": errors[:20]}
+    return {
+        "pins_checked": len(pins),
+        "snapshots_saved": stored,
+        "manual_snapshots_preserved": manual_snapshots_preserved,
+        "errors": errors[:20],
+    }
 
 
 def process_pin_analytics_sync(task: dict) -> None:
@@ -2021,6 +2037,81 @@ def process_pin_analytics_sync(task: dict) -> None:
             "status": "failed", "error_message": str(exc)[:1200], "completed_at": now(),
         }, "id=eq." + str(task["id"]))
         log(task["id"], "pinterest_pin_analytics_failed", {"error": str(exc)[:1200]})
+
+
+def process_manual_pin_analytics(task: dict) -> None:
+    """Validate and store admin-entered Pinterest metrics without requiring API access."""
+    try:
+        data = task.get("input") or {}
+        pin_id = str(data.get("pin_id") or "").strip()
+        pinterest_pin_id = str(data.get("pinterest_pin_id") or "").strip()
+        period_start = datetime.strptime(str(data.get("period_start") or ""), "%Y-%m-%d").date()
+        period_end = datetime.strptime(str(data.get("period_end") or ""), "%Y-%m-%d").date()
+        if not pin_id or not pinterest_pin_id.isdigit():
+            raise ValueError("A saved Pin record and numeric Pinterest Pin ID are required.")
+        if period_end < period_start:
+            raise ValueError("Analytics period end must be on or after the start date.")
+        raw_metrics = data.get("metrics") or {}
+        metric_map = {
+            "impressions": "IMPRESSION",
+            "saves": "SAVE",
+            "outbound_clicks": "OUTBOUND_CLICK",
+            "pin_clicks": "PIN_CLICK",
+        }
+        summary_metrics = {}
+        for input_key, api_key in metric_map.items():
+            raw_value = raw_metrics.get(input_key, 0)
+            if isinstance(raw_value, bool):
+                raise ValueError(f"{input_key} must be a non-negative whole number.")
+            try:
+                number = float(raw_value)
+            except (TypeError, ValueError):
+                raise ValueError(f"{input_key} must be a non-negative whole number.") from None
+            if not math.isfinite(number) or number < 0 or not number.is_integer() or number > 2_147_483_647:
+                raise ValueError(f"{input_key} must be a non-negative whole number no greater than 2,147,483,647.")
+            summary_metrics[api_key] = int(number)
+
+        pins = db(
+            "pinterest_pins", "GET", None,
+            "select=id,pinterest_pin_id,status&id=eq."
+            + urllib.parse.quote(pin_id, safe="")
+            + "&status=in.(published,manual_published)&limit=1",
+        ) or []
+        if not pins or str(pins[0].get("pinterest_pin_id") or "").strip() != pinterest_pin_id:
+            raise ValueError("The saved Pinterest Pin ID does not match a published Pin in Market Hunter.")
+
+        metrics_payload = {
+            "all": {"summary_metrics": summary_metrics},
+            "jrc_source": "manual",
+            "jrc_entered_at": now(),
+        }
+        db("pinterest_pin_analytics", "POST", {
+            "pin_id": pin_id,
+            "pinterest_pin_id": pinterest_pin_id,
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "metrics": metrics_payload,
+            "fetched_at": now(),
+        }, "on_conflict=pin_id,period_start,period_end")
+        result = {
+            "pin_id": pin_id,
+            "pinterest_pin_id": pinterest_pin_id,
+            "period_start": period_start.isoformat(),
+            "period_end": period_end.isoformat(),
+            "metrics": summary_metrics,
+            "source": "manual",
+        }
+        db("agent_tasks", "PATCH", {
+            "status": "completed", "result": result, "completed_at": now(),
+            "error_message": None,
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "pinterest_pin_analytics_recorded_manually", result)
+    except Exception as exc:
+        message = str(exc)[:1200]
+        db("agent_tasks", "PATCH", {
+            "status": "failed", "error_message": message, "completed_at": now(),
+        }, "id=eq." + str(task["id"]))
+        log(task["id"], "pinterest_pin_analytics_manual_failed", {"error": message})
 
 
 
@@ -2091,7 +2182,7 @@ def ensure_premium_pin_graphics() -> dict:
 
 
 def run_once() -> bool:
-    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync,user_topic_suggestion"
+    task_types = "market_scan,pinterest_trends_scan,topic_pin_drafts,product_scout,pin_analytics_sync,manual_pin_analytics,user_topic_suggestion"
     if os.getenv("JRC_PIN_RENDER_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on"):
         task_types += ",pin_render"
     has_access_token = bool(os.getenv("PINTEREST_ACCESS_TOKEN", "").strip())
@@ -2138,6 +2229,8 @@ def run_once() -> bool:
         process_pin_publish(task)
     elif task["task_type"] == "pin_analytics_sync":
         process_pin_analytics_sync(task)
+    elif task["task_type"] == "manual_pin_analytics":
+        process_manual_pin_analytics(task)
     return True
 
 
