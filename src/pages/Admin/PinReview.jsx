@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, KNOWN_EXISTING_BOARDS, boardDescriptionForName, boardForTopic } from "../../lib/boardStrategy";
-import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, isInformationalPin, requiresDestinationConfirmation } from "../../lib/manualPin";
+import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedPhotoProvenance, isInformationalPin, requiresDestinationConfirmation } from "../../lib/manualPin";
 import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 export default function PinReview() {
@@ -86,7 +86,7 @@ export default function PinReview() {
         break;
       }
       for (const asset of data || []) {
-        if (String(asset.alt_text || "").startsWith("Photo:") && asset.public_url) {
+        if (hasVerifiedPhotoProvenance(asset.alt_text) && asset.public_url) {
           verifiedPhotoUrls.add(asset.public_url);
         }
       }
