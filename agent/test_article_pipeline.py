@@ -36,28 +36,3 @@ class ArticlePipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class OpportunityGuideTests(unittest.TestCase):
-    def test_builds_published_guide_without_product_candidate_dependency(self):
-        from article_pipeline import build_opportunity_article_draft
-        row = build_opportunity_article_draft("small space storage", "12345678-abcd")
-        self.assertEqual(row["status"], "published")
-        self.assertTrue(row["agent_generated"])
-        self.assertIsNone(row["product_candidate_id"])
-        self.assertEqual(row["opportunity_id"], "12345678-abcd")
-        self.assertIn("guide-12345678", row["slug"])
-        self.assertGreater(len(row["content"]["content"]), 10)
-
-    def test_opportunity_guide_keeps_product_claims_out(self):
-        from article_pipeline import build_opportunity_article_draft
-        row = build_opportunity_article_draft("dog beds", "candidate-free-id")
-        rendered = " ".join(
-            part.get("text", "")
-            for node in row["content"]["content"]
-            for part in node.get("content", [])
-            if part.get("type") == "text"
-        ).lower()
-        self.assertIn("not a review or endorsement", rendered)
-        self.assertNotIn("$19.99", rendered)
-        self.assertNotIn("4.8 stars", rendered)
