@@ -979,7 +979,7 @@ def jrc_guide_url(slug: str) -> str:
 
 
 def process_topic_pin_drafts(task: dict) -> None:
-    """Create save-first Pins with licensed Openverse photos when available and no destinations."""
+    """Create save-first Pins with original JRC artwork and optional licensed photos."""
     try:
         options = task.get("input") or {}
         opportunity_id = str(options.get("opportunity_id") or "").strip()
@@ -2210,7 +2210,6 @@ def ensure_premium_pin_graphics() -> dict:
     attempted = 0
     refreshed = 0
     errors = []
-    require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
     for pin in pins:
         image_url = str(pin.get("image_url") or "").strip()
         if not image_url:
@@ -2234,7 +2233,7 @@ def ensure_premium_pin_graphics() -> dict:
         try:
             new_url = upload_pin_asset(
                 str(asset_owner_id), pin, attempted - 1,
-                allow_photo=True, require_photo=require_photo,
+                allow_photo=True, require_photo=False,
             )
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": new_url},
@@ -2243,11 +2242,11 @@ def ensure_premium_pin_graphics() -> dict:
             )
             if updated:
                 refreshed += 1
-                alt_by_url[new_url] = "Photo: refreshed licensed Openverse photograph" if require_photo else ""
+                alt_by_url[new_url] = "JRC Finds original Pin artwork v3: refreshed graphic"
         except Exception as exc:
             errors.append({"pin_id": pin.get("id"), "error": str(exc)[:400]})
     if refreshed:
-        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with approved photo assets")
+        print(f"[{now()}] Refreshed {refreshed} old informational Pin graphics with licensed photos when available and original artwork otherwise")
     return {"pins_checked": checked, "graphics_refreshed": refreshed, "errors": errors[:10]}
 
 
