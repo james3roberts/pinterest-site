@@ -102,6 +102,8 @@ export default function PinReview() {
       photo_verified: !photoProvenanceError && verifiedPhotoUrls.has(String(pin.image_url || "").trim()),
       artwork_verified: !photoProvenanceError && verifiedArtworkUrls.has(String(pin.image_url || "").trim()),
       image_verified: !photoProvenanceError && approvedImageUrls.has(String(pin.image_url || "").trim()),
+      artwork_verified: !photoProvenanceError && verifiedArtworkUrls.has(String(pin.image_url || "").trim()),
+      image_verified: !photoProvenanceError && approvedImageUrls.has(String(pin.image_url || "").trim()),
     })));
     if (photoProvenanceError) {
       setError((current) => current || "Photo provenance could not be verified. Pin approval and manual publishing are disabled until the photo library can be checked.");
@@ -401,7 +403,8 @@ export default function PinReview() {
     const description = value(pin, "description").trim();
     const image_url = value(pin, "image_url").trim();
     const destination_url = value(pin, "destination_url").trim();
-    const photo_verified = photoAssetUrls.has(image_url);
+    const photo_verified = pin.photo_verified === true;
+    const artwork_verified = pin.artwork_verified === true;
     if (!canRecordManualPublishPin({ ...pin, title, description, image_url, photo_verified, artwork_verified })) {
       setError("Approve this Pin and ensure its required content includes a verified JRC artwork or licensed photo before recording it as manually published.");
       return;
@@ -647,7 +650,7 @@ export default function PinReview() {
           </section>)}
           </div>
         </section>}
-        {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at && pin.photo_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-xl border border-sky-200 bg-white p-4">
+        {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at && pin.image_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-xl border border-sky-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Copied — awaiting upload</h2><p className="mt-1 text-xs text-stone-500">These packages have been copied and won't return to the new-copy queue. Upload them when ready, then record the Pinterest Pin URL.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
           {pins.filter((pin) => pin.status === "ready" && pin.manual_upload_copied_at && pin.photo_verified).map((pin) => <article key={pin.id} className="rounded-xl border border-stone-200 p-3">
