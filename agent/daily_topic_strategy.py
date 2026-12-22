@@ -65,15 +65,15 @@ def normalize_market_family(topic: str, niche: str = "") -> str:
 
 def _is_eligible_market_phrase(topic: str) -> bool:
     """Keep product-market opportunities; reject local, geographic, source, and stale promo queries."""
-    value = re.sub(r"\\s+", " ", str(topic or "")).strip().casefold()
+    value = re.sub(r"\s+", " ", str(topic or "")).strip().casefold()
     if not value:
         return False
     blocked = (
-        r"\\bnear me\\b", r"\\bnearby\\b", r"\\bwhere to buy\\b",
-        r"\\b(?:shop|shops|store|stores)\\s+near\\b",
-        r"\\b(?:uk|united kingdom|australia|canada|usa|united states)\\b",
-        r"\\b(?:wirecutter|reviews?|review|reddit)\\b",
-        r"\\b(?:black friday|cyber monday|clearance)\\b",
+        r"\bnear me\b", r"\bnearby\b", r"\bwhere to buy\b",
+        r"\b(?:shop|shops|store|stores)\s+near\b",
+        r"\b(?:uk|united kingdom|australia|canada|usa|united states)\b",
+        r"\b(?:wirecutter|reviews?|review|reddit)\b",
+        r"\b(?:black friday|cyber monday|clearance)\b",
     )
     return not any(re.search(pattern, value) for pattern in blocked)
 
