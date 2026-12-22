@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { validatePinForApproval } from "../../lib/pinApproval";
 import { BOARD_NAMES, KNOWN_EXISTING_BOARDS, boardDescriptionForName, boardForTopic } from "../../lib/boardStrategy";
 import { buildManualPinFields, buildManualPinPackage, canManuallyPublishPin, canRecordManualPublishPin, extractPinterestPinId, hasVerifiedPhotoProvenance, isInformationalPin, requiresDestinationConfirmation } from "../../lib/manualPin";
-import { latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
+import { buildManualPinAnalyticsMetrics, latestPinterestPinAnalytics, readPinterestPinMetrics, summarizePinterestPinAnalytics } from "../../lib/pinAnalytics";
 
 export default function PinReview() {
   const [pins, setPins] = useState([]);
@@ -30,6 +30,8 @@ export default function PinReview() {
   const [analyticsRows, setAnalyticsRows] = useState([]);
   const [analyticsError, setAnalyticsError] = useState("");
   const [analyticsSyncBusy, setAnalyticsSyncBusy] = useState(false);
+  const [manualAnalyticsInputs, setManualAnalyticsInputs] = useState({});
+  const [manualAnalyticsBusy, setManualAnalyticsBusy] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -143,6 +145,7 @@ export default function PinReview() {
       ...row,
       pin: pins.find((pin) => pin.id === row.pin_id),
       metrics: readPinterestPinMetrics(row.metrics),
+      source: row.metrics?.jrc_source === "manual" ? "Manual entry" : "Pinterest API",
     }))
     .sort((a, b) => b.metrics.outboundClicks - a.metrics.outboundClicks);
 
@@ -157,6 +160,65 @@ export default function PinReview() {
     if (taskError) setError("Could not queue Pinterest analytics refresh: " + taskError.message);
     else setNotice("Pinterest analytics refresh queued. New numbers will appear after the worker finishes.");
     setAnalyticsSyncBusy(false);
+  }
+
+  function manualAnalyticsValue(pin, field) {
+    const current = manualAnalyticsInputs[pin.id] || {};
+    if (current[field] !== undefined) return current[field];
+    if (field === "period_start") return new Date(Date.now() - 89 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (field === "period_end") return new Date().toISOString().slice(0, 10);
+    return "0";
+  }
+
+  function changeManualAnalytics(pin, field, value) {
+    setManualAnalyticsInputs((current) => ({
+      ...current,
+      [pin.id]: { ...(current[pin.id] || {}), [field]: value },
+    }));
+  }
+
+  async function queueManualAnalytics(pin) {
+    if (!pin.pinterest_pin_id || !["published", "manual_published"].includes(pin.status)) {
+      setError("Only a recorded published Pin with its Pinterest Pin ID can receive manual analytics.");
+      return;
+    }
+    const values = {
+      impressions: Number(manualAnalyticsValue(pin, "impressions")),
+      saves: Number(manualAnalyticsValue(pin, "saves")),
+      outboundClicks: Number(manualAnalyticsValue(pin, "outbound_clicks")),
+      pinClicks: Number(manualAnalyticsValue(pin, "pin_clicks")),
+    };
+    try {
+      const metrics = buildManualPinAnalyticsMetrics(values);
+      const period_start = manualAnalyticsValue(pin, "period_start");
+      const period_end = manualAnalyticsValue(pin, "period_end");
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(period_start) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(period_end) || period_end < period_start) {
+        throw new Error("Choose a valid date range with an end date on or after the start date.");
+      }
+      setManualAnalyticsBusy(pin.id); setError(""); setNotice("");
+      const { error: taskError } = await supabase.from("agent_tasks").insert({
+        task_type: "manual_pin_analytics",
+        status: "pending",
+        input: {
+          pin_id: pin.id,
+          pinterest_pin_id: pin.pinterest_pin_id,
+          period_start,
+          period_end,
+          metrics: {
+            impressions: values.impressions,
+            saves: values.saves,
+            outbound_clicks: values.outboundClicks,
+            pin_clicks: values.pinClicks,
+          },
+          requested_from: "admin_manual_analytics_entry",
+        },
+      });
+      if (taskError) setError("Could not queue manual analytics: " + taskError.message);
+      else setNotice("Manual analytics entry queued. The worker will verify the Pinterest Pin ID and save the snapshot.");
+    } catch (validationError) {
+      setError(validationError.message);
+    }
+    setManualAnalyticsBusy("");
   }
 
   async function submitTopicSuggestion() {
@@ -483,7 +545,7 @@ export default function PinReview() {
             {analyticsPins.length ? <div className="mt-3 space-y-2">
               <h3 className="text-sm font-bold text-stone-800">Top Pins by outbound clicks</h3>
               {analyticsPins.slice(0, 5).map((item) => <div key={item.pin_id} className="flex items-start justify-between gap-3 border-t border-stone-100 pt-2 text-sm">
-                <div className="min-w-0"><p className="font-semibold text-stone-800">{item.pin?.title || "Pinterest Pin"}</p><p className="text-xs text-stone-500">{item.pin?.board_name || "Board not recorded"} · {item.metrics.impressions.toLocaleString()} impressions · {item.metrics.saves.toLocaleString()} saves</p></div>
+                <div className="min-w-0"><p className="font-semibold text-stone-800">{item.pin?.title || "Pinterest Pin"}</p><p className="text-xs text-stone-500">{item.pin?.board_name || "Board not recorded"} · {item.metrics.impressions.toLocaleString()} impressions · {item.metrics.saves.toLocaleString()} saves · {item.source}</p></div>
                 <p className="shrink-0 font-bold tabular-nums text-stone-900">{item.metrics.outboundClicks.toLocaleString()} clicks</p>
               </div>)}
             </div> : <p className="mt-3 text-sm text-stone-500">No Pin analytics snapshots yet. After posting, save the Pinterest Pin URL in the upload record, then use Refresh analytics.</p>}
@@ -618,6 +680,19 @@ export default function PinReview() {
               </section>
             )}
             {pin.status === "published" && pin.pinterest_url && <p className="mb-3 text-sm text-emerald-700">Pin created via {pin.publish_environment === "sandbox" ? "Sandbox API (test only)" : pin.publish_access_tier === "standard" ? "Production API · Standard access" : "Production API · Trial access (creator-only)"} · <a href={pin.pinterest_url} target="_blank" rel="noreferrer" className="font-semibold underline">View Pin on Pinterest</a></p>}
+            {["published", "manual_published"].includes(pin.status) && pin.pinterest_pin_id && <details className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-sky-900">Enter analytics manually (no API access needed)</summary>
+              <p className="mt-2 text-xs text-sky-800">Use this Pin's own Pinterest Analytics numbers, not board totals. Enter cumulative metrics for the selected period. Manual entries are labeled separately from API snapshots.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <label className="text-xs font-semibold text-stone-600">From<input type="date" value={manualAnalyticsValue(pin, "period_start")} onChange={(event) => changeManualAnalytics(pin, "period_start", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Through<input type="date" value={manualAnalyticsValue(pin, "period_end")} onChange={(event) => changeManualAnalytics(pin, "period_end", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Impressions<input type="number" min="0" step="1" value={manualAnalyticsValue(pin, "impressions")} onChange={(event) => changeManualAnalytics(pin, "impressions", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Saves<input type="number" min="0" step="1" value={manualAnalyticsValue(pin, "saves")} onChange={(event) => changeManualAnalytics(pin, "saves", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Outbound clicks<input type="number" min="0" step="1" value={manualAnalyticsValue(pin, "outbound_clicks")} onChange={(event) => changeManualAnalytics(pin, "outbound_clicks", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+                <label className="text-xs font-semibold text-stone-600">Pin clicks<input type="number" min="0" step="1" value={manualAnalyticsValue(pin, "pin_clicks")} onChange={(event) => changeManualAnalytics(pin, "pin_clicks", event.target.value)} className="mt-1 min-h-10 w-full rounded-lg border bg-white px-2"/></label>
+              </div>
+              <button type="button" onClick={() => queueManualAnalytics(pin)} disabled={manualAnalyticsBusy === pin.id} className="mt-3 min-h-10 w-full rounded-lg bg-sky-700 px-3 text-sm font-bold text-white disabled:opacity-50">{manualAnalyticsBusy === pin.id ? "Saving…" : "Save manual analytics"}</button>
+            </details>}
             <div className="mb-3 rounded-lg border border-orange-200 bg-orange-50 p-3">
               <label className="block text-xs font-bold text-stone-800">Destination Pinterest board
                 <select value={boardForPin(pin)} onChange={(e) => change(pin.id, "board_name", e.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-orange-300 bg-white px-3 text-sm font-semibold text-stone-900">
