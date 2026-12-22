@@ -2,5 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 
-# TODO: add a Sitemap line here once the final domain is chosen, e.g.
-# Sitemap: https://YOUR-DOMAIN.com/sitemap.xml
+Sitemap: https://jrc-pin-site.netlify.app/sitemap.xml
