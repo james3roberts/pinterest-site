@@ -1,10 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildManualPinAnalyticsMetrics,
   latestPinterestPinAnalytics,
   readPinterestPinMetrics,
   summarizePinterestPinAnalytics,
 } from "./pinAnalytics.js";
+
+test("manual metrics are stored in the same normalized shape as Pinterest API metrics", () => {
+  const payload = buildManualPinAnalyticsMetrics({
+    impressions: 1200, saves: 45, outboundClicks: 18, pinClicks: 90,
+  });
+  assert.equal(payload.jrc_source, "manual");
+  assert.deepEqual(readPinterestPinMetrics(payload), {
+    impressions: 1200, saves: 45, outboundClicks: 18, pinClicks: 90,
+  });
+  assert.throws(() => buildManualPinAnalyticsMetrics({ impressions: -1 }));
+  assert.throws(() => buildManualPinAnalyticsMetrics({ saves: 1.5 }));
+});
 
 test("reads Pinterest summary metrics from the all container", () => {
   const metrics = readPinterestPinMetrics({
