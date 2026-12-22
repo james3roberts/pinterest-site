@@ -80,6 +80,10 @@ def collect() -> dict:
     published = [pin for pin in pins if pin.get("status") in {"published", "manual_published"}]
     manual_published = [pin for pin in pins if pin.get("status") == "manual_published"]
     analytics_pin_ids = {str(row.get("pin_id") or "") for row in analytics if row.get("pin_id")}
+    manual_analytics = [
+        row for row in analytics
+        if (row.get("metrics") or {}).get("jrc_source") == "manual"
+    ]
     published_missing_pin_id = [
         pin for pin in published if not str(pin.get("pinterest_pin_id") or "").strip()
     ]
@@ -117,6 +121,7 @@ def collect() -> dict:
         "recent_pins": recent_pins, "recent_drafts": recent_drafts,
         "quality_pass": quality_pass, "published": published,
         "manual_published": manual_published, "analytics_pin_ids": analytics_pin_ids,
+        "manual_analytics": manual_analytics,
         "published_missing_pin_id": published_missing_pin_id,
         "published_missing_analytics": published_missing_analytics,
         "media_photos": media_photos, "media_illustrations": media_illustrations,
@@ -173,6 +178,7 @@ def main() -> int:
     print(f"  Published Pins awaiting first analytics snapshot: {len(report['published_missing_analytics'])}")
     print(f"  Pins with analytics snapshots: {len(report['analytics_pin_ids'])}")
     print(f"  Analytics snapshots stored: {len(report['analytics'])}")
+    print(f"  Manually entered analytics snapshots: {len(report['manual_analytics'])}")
 
     print("\nRECENT PIPELINE TASKS")
     for task in report["tasks"][:12]:
