@@ -355,3 +355,39 @@ class PinterestTopicPinDraftTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class OpportunityGuideRecoveryTests(unittest.TestCase):
+    def test_backfills_missing_guide_for_approved_unmodified_draft(self):
+        from unittest.mock import patch
+        pins = [{
+            "id": "pin-1", "opportunity_id": "opp-1", "article_id": None,
+            "destination_url": None, "manual_upload_copied_at": None,
+        }]
+        writes = []
+        def fake_db(table, method="GET", payload=None, query=""):
+            if table == "agent_opportunities":
+                return [{"id": "opp-1", "opportunity_title": "Garden Storage", "status": "approved"}]
+            if table == "pinterest_pins" and method == "PATCH":
+                writes.append((payload, query))
+                return [{"id": "pin-1"}]
+            return []
+        with patch.object(worker, "db_all", return_value=pins), \
+             patch.object(worker, "db", side_effect=fake_db), \
+             patch.object(worker, "ensure_opportunity_guide", return_value={"id": "guide-1", "slug": "garden-storage-guide"}):
+            result = worker.ensure_missing_opportunity_guide_links()
+        self.assertEqual(result["pins_repaired"], 1)
+        self.assertEqual(writes[0][0]["article_id"], "guide-1")
+        self.assertEqual(writes[0][0]["destination_url"], "https://jrc-pin-site.netlify.app/guides/garden-storage-guide")
+        self.assertIn("manual_upload_copied_at=is.null", writes[0][1])
+
+    def test_does_not_overwrite_custom_destinations_or_manually_copied_pins(self):
+        pins = [
+            {"id": "pin-custom", "opportunity_id": "opp-1", "destination_url": "https://example.com/custom", "manual_upload_copied_at": None},
+            {"id": "pin-copied", "opportunity_id": "opp-2", "destination_url": None, "manual_upload_copied_at": "2026-12-22T00:00:00Z"},
+        ]
+        with patch.object(worker, "db_all", return_value=pins), patch.object(worker, "db") as db_call:
+            result = worker.ensure_missing_opportunity_guide_links()
+        self.assertEqual(result["opportunities_checked"], 0)
+        self.assertEqual(result["pins_repaired"], 0)
+        db_call.assert_not_called()
+
