@@ -1132,25 +1132,33 @@ def process_topic_pin_drafts(task: dict) -> None:
         if any(not pin.get("id") for pin in created):
             raise RuntimeError("Pinterest Pin drafts were created, but their IDs were not returned; graphics were not rendered.")
 
+        # Topic Pins use the same photo-required render task as candidate Pins.
+        # This keeps one enforcement point and gives missing-photo failures the
+        # existing bounded retry path instead of silently falling back to art.
+        unrendered = db(
+            "pinterest_pins", "GET", None,
+            "select=id&opportunity_id=eq." + urllib.parse.quote(opportunity_id, safe="")
+            + "&agent_generated=eq.true&status=eq.draft&image_url=is.null&limit=100",
+        ) or []
+        render_task_queued = False
+        if unrendered:
+            pending_render = db(
+                "agent_tasks", "GET", None,
+                "select=id&task_type=eq.pin_render&status=in.(pending,in_progress)"
+                "&input->>opportunity_id=eq." + urllib.parse.quote(opportunity_id, safe="")
+                + "&limit=1",
+            ) or []
+            if not pending_render:
+                db("agent_tasks", "POST", {
+                    "task_type": "pin_render",
+                    "status": "pending",
+                    "input": {
+                        "opportunity_id": opportunity_id,
+                        "requested_from": "topic_pin_drafts",
+                    },
+                })
+                render_task_queued = True
         graphics_rendered = 0
-        for image_index, pin in enumerate(created, start=len(existing)):
-            # Prefer a distinct, relevant CC0/public-domain Openverse photo;
-            # upload_pin_asset falls back to original artwork if none remains.
-            # No retailer photos or outbound destinations are used here.
-            graphic_feedback_count = sum(
-                1 for row in feedback_rows
-                if row.get("reason_category") == "Graphic or layout is not good enough"
-            )
-            image_url = upload_pin_asset(
-                opportunity_id, pin, image_index + graphic_feedback_count, allow_photo=True
-            )
-            updated = db(
-                "pinterest_pins", "PATCH",
-                {"image_url": image_url, "destination_url": None, "pin_type": "informational"},
-                "id=eq." + urllib.parse.quote(str(pin["id"]), safe="") + "&status=eq.draft",
-            )
-            if updated:
-                graphics_rendered += 1
 
         result = {
             "opportunity_id": opportunity_id,
@@ -1164,6 +1172,8 @@ def process_topic_pin_drafts(task: dict) -> None:
             "pin_drafts_created": len(created),
             "pin_drafts_present": len(existing) + len(created),
             "graphics_rendered": graphics_rendered,
+            "graphics_queued": render_task_queued,
+            "unrendered_pin_count": len(unrendered),
             "rejection_feedback_count": len(feedback_rows),
             "rejection_feedback_categories": feedback_categories,
             "feedback_applied": bool(feedback_rows),
@@ -2009,7 +2019,11 @@ def ensure_premium_pin_graphics() -> dict:
         if refreshed >= 6:
             break
         try:
-            new_url = upload_pin_asset(str(asset_owner_id), pin, refreshed % 4, allow_photo=False)
+            require_photo = os.getenv("PINTEREST_REQUIRE_PHOTO_IMAGES", "true").strip().casefold() not in {"0", "false", "no", "off"}
+            new_url = upload_pin_asset(
+                str(asset_owner_id), pin, refreshed % 4,
+                allow_photo=True, require_photo=require_photo,
+            )
             updated = db(
                 "pinterest_pins", "PATCH", {"image_url": new_url},
                 "id=eq." + urllib.parse.quote(str(pin["id"]), safe="")
