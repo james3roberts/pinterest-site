@@ -383,7 +383,7 @@ class OpportunityGuideRecoveryTests(unittest.TestCase):
     def test_skips_already_valid_published_guide_links(self):
         pins = [{
             "id": "pin-valid", "opportunity_id": "opp-1", "article_id": "guide-1",
-            "destination_url": "https://jrc-pin-site.netlify.app/guides/garden-guide",
+            "destination_url": worker.jrc_guide_url("garden-guide"),
             "manual_upload_copied_at": None,
         }]
         guides = [{"id": "guide-1", "slug": "garden-guide", "status": "published"}]
