@@ -134,6 +134,45 @@ def collect() -> dict:
     recent_drafts_missing_valid_guide = [
         pin for pin in recent_drafts if pin not in recent_drafts_with_published_guide
     ]
+    opportunities_by_id = {str(row.get("id") or ""): row for row in all_opportunities if row.get("id")}
+    guide_link_diagnostic = {
+        "missing_article_id": 0,
+        "article_not_found": 0,
+        "article_not_published": 0,
+        "article_url_mismatch": 0,
+        "missing_opportunity_id": 0,
+        "opportunity_unapproved_without_guide": 0,
+        "custom_destination_preserved": 0,
+        "other": 0,
+    }
+    for pin in recent_drafts_missing_valid_guide:
+        article_id = str(pin.get("article_id") or "").strip()
+        destination = str(pin.get("destination_url") or "").strip()
+        opportunity_id = str(pin.get("opportunity_id") or "").strip()
+        guide = guides_by_id.get(article_id) if article_id else None
+        if destination and not destination.startswith(worker.jrc_guide_url("")):
+            reason = "custom_destination_preserved"
+        elif not article_id:
+            if not opportunity_id:
+                reason = "missing_opportunity_id"
+            else:
+                opportunity = opportunities_by_id.get(opportunity_id)
+                if opportunity and opportunity.get("status") != "approved" and not any(
+                    row.get("opportunity_id") == opportunity_id and row.get("status") == "published"
+                    for row in guides
+                ):
+                    reason = "opportunity_unapproved_without_guide"
+                else:
+                    reason = "missing_article_id"
+        elif not guide:
+            reason = "article_not_found"
+        elif guide.get("status") != "published":
+            reason = "article_not_published"
+        elif destination != worker.jrc_guide_url(guide.get("slug") or ""):
+            reason = "article_url_mismatch"
+        else:
+            reason = "other"
+        guide_link_diagnostic[reason] += 1
     boards = sorted({str(pin.get("board_name") or "").strip() for pin in pins if str(pin.get("board_name") or "").strip()})
     return {
         "opportunities": opportunities, "pins": pins, "analytics": analytics,
@@ -150,6 +189,7 @@ def collect() -> dict:
         "artwork_and_copy_pass": artwork_and_copy_pass,
         "recent_drafts_with_published_guide": recent_drafts_with_published_guide,
         "recent_drafts_missing_valid_guide": recent_drafts_missing_valid_guide,
+        "guide_link_diagnostic": guide_link_diagnostic,
         "boards": boards,
     }
 
@@ -187,6 +227,11 @@ def main() -> int:
     print(f"  Agent-generated public guides: {len(report['guides'])}")
     print(f"  Recent drafts linked to their published JRC guide: {len(report['recent_drafts_with_published_guide'])}")
     print(f"  Recent drafts missing a valid published guide link: {len(report['recent_drafts_missing_valid_guide'])}")
+    if report["recent_drafts_missing_valid_guide"]:
+        print("  Missing guide-link breakdown:")
+        for reason, count in report["guide_link_diagnostic"].items():
+            if count:
+                print(f"    - {reason.replace('_', ' ')}: {count}")
     print("  Note: passing these gates makes a draft eligible for human review; it does not auto-approve it.")
 
     print("\nIMAGE PROVENANCE")
