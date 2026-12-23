@@ -9,8 +9,14 @@ from openverse_images import has_verified_photo_provenance
 
 class PixabayTests(unittest.TestCase):
     def test_relevance(self):
-        self.assertTrue(pixabay_images.is_relevant("winter gloves for motorcycle", "Black leather gloves"))
+        self.assertTrue(pixabay_images.is_relevant("leather wallet", "wallet, leather, accessory"))
         self.assertFalse(pixabay_images.is_relevant("winter gloves for motorcycle", "Red motorcycle on a road"))
+
+    def test_strict_matching(self):
+        topic = "winter gloves for motorcycle"
+        self.assertTrue(pixabay_images.is_relevant(topic, "gloves, motorcycle, winter"))
+        self.assertFalse(pixabay_images.is_relevant(topic, "gloves, dog, winter"))
+        self.assertFalse(pixabay_images.is_relevant("leather wallet", "leather, wallet, woman"))
 
     def test_no_key_means_no_request(self):
         with mock.patch.dict(os.environ, {"PIXABAY_API_KEY": ""}):

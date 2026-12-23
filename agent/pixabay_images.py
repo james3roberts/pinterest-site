@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from openverse_images import _PRODUCT_ANCHORS, _tokens
+from openverse_images import _tokens
 
 API = "https://pixabay.com/api/?"
 LICENSE_URL = "https://pixabay.com/service/license-summary/"
@@ -29,11 +29,18 @@ def _get(url: str, limit: int) -> bytes:
     return raw
 
 
+# Words that describe the shopper or the listing rather than what a photo must show.
+_OPTIONAL = {"men", "women", "mens", "womens", "man", "woman", "gift", "idea", "cheap", "new", "good"}
+# Subjects that make a product photo misleading unless the topic asks for them.
+_SUBJECTS = {"dog", "puppy", "cat", "kitten", "pet", "animal", "baby", "child", "kid",
+             "woman", "man", "girl", "boy", "people", "person", "model", "wedding"}
+
+
 def is_relevant(query: str, tags: str) -> bool:
-    """The photo tags must name the product, or share a word with the topic."""
+    """Every important topic word must be tagged, with no unrelated person or animal."""
     wanted, seen = _tokens(query), _tokens(tags)
-    anchors = wanted & (_PRODUCT_ANCHORS | {"helmet"})
-    return bool((anchors or wanted) & seen)
+    required = wanted - _OPTIONAL
+    return bool(required) and required <= seen and not ((seen & _SUBJECTS) - wanted)
 
 
 def _search(query: str, key: str) -> list:

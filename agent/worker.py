@@ -2561,6 +2561,14 @@ def should_replenish_completed_topic_task(task: dict) -> bool:
         return False
 
 
+def focus_topics(topics: list[dict]) -> list[dict]:
+    """Drop skipped words and, when any exist, keep only rising Pinterest shopping markets."""
+    skip = [t.strip().casefold() for t in os.getenv("JRC_SKIP_TERMS", "").split(",") if t.strip()]
+    kept = [t for t in topics if not any(term in t["topic"].casefold() for term in skip)]
+    rising = [t for t in kept if (t.get("pinterest_category_outbound_click_mom_pct") or 0) > 0]
+    return rising or kept
+
+
 def ensure_daily_topic_pin_generation() -> dict:
     """Select active markets and queue linkless informational Pins within the daily capacity."""
     from zoneinfo import ZoneInfo
@@ -2612,6 +2620,7 @@ def ensure_daily_topic_pin_generation() -> dict:
         family_pin_limit=topic_pin_limit(),
         family_opportunities=all_opportunities,
     )
+    active = focus_topics(active)
     topic_pin_counts: dict[str, int] = {}
     for pin in pins:
         topic_id = str(pin.get("opportunity_id") or "")

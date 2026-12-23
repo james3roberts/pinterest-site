@@ -397,7 +397,9 @@ def render_pin_png(title: str, angle: str, variant: int = 0, photo_bytes: bytes 
     draw.line((70, 125, 930, 125), fill=(218, 213, 203), width=2)
 
     display = _headline(title)
-    eyebrow = re.sub(r"\s+", " ", str(angle or "QUICK REFERENCE")).strip().upper()[:34]
+    eyebrow = re.sub(r"\s+", " ", str(angle or "QUICK REFERENCE")).strip().upper()
+    if len(eyebrow) > 34:
+        eyebrow = re.sub(r"\s+(?:FOR|WITH|AND|OF|TO|THE|A)$", "", eyebrow[:35].rsplit(" ", 1)[0])
     draw.text((76, 165), eyebrow, font=_font(21, bold=True), fill=p["accent"])
 
     title_face = None
