@@ -1630,7 +1630,7 @@ def render_pin_png(title: str, angle: str, variant: int, photo_bytes: bytes = b"
     return render_premium_pin(title, angle, variant, photo_bytes)
 
 
-def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo: bool = False, require_photo: bool = False) -> str:
+def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo: bool = False, require_photo: bool = False, photo_query: str = "") -> str:
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.getenv("SUPABASE_SECRET_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not key:
@@ -1646,7 +1646,7 @@ def upload_pin_asset(candidate_id: str, pin: dict, variant: int, *, allow_photo:
         topic_name = (opportunity_rows[0].get("opportunity_title") if opportunity_rows else None) or ""
     # Prefer licensed, topic-relevant photos when available. Original JRC
     # artwork is the approved fallback and does not depend on photo availability.
-    photo_query = topic_name or pin.get("title") or ""
+    photo_query = photo_query or topic_name or pin.get("title") or ""
     photo = None
     if allow_photo:
         used_photo_urls = []
