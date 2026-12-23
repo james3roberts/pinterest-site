@@ -2,7 +2,9 @@
 
 Optional photos: ~/JRC/photos/<guide-slug>-1.jpg and <guide-slug>-2.jpg
 """
+import hashlib
 import io
+import json
 import uuid
 from datetime import date
 from pathlib import Path
@@ -48,7 +50,18 @@ def own_photo(slug: str, number: int) -> bytes:
     return b""
 
 
-def store_own(owner: str, pin: dict, variant: int, photo: bytes) -> str:
+def photo_credit(slug: str, number: int) -> str:
+    """Return the Pixabay credit if the file is still the one picked there."""
+    sidecar = PHOTO_DIR / f"{slug}-{number}.credit"
+    image = PHOTO_DIR / f"{slug}-{number}.jpg"
+    if sidecar.exists() and image.exists():
+        saved = json.loads(sidecar.read_text())
+        if saved["sha256"] == hashlib.sha256(image.read_bytes()).hexdigest():
+            return saved["alt_text"]
+    return ""
+
+
+def store_own(owner: str, pin: dict, variant: int, photo: bytes, credit: str = "") -> str:
     """Save artwork first, then swap the same file for one that uses your photo."""
     url = worker.upload_pin_asset(owner, pin, variant)
     path = f"{owner}/{pin['id']}.png"
@@ -63,7 +76,7 @@ def store_own(owner: str, pin: dict, variant: int, photo: bytes) -> str:
     with worker.urllib.request.urlopen(request, timeout=40) as response:
         response.read()
     worker.db("media_assets", "PATCH",
-              {"alt_text": f"JRC Finds original Pin artwork v3: photo taken by JRC for {pin['title']}"},
+              {"alt_text": credit or f"JRC Finds original Pin artwork v3: photo taken by JRC for {pin['title']}"},
               "bucket=eq.jrc-pins&storage_path=eq." + worker.urllib.parse.quote(path, safe=""))
     return url
 
@@ -99,18 +112,15 @@ def main() -> None:
                 pin_id = worker.db("pinterest_pins", "POST", row)[0]["id"]
             pin = {**row, "id": pin_id}
             photo = own_photo(guide["slug"], number)
-            url, source = None, "your photo"
             if photo:
-                url = store_own(owner, pin, number, photo)
-            for query in [] if url else searches:
-                try:
-                    url = worker.upload_pin_asset(owner, pin, number, allow_photo=True,
-                                                  require_photo=True, photo_query=query)
-                    source = "stock photo"
-                    break
-                except Exception as exc:
-                    print(f"  no photo for {query!r}: {exc}")
-            if not url:
+                url = store_own(owner, pin, number, photo, photo_credit(guide["slug"], number))
+                source = "your chosen photo"
+            else:
+                media = worker.db("media_assets", "GET", None, "select=alt_text&bucket=eq.jrc-pins&storage_path=eq."
+                                  + worker.urllib.parse.quote(f"{owner}/{pin_id}.png", safe="")) or []
+                if media and str(media[0].get("alt_text")).startswith("Photo:"):
+                    print(f"{title}  [left as is]")
+                    continue
                 url, source = worker.upload_pin_asset(owner, pin, number), "artwork"
             worker.db("pinterest_pins", "PATCH", {"image_url": url}, f"id=eq.{pin_id}&status=eq.draft")
             print(f"{title}  [{source}]")

@@ -65,7 +65,8 @@ def _wrap(draw, text: str, face, width: int) -> list[str]:
 
 def _headline(title: str) -> str:
     value = re.sub(r"\s+", " ", str(title or "A smarter buying guide")).strip()
-    value = value.split(":", 1)[0].strip()
+    lead = value.split(":", 1)[0].strip()
+    value = lead if len(lead) >= 25 else value  # a short lead-in alone says too little
     value = re.sub(
         r"^(?:before you choose|what to check before buying|a simple|how to choose|"
         r"shopping for|questions to ask yourself about|a smarter way to compare)\s+",
