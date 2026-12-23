@@ -258,6 +258,7 @@ from board_strategy import board_for_topic, board_description
 from pinterest_publisher import find_or_create_board, create_image_pin, refresh_access_token, PinterestPublishError
 from pinterest_trends_auth import PinterestTrendsAuthError, request_trends_token
 from pixabay_images import find_pixabay_photo
+from featured_guides import guide_for
 from openverse_images import OpenverseImageError, find_openverse_photo, has_verified_photo_provenance
 
 
@@ -942,6 +943,12 @@ def ensure_opportunity_guide(opportunity: dict) -> dict:
     topic = str(opportunity.get("opportunity_title") or "").strip()
     if not opportunity_id or not topic:
         raise ValueError("A valid opportunity ID and title are required to create its JRC guide.")
+    featured = guide_for(topic)
+    if featured:
+        rows = db("articles", "GET", None,
+                  "select=id,slug,status&status=eq.published&slug=eq." + featured["slug"]) or []
+        if rows:
+            return rows[0]
     encoded_id = urllib.parse.quote(opportunity_id, safe="")
     existing = db(
         "articles", "GET", None,
