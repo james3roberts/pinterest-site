@@ -9,6 +9,7 @@ import Dashboard from "./pages/Admin/Dashboard";
 import MobileDashboard from "./pages/Admin/MobileDashboard";
 import Agent from "./pages/Admin/Agent";
 import PinReview from "./pages/Admin/PinReview";
+import PostingKit from "./pages/Admin/PostingKit";
 import AdminBoards from "./pages/Admin/Boards";
 import Articles from "./pages/Admin/Articles";
 import Guides from "./pages/Guides";
@@ -68,6 +69,14 @@ function App() {
       <Route
         path="/admin/articles/:id"
         element={<ProtectedRoute><Articles /></ProtectedRoute>}
+      />
+      <Route
+        path="/admin/post"
+        element={
+          <ProtectedRoute>
+            <PostingKit />
+          </ProtectedRoute>
+        }
       />
       <Route
         path="/admin/pins"

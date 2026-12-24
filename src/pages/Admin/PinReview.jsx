@@ -639,6 +639,7 @@ export default function PinReview() {
             <button type="button" onClick={submitTopicSuggestion} disabled={suggestionBusy || !topicSuggestion.trim()} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-bold text-white disabled:opacity-40">{suggestionBusy ? "Sending…" : "Send"}</button>
           </div>
         </section>
+        <a href="/admin/post" className="mx-auto block w-full max-w-5xl rounded-xl bg-stone-900 p-3 text-center text-sm font-bold text-white">Open posting page (approved Pins by board)</a>
         {pins.some((pin) => pin.status === "ready" && !pin.image_verified) && <p className="mx-auto max-w-5xl rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Some previously approved Pins use images without verified JRC artwork or licensed-photo provenance. They are excluded from the upload queue.</p>}
         {pins.filter((pin) => pin.status === "ready" && !pin.manual_upload_copied_at && pin.image_verified).length > 0 && <section className="mx-auto w-full max-w-5xl rounded-2xl border border-emerald-200 bg-white p-4">
           <h2 className="font-bold text-stone-900">Approved — ready to copy</h2><p className="mt-1 text-xs text-stone-500">Grouped by board so your morning upload batch is organized. Copying a package moves it to the awaiting-upload list.</p>
