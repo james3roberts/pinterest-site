@@ -90,6 +90,8 @@ def main() -> None:
     worker.load_env()
     position = 0
     for guide in GUIDES:
+        if guide["slug"] not in PINS:
+            continue
         market, board_topic, searches, copies = PINS[guide["slug"]]
         owner = str(uuid.uuid5(uuid.NAMESPACE_URL, "jrc-focus:" + guide["slug"]))
         for number, (title, description) in enumerate(copies, start=1):

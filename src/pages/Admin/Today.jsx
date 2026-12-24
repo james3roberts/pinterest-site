@@ -1,0 +1,171 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { supabase } from "../../lib/supabaseClient";
+import packs from "../../data/pinPacks.json";
+import { imagePrompt, rankPacks, readPinUrl, todaysCards } from "../../lib/today";
+
+async function readAll(build) {
+  const rows = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await build().range(offset, offset + 499);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if ((data || []).length < 500) return rows;
+  }
+}
+
+function CopyBox({ label, text }) {
+  const [button, setButton] = useState("Copy");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setButton("Copied ✓");
+    } catch {
+      setButton("Press and hold the text");
+    }
+  }
+  return (
+    <div className="rounded-lg border border-stone-300 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold uppercase text-stone-500">{label}</span>
+        <button type="button" onClick={copy} className="min-h-11 rounded-lg bg-stone-900 px-4 text-sm font-semibold text-white">{button}</button>
+      </div>
+      <p className="mt-2 select-all whitespace-pre-wrap break-words text-sm text-stone-900">{text}</p>
+    </div>
+  );
+}
+
+function Card({ pack, idea, onDone }) {
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState("");
+  const [pinUrl, setPinUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const link = window.location.origin + pack.guide;
+  const description = `${idea.description}\n\n${pack.tags}`;
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  function choose(event) {
+    const picked = event.target.files?.[0];
+    if (!picked) return;
+    setFile(picked);
+    setPreview(URL.createObjectURL(picked));
+  }
+
+  async function saveRow(fields) {
+    const { data: existing, error: findError } = await supabase.from("pinterest_pins")
+      .select("id").eq("title", idea.title).eq("status", "draft").limit(1);
+    if (findError) throw findError;
+    const row = {
+      title: idea.title, description, board_name: pack.board, destination_url: link,
+      pin_type: "informational", creative_angle: `Buying tips — ${pack.market}`, keywords: [pack.market], ...fields,
+    };
+    const query = existing?.length
+      ? supabase.from("pinterest_pins").update(row).eq("id", existing[0].id)
+      : supabase.from("pinterest_pins").insert(row);
+    const { error: saveError } = await query;
+    if (saveError) throw saveError;
+  }
+
+  async function post() {
+    const pin = readPinUrl(pinUrl);
+    if (!file) return setError("Add the image first.");
+    if (!pin) return setError("Paste the Pin's link from Pinterest.");
+    setBusy(true);
+    setError("");
+    try {
+      const path = `chatgpt/${crypto.randomUUID()}.${file.type === "image/jpeg" ? "jpg" : "png"}`;
+      const bucket = supabase.storage.from("jrc-pins");
+      const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type });
+      if (uploadError) throw uploadError;
+      const imageUrl = bucket.getPublicUrl(path).data.publicUrl;
+      const { error: mediaError } = await supabase.from("media_assets").insert({
+        bucket: "jrc-pins", storage_path: path, public_url: imageUrl, mime_type: file.type,
+        file_size: file.size, alt_text: `AI-generated image made with ChatGPT for ${idea.title}`,
+      });
+      if (mediaError) throw mediaError;
+      await saveRow({
+        image_url: imageUrl, status: "manual_published", manual_published_at: new Date().toISOString(),
+        manual_pinterest_url: pin.url, pinterest_pin_id: pin.id,
+      });
+      await onDone();
+    } catch (problem) {
+      setError("Could not save: " + problem.message);
+      setBusy(false);
+    }
+  }
+
+  async function skip() {
+    if (!window.confirm("Skip this idea for good?")) return;
+    try {
+      await saveRow({ status: "rejected" });
+      await onDone();
+    } catch (problem) {
+      setError("Could not skip: " + problem.message);
+    }
+  }
+
+  return (
+    <article className="space-y-3 rounded-xl border border-stone-300 bg-white p-3">
+      <h2 className="text-lg font-bold text-stone-900">{pack.market}{pack.rise > 0 ? ` · clicks up ${pack.rise}%` : ""}</h2>
+      <CopyBox label="1. Image prompt for ChatGPT" text={imagePrompt(idea)} />
+      <label className="block rounded-lg border border-dashed border-stone-400 p-3 text-sm font-semibold">
+        2. Add the finished image
+        <input type="file" accept="image/png,image/jpeg" onChange={choose} className="mt-2 block w-full" />
+      </label>
+      {preview && <img src={preview} alt="Your new Pin" className="mx-auto max-h-96 rounded-lg" />}
+      <CopyBox label="Board" text={pack.board} />
+      <CopyBox label="Title" text={idea.title} />
+      <CopyBox label="Description + hashtags" text={description} />
+      <CopyBox label="Link" text={link} />
+      <input value={pinUrl} onChange={(e) => setPinUrl(e.target.value)} placeholder="3. After posting, paste the Pin's link"
+        className="min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base" />
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      <button type="button" disabled={busy} onClick={post} className="min-h-11 w-full rounded-lg bg-emerald-700 font-bold text-white">{busy ? "Saving…" : "I posted it"}</button>
+      <button type="button" disabled={busy} onClick={skip} className="min-h-11 w-full rounded-lg border border-red-300 text-sm font-semibold text-red-700">Skip this idea</button>
+    </article>
+  );
+}
+
+export default function Today() {
+  const [state, setState] = useState({ cards: [], posted: 0, loading: true, error: "" });
+
+  const load = useCallback(async () => {
+    try {
+      const pins = await readAll(() => supabase.from("pinterest_pins")
+        .select("title,status,manual_published_at").in("status", ["manual_published", "published", "rejected"]).order("id"));
+      let trends = [];
+      try {
+        trends = await readAll(() => supabase.from("agent_opportunities")
+          .select("opportunity_title,score_explanation").in("status", ["discovered", "approved"]).order("id"));
+      } catch {
+        // Without trend data the prepared order is still usable.
+      }
+      const titles = new Set(packs.flatMap((pack) => pack.ideas.map((idea) => idea.title)));
+      const today = new Date().toDateString();
+      const posted = pins.filter((pin) => titles.has(pin.title) && pin.manual_published_at
+        && new Date(pin.manual_published_at).toDateString() === today).length;
+      const used = new Set(pins.map((pin) => pin.title));
+      setState({ cards: todaysCards(rankPacks(packs, trends), used, posted), posted, loading: false, error: "" });
+    } catch (problem) {
+      setState({ cards: [], posted: 0, loading: false, error: problem.message });
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  return (
+    <main className="mx-auto max-w-xl space-y-5 p-4">
+      <header>
+        <h1 className="text-2xl font-bold text-stone-900">Today’s Pins</h1>
+        {!state.loading && <p className="text-sm text-stone-600">{state.posted} of 3 posted today</p>}
+      </header>
+      {state.loading && <p>Loading…</p>}
+      {state.error && <p className="text-red-700">Could not load: {state.error}</p>}
+      {!state.loading && !state.error && !state.cards.length && <p>{state.posted >= 3 ? "Done for today." : "All prepared ideas are used. Time for a new batch."}</p>}
+      {state.cards.map(({ pack, idea }) => <Card key={idea.title} pack={pack} idea={idea} onDone={load} />)}
+      <Link to="/admin/pins" className="block text-center text-sm text-stone-500 underline">Numbers and old tools</Link>
+    </main>
+  );
+}

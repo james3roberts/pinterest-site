@@ -28,7 +28,7 @@ export default function Login() {
       return;
     }
 
-    navigate("/admin", { replace: true });
+    navigate("/admin/today", { replace: true });
     setSubmitting(false);
   }
 

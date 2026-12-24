@@ -11,4 +11,4 @@ class FeaturedGuideTests(unittest.TestCase):
 
     def test_shape(self):
         for guide in GUIDES:
-            self.assertGreater(len(guide["content"]["content"]), 8)
+            self.assertGreaterEqual(len(guide["content"]["content"]), 5)

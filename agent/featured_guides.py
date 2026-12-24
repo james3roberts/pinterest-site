@@ -98,6 +98,34 @@ GUIDES = [
                 "- Read the care instructions."]),
         ]),
     },
+    {
+        "slug": 'how-to-choose-socks',
+        "match": r"\bsocks?\b",
+        "title": 'How to Choose Socks for Work and Cold Weather',
+        "excerpt": 'Wool or cotton, how tall and how thick, and how to keep a good pair lasting.',
+        "content": _doc([('', ['Good socks matter most on long days. Start with your boots or shoes and the weather.']), ('Material', ['Cotton holds on to moisture, which can leave feet cold and clammy. Merino wool helps move moisture, resists odor and keeps some warmth when damp. Many socks blend wool with nylon for wear resistance, so check the percentages.']), ('Height and thickness', ['- Choose a sock that reaches above the top of your boot.', '- Thicker socks add cushion and warmth, but a tight boot can leave feet colder.', '- Try boots on with the socks you plan to wear.']), ('Fit and care', ['The heel pocket should sit on your heel without bunching. Follow the care label, and avoid high heat with wool.'])]),
+    },
+    {
+        "slug": 'how-to-choose-home-fragrance',
+        "match": r"\b(?:home fragrances?|candles?|reed diffusers?|wax warmers?)\b",
+        "title": 'How to Choose Home Fragrance for Any Room',
+        "excerpt": 'Candles, reed diffusers, plug-ins and wax warmers compared, with safety points for homes with children or pets.',
+        "content": _doc([('', ['Decide which room you want to scent and how much attention you want to give it.']), ('Compare the types', ['- Candles give light and atmosphere but are an open flame.', '- Reed diffusers run without heat. Their oil can spill and may damage finishes.', '- Plug-ins are low effort and need a suitable outlet.', '- Wax warmers use heat without a flame, and still get hot.']), ('Stay safe', ['Never leave a burning candle unattended, and keep it away from anything that can catch fire. Keep oils and warmers out of reach of children and pets. Some essential oils can harm pets, so ask a veterinarian if you are unsure.']), ('Strength', ['Start light in small rooms and air the space out. If anyone gets a headache or has trouble breathing, stop using it.'])]),
+    },
+    {
+        "slug": 'how-to-choose-hair-tools',
+        "match": r"\b(?:hair tools?|hair dryers?|curling irons?|hair straighteners?)\b",
+        "title": 'How to Choose Hair Styling Tools',
+        "excerpt": 'Heat settings, barrel and plate sizes, safety features and travel checks before buying a hair tool.',
+        "content": _doc([('', ['Choose the tool for the styles you actually wear and the hair you have.']), ('Heat control', ['Look for adjustable settings and use the lowest heat that gets the job done. A heat protectant product may help reduce damage.']), ('Size and shape', ['- Smaller curling barrels make tighter curls. Larger ones make looser waves.', '- Narrow straightener plates suit short hair and fringes. Wider plates cover long or thick hair faster.']), ('Safety and travel', ['Keep electrical tools away from water, unplug them after use and replace damaged cords. Automatic shut-off is useful. Before travelling, check voltage, and check airline rules for cordless tools.'])]),
+    },
+    {
+        "slug": 'how-to-choose-a-keychain',
+        "match": r"\b(?:keychains?|key rings?)\b",
+        "title": 'How to Choose a Keychain That Works for You',
+        "excerpt": 'Carabiners, wristlets and key organizers, plus what to check for strength and weight.',
+        "content": _doc([('', ['Think about where your keys ride: a pocket, a bag or a belt loop.']), ('Styles', ['- Carabiner clips attach to loops and are quick to remove.', '- Wristlets are easy to find in a bag and hold.', '- Key organizers fold keys together to cut jingling.', '- Tracker holders help find misplaced keys, if you add a compatible tracker.']), ('Strength and weight', ['Check that rings close flat and clips spring shut firmly. A clip sold for keys is not for climbing. Keep the bunch light, since heavy keychains are uncomfortable and may strain some ignition switches.'])]),
+    },
 ]
 
 
