@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
+import { withPostedPins } from "../lib/liveBoards";
 
 const BOARD_PIN_PAGE_SIZE = 24;
 const BOARD_DIRECTORY_PAGE_SIZE = 100;
@@ -34,8 +35,11 @@ export default function Boards() {
         if (!active) return;
         if (queryError) setError("Boards could not be loaded right now.");
         else {
-          setBoards(data || []);
-          setHasMoreBoards((data || []).length === BOARD_DIRECTORY_PAGE_SIZE);
+          const live = await withPostedPins(supabase, data).catch(() => null);
+          if (!active) return;
+          if (!live) setError("Boards could not be loaded right now.");
+          else setBoards(live);
+          setHasMoreBoards(false);
         }
         setLoading(false);
         return;

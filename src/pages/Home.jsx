@@ -1,17 +1,7 @@
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
-
-const MARKET_AREAS = [
-  { icon: "🏠", title: "Home & Organization", description: "Storage, everyday upgrades, kitchen essentials, and practical home finds." },
-  { icon: "🐾", title: "Pets", description: "Useful products for dogs, cats, and the people who care for them." },
-  { icon: "🎁", title: "Gifts & Occasions", description: "Gift ideas across interests, budgets, and the moments worth celebrating." },
-  { icon: "🧰", title: "Tools & Work", description: "Tools, workwear, and equipment that solve everyday problems." },
-  { icon: "📱", title: "Technology", description: "Everyday tech, accessories, and useful devices." },
-  { icon: "🍳", title: "Kitchen & Food", description: "Meal preparation, kitchen tools, and practical food-storage ideas." },
-  { icon: "🚶", title: "Lifestyle & Outdoors", description: "Travel, fitness, outdoor activities, and everyday convenience." },
-  { icon: "✨", title: "Personal Care", description: "Beauty, grooming, and personal-care products across a range of needs." },
-];
+import { withPostedPins } from "../lib/liveBoards";
 
 export default function Home() {
   const [boards, setBoards] = useState([]);
@@ -22,9 +12,9 @@ export default function Home() {
       const { data } = await supabase.from("agent_board_settings")
         .select("board_name,slug,description")
         .eq("is_active", true)
-        .order("board_name", { ascending: true })
-        .limit(8);
-      if (active) setBoards(data || []);
+        .order("board_name", { ascending: true });
+      const live = await withPostedPins(supabase, data).catch(() => []);
+      if (active) setBoards(live);
     };
     loadBoards();
     let refreshTimer;
@@ -61,32 +51,13 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-6 py-20">
-        <div className="mb-10">
-          <p className="font-semibold uppercase tracking-widest text-orange-600">Explore broadly</p>
-          <h2 className="mt-2 text-3xl font-bold">A wide range of everyday markets</h2>
-          <p className="mt-3 max-w-3xl text-stone-600">
-            Product interests change, new ideas emerge, and useful finds can come from almost anywhere. These are areas we may explore — not limits on what we cover.
-          </p>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {MARKET_AREAS.map((area) => (
-            <article key={area.title} className="rounded-xl border border-stone-200 bg-white p-6">
-              <span className="text-3xl" aria-hidden="true">{area.icon}</span>
-              <h3 className="mt-4 font-bold text-stone-900">{area.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-stone-600">{area.description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
       <section className="bg-stone-100 px-6 py-20">
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-semibold uppercase tracking-widest text-orange-600">Explore our boards</p>
               <h2 className="mt-2 text-3xl font-bold">Find your next useful idea</h2>
-              <p className="mt-3 max-w-2xl text-stone-600">Focused product markets, with new boards added as worthwhile opportunities emerge.</p>
+              <p className="mt-3 max-w-2xl text-stone-600">Boards with Pins we have posted.</p>
             </div>
             <Link to="/boards" className="font-semibold text-orange-600 hover:underline">View all boards →</Link>
           </div>
