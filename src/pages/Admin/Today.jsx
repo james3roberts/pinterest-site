@@ -69,25 +69,27 @@ function Card({ pack, idea, onDone }) {
   }
 
   async function post() {
-    const pin = readPinUrl(pinUrl);
-    if (!file) return setError("Add the image first.");
-    if (!pin) return setError("Paste the Pin's link from Pinterest.");
+    const pin = pinUrl.trim() ? readPinUrl(pinUrl) : null;
+    if (pinUrl.trim() && !pin) return setError("That is not a Pinterest Pin link. Fix it or clear the box.");
     setBusy(true);
     setError("");
     try {
-      const path = `chatgpt/${crypto.randomUUID()}.${file.type === "image/jpeg" ? "jpg" : "png"}`;
-      const bucket = supabase.storage.from("jrc-pins");
-      const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type });
-      if (uploadError) throw uploadError;
-      const imageUrl = bucket.getPublicUrl(path).data.publicUrl;
-      const { error: mediaError } = await supabase.from("media_assets").insert({
-        bucket: "jrc-pins", storage_path: path, public_url: imageUrl, mime_type: file.type,
-        file_size: file.size, alt_text: `AI-generated image made with ChatGPT for ${idea.title}`,
-      });
-      if (mediaError) throw mediaError;
+      let imageUrl = null;
+      if (file) {
+        const path = `chatgpt/${crypto.randomUUID()}.${file.type === "image/jpeg" ? "jpg" : "png"}`;
+        const bucket = supabase.storage.from("jrc-pins");
+        const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type });
+        if (uploadError) throw uploadError;
+        imageUrl = bucket.getPublicUrl(path).data.publicUrl;
+        const { error: mediaError } = await supabase.from("media_assets").insert({
+          bucket: "jrc-pins", storage_path: path, public_url: imageUrl, mime_type: file.type,
+          file_size: file.size, alt_text: `AI-generated image made with ChatGPT for ${idea.title}`,
+        });
+        if (mediaError) throw mediaError;
+      }
       await saveRow({
         image_url: imageUrl, status: "manual_published", manual_published_at: new Date().toISOString(),
-        manual_pinterest_url: pin.url, pinterest_pin_id: pin.id,
+        manual_pinterest_url: pin?.url ?? null, pinterest_pin_id: pin?.id ?? null,
       });
       await onDone();
     } catch (problem) {
@@ -110,17 +112,22 @@ function Card({ pack, idea, onDone }) {
     <article className="space-y-3 rounded-xl border border-stone-300 bg-white p-3">
       <h2 className="text-lg font-bold text-stone-900">{pack.market}{pack.rise > 0 ? ` · clicks up ${pack.rise}%` : ""}</h2>
       <CopyBox label="1. Image prompt for ChatGPT" text={imagePrompt(idea)} />
-      <label className="block rounded-lg border border-dashed border-stone-400 p-3 text-sm font-semibold">
-        2. Add the finished image
-        <input type="file" accept="image/png,image/jpeg" onChange={choose} className="mt-2 block w-full" />
-      </label>
-      {preview && <img src={preview} alt="Your new Pin" className="mx-auto max-h-96 rounded-lg" />}
       <CopyBox label="Board" text={pack.board} />
       <CopyBox label="Title" text={idea.title} />
       <CopyBox label="Description + hashtags" text={description} />
       <CopyBox label="Link" text={link} />
-      <input value={pinUrl} onChange={(e) => setPinUrl(e.target.value)} placeholder="3. After posting, paste the Pin's link"
+      <details className="rounded-lg border border-stone-200 p-3">
+        <summary className="min-h-11 cursor-pointer text-sm font-semibold">Optional: show it on my website and track clicks</summary>
+        <div className="mt-2 space-y-3">
+      <label className="block rounded-lg border border-dashed border-stone-400 p-3 text-sm font-semibold">
+        Image
+        <input type="file" accept="image/png,image/jpeg" onChange={choose} className="mt-2 block w-full" />
+      </label>
+      {preview && <img src={preview} alt="Your new Pin" className="mx-auto max-h-96 rounded-lg" />}
+      <input value={pinUrl} onChange={(e) => setPinUrl(e.target.value)} placeholder="Pin link, for click tracking"
         className="min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base" />
+        </div>
+      </details>
       {error && <p className="text-sm text-red-700">{error}</p>}
       <button type="button" disabled={busy} onClick={post} className="min-h-11 w-full rounded-lg bg-emerald-700 font-bold text-white">{busy ? "Saving…" : "I posted it"}</button>
       <button type="button" disabled={busy} onClick={skip} className="min-h-11 w-full rounded-lg border border-red-300 text-sm font-semibold text-red-700">Skip this idea</button>
@@ -158,6 +165,7 @@ export default function Today() {
   return (
     <main className="mx-auto max-w-xl space-y-5 p-4">
       <header>
+        <Link to="/admin" className="inline-block py-2 text-sm font-semibold underline">← Admin home</Link>
         <h1 className="text-2xl font-bold text-stone-900">Today’s Pins</h1>
         {!state.loading && <p className="text-sm text-stone-600">{state.posted} of 3 posted today</p>}
       </header>

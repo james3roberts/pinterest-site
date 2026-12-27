@@ -59,6 +59,7 @@ export default function Boards() {
         .select("id,title,description,image_url,destination_url,pin_type,pinterest_url,manual_pinterest_url,created_at")
         .eq("board_name", boardData.board_name)
         .in("status", ["published", "manual_published"])
+        .not("image_url", "is", null)
         .order("created_at", { ascending: false })
         .order("id", { ascending: true })
         .range(0, BOARD_PIN_PAGE_SIZE - 1);
@@ -123,6 +124,7 @@ export default function Boards() {
       .select("id,title,description,image_url,destination_url,pin_type,pinterest_url,manual_pinterest_url,created_at")
       .eq("board_name", board.board_name)
       .in("status", ["published", "manual_published"])
+      .not("image_url", "is", null)
       .order("created_at", { ascending: false })
       .order("id", { ascending: true })
       .range(offset, offset + BOARD_PIN_PAGE_SIZE - 1);

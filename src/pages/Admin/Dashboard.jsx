@@ -56,6 +56,10 @@ export default function Dashboard() {
             Discover product markets, review the evidence, and prepare original Pins. Product photos and destination links are intentionally deferred until the final authorized affiliate-integration stage.
           </p>
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
+            <Link to="/admin/today" className="rounded-xl bg-orange-600 p-6 text-white sm:col-span-2">
+              <h3 className="text-xl font-bold">Today’s Pins</h3>
+              <p className="mt-2 text-sm">Your three Pins for the day: image prompt, board, title, description and link.</p>
+            </Link>
             <Link to="/admin/agent" className="rounded-xl border border-orange-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-md">
               <h3 className="text-lg font-bold text-stone-900">JRC Market Hunter</h3>
               <p className="mt-2 text-sm leading-relaxed text-stone-600">
