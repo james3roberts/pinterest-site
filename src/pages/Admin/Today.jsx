@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabaseClient";
 import packs from "../../data/pinPacks.json";
 import PostedPins from "./PostedPins";
 import { uploadPinImage } from "../../lib/uploadPinImage";
-import { imagePrompt, rankPacks, readPinUrl, todaysCards } from "../../lib/today";
+import { imagePrompt, rankPacks, readAmazonUrl, readPinUrl, todaysCards } from "../../lib/today";
 
 async function readAll(build) {
   const rows = [];
@@ -43,7 +43,10 @@ function Card({ pack, idea, onDone }) {
   const [pinUrl, setPinUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const link = window.location.origin + pack.guide;
+  const [amazon, setAmazon] = useState("");
+  const product = readAmazonUrl(amazon);
+  const guide = pack.guide && idea.guide !== false ? window.location.origin + pack.guide : "";
+  const link = product || guide;
   const description = `${idea.description}\n\n${pack.tags}`;
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
@@ -73,6 +76,8 @@ function Card({ pack, idea, onDone }) {
   async function post() {
     const pin = pinUrl.trim() ? readPinUrl(pinUrl) : null;
     if (pinUrl.trim() && !pin) return setError("That is not a Pinterest Pin link. Fix it or clear the box.");
+    if (amazon.trim() && !product) return setError("That is not an Amazon link.");
+    if (!link) return setError("Paste an Amazon link first.");
     setBusy(true);
     setError("");
     try {
@@ -110,7 +115,13 @@ function Card({ pack, idea, onDone }) {
       {preview && <img src={preview} alt="Your new Pin" className="mx-auto max-h-96 rounded-lg" />}
       <CopyBox label="3. Title" text={idea.title} />
       <CopyBox label="4. Description + hashtags" text={description} />
-      <CopyBox label="5. Link" text={link} />
+      <div className="space-y-2 rounded-lg border border-stone-300 p-3">
+        <a href={`https://www.amazon.com/s?k=${encodeURIComponent(idea.sub)}`} target="_blank" rel="noopener noreferrer"
+          className="block min-h-11 py-2 text-sm font-semibold underline">Find {idea.sub} on Amazon ↗</a>
+        <input value={amazon} onChange={(e) => setAmazon(e.target.value)} placeholder="Paste the product's Amazon link"
+          className="min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base" />
+      </div>
+      {link ? <CopyBox label="5. Link" text={link} /> : <p className="text-sm text-stone-600">5. Link: paste an Amazon link above.</p>}
       <CopyBox label="6. Board" text={pack.board} />
       <input value={pinUrl} onChange={(e) => setPinUrl(e.target.value)} placeholder="7. Pin link (you can add it later)"
         className="min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base" />
@@ -127,7 +138,7 @@ export default function Today() {
   const load = useCallback(async () => {
     try {
       const pins = await readAll(() => supabase.from("pinterest_pins")
-        .select("title,status,manual_published_at").in("status", ["manual_published", "published", "rejected"]).order("id"));
+        .select("title,status,manual_published_at,created_at").in("status", ["manual_published", "published", "rejected"]).order("id"));
       let trends = [];
       try {
         trends = await readAll(() => supabase.from("agent_opportunities")
@@ -140,7 +151,13 @@ export default function Today() {
       const posted = pins.filter((pin) => titles.has(pin.title) && pin.manual_published_at
         && new Date(pin.manual_published_at).toDateString() === today).length;
       const used = new Set(pins.map((pin) => pin.title));
-      setState({ cards: todaysCards(rankPacks(packs, trends), used, posted), posted, loading: false, error: "" });
+      const lastUsed = {};
+      pins.forEach((pin) => {
+        const pack = packs.find((item) => item.ideas.some((idea) => idea.title === pin.title));
+        const when = Date.parse(pin.manual_published_at || pin.created_at) || 0;
+        if (pack) lastUsed[pack.slug] = Math.max(lastUsed[pack.slug] || 0, when);
+      });
+      setState({ cards: todaysCards(rankPacks(packs, trends), used, posted, lastUsed), posted, loading: false, error: "" });
     } catch (problem) {
       setState({ cards: [], posted: 0, loading: false, error: problem.message });
     }

@@ -8,14 +8,27 @@ export function rankPacks(packs, opportunities) {
   }).sort((a, b) => b.rise - a.rise || a.order - b.order);
 }
 
-export function todaysCards(ranked, usedTitles, postedToday, limit = 3) {
+// Categories used longest ago go first, so the Pins spread wide; rising ones break ties.
+export function todaysCards(ranked, usedTitles, postedToday, lastUsed = {}, limit = 3) {
   const cards = [];
-  for (const pack of ranked) {
+  const queue = [...ranked].sort((a, b) => (lastUsed[a.slug] || 0) - (lastUsed[b.slug] || 0));
+  for (const pack of queue) {
     if (cards.length >= limit - postedToday) break;
-    const idea = pack.ideas.find((item) => !usedTitles.has(item.title));
+    const used = (sub) => pack.ideas.filter((item) => item.sub === sub && usedTitles.has(item.title)).length;
+    const idea = pack.ideas.filter((item) => !usedTitles.has(item.title))
+      .sort((a, b) => used(a.sub) - used(b.sub))[0];
     if (idea) cards.push({ pack, idea });
   }
   return cards;
+}
+
+export function readAmazonUrl(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    return url.protocol === "https:" && /^(www\.)?(amazon\.com|amzn\.to|a\.co)$/.test(url.hostname) ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function imagePrompt({ title, points, bottom }) {
