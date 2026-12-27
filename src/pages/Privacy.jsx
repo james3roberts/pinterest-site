@@ -51,6 +51,11 @@ export default function Privacy() {
             reporting, product discovery, and content planning.
           </p>
           <p className="mt-3">
+            When the account owner grants permission through Pinterest's OAuth
+            sign-in, JRC may also create boards and publish Pins on that account.
+            JRC never asks for or stores a Pinterest password.
+          </p>
+          <p className="mt-3">
             JRC Market Hunter is designed to use authorized API data and does
             not scrape Pinterest pages or access other Pinners' private Pins
             or Boards. API information is used to evaluate market and content

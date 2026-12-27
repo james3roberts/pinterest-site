@@ -41,6 +41,7 @@ export default function SiteLayout() {
           </p>
 
           <div className="mt-6 flex gap-5 text-xs text-stone-400">
+            <Link to="/about" className="hover:text-white">About</Link>
             <Link to="/privacy" className="hover:text-white">Privacy Policy</Link>
           </div>
 

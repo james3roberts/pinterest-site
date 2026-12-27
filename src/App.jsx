@@ -9,6 +9,7 @@ import Dashboard from "./pages/Admin/Dashboard";
 import MobileDashboard from "./pages/Admin/MobileDashboard";
 import Agent from "./pages/Admin/Agent";
 import PinReview from "./pages/Admin/PinReview";
+import About from "./pages/About";
 import PostingKit from "./pages/Admin/PostingKit";
 import Today from "./pages/Admin/Today";
 import AdminBoards from "./pages/Admin/Boards";
@@ -27,6 +28,7 @@ function App() {
         <Route path="/guides" element={<Guides />} />
         <Route path="/guides/:slug" element={<Guide />} />
         <Route path="/privacy" element={<Privacy />} />
+        <Route path="/about" element={<About />} />
       </Route>
 
       {/* Private admin area */}

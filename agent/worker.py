@@ -949,12 +949,15 @@ def ensure_opportunity_guide(opportunity: dict) -> dict:
                   "select=id,slug,status&status=eq.published&slug=eq." + featured["slug"]) or []
         if rows:
             return rows[0]
+    auto = os.getenv("JRC_AUTO_GUIDES", "1") != "0"
     encoded_id = urllib.parse.quote(opportunity_id, safe="")
     existing = db(
         "articles", "GET", None,
         "select=id,slug,status&opportunity_id=eq." + encoded_id
         + "&agent_generated=eq.true&order=created_at.asc&limit=1",
     ) or []
+    if not auto and (not existing or existing[0].get("status") != "published"):
+        return None
     if existing:
         guide = existing[0]
         if guide.get("status") != "published":
@@ -2393,6 +2396,8 @@ def ensure_missing_opportunity_guide_links(batch_size: int = 100) -> dict:
                     skipped_unapproved += 1
                     continue
                 guide = ensure_opportunity_guide(rows[0])
+            if not guide:
+                continue
             if not guide.get("id") or not guide.get("slug"):
                 raise RuntimeError("Generated guide did not return its ID and public slug.")
             guide_url = jrc_guide_url(str(guide["slug"]))

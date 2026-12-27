@@ -126,6 +126,27 @@ GUIDES = [
         "excerpt": 'Carabiners, wristlets and key organizers, plus what to check for strength and weight.',
         "content": _doc([('', ['Think about where your keys ride: a pocket, a bag or a belt loop.']), ('Styles', ['- Carabiner clips attach to loops and are quick to remove.', '- Wristlets are easy to find in a bag and hold.', '- Key organizers fold keys together to cut jingling.', '- Tracker holders help find misplaced keys, if you add a compatible tracker.']), ('Strength and weight', ['Check that rings close flat and clips spring shut firmly. A clip sold for keys is not for climbing. Keep the bunch light, since heavy keychains are uncomfortable and may strain some ignition switches.'])]),
     },
+    {
+        "slug": 'how-to-choose-work-gloves',
+        "match": r"\bwork gloves?\b",
+        "title": 'How to Choose Work Gloves for the Job',
+        "excerpt": 'Knit, coated or leather: match the glove to the hazard, check fit, and know what a glove will not protect against.',
+        "content": _doc([('', ['Start with the job and what could hurt your hands. No single glove covers everything.']), ('Common types', ['- Knit gloves are light and inexpensive for handling clean, low-risk items.', '- Coated gloves add grip, including on damp materials, but a basic coating is not cut protection.', '- Leather gloves stand up to rough handling and get stiff if soaked and dried carelessly.']), ('Hazards need rated gloves', ['For cuts, chemicals, heat or electricity, choose gloves rated for that specific hazard and follow your workplace rules. Loose gloves can catch in rotating machinery.']), ('Fit and replacement', ['Fingers should not have much spare length, and you should be able to close your hand easily. Replace gloves that are torn, worn smooth or soaked with something harmful.'])]),
+    },
+    {
+        "slug": 'how-to-choose-coffee-and-tea-cups',
+        "match": r"\b(?:coffee|tea) (?:cups?|mugs?)\b",
+        "title": 'How to Choose Coffee and Tea Cups',
+        "excerpt": 'Material, size, lids and care labels to check before buying mugs, teacups or travel cups.',
+        "content": _doc([('', ['Think about how much you drink and where you drink it.']), ('Material', ['- Ceramic and porcelain are familiar at home and can chip.', '- Double-wall glass or steel slows heat loss.', '- Stainless travel cups are tough. Do not microwave them.']), ('Size and shape', ['Check the capacity in ounces and whether the cup fits under your coffee maker and in your car holder. A wide handle is easier to grip.']), ('Care', ['Read the label for dishwasher and microwave use. For travel, look for a lid that is listed as leakproof, and test it with water first.'])]),
+    },
+    {
+        "slug": 'how-to-choose-luggage-accessories',
+        "match": r"\b(?:luggage|packing cubes?)\b",
+        "title": 'How to Choose Bag and Luggage Accessories',
+        "excerpt": 'Packing cubes, tags, straps and scales: what each one solves and what to check before buying.',
+        "content": _doc([('', ['Buy for a problem you actually have when you travel.']), ('What helps with what', ['- Packing cubes keep clothes grouped.', '- A luggage scale helps you check weight before the airport.', '- A sturdy tag and a bright strap make a bag easier to spot.']), ('Before you buy', ['Measure your suitcase before choosing cube sizes. Check zippers and stitching. If you want locks on checked bags in the US, look for TSA-accepted locks.']), ('Keep it light', ['Every accessory adds some weight and space, so start small.'])]),
+    },
 ]
 
 
