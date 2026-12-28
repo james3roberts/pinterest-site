@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { rankPacks, todaysCards, readPinUrl, readAmazonUrl } from "./today.js";
+import { rankPacks, todaysCards, readPinUrl, readAmazonUrl, topTrends } from "./today.js";
 
 const packs = JSON.parse(readFileSync(new URL("../data/pinPacks.json", import.meta.url)));
 
@@ -24,4 +24,11 @@ test("only Amazon addresses are accepted as product links", () => {
   assert.ok(readAmazonUrl("https://www.amazon.com/dp/B000"));
   assert.ok(readAmazonUrl("https://amzn.to/abc"));
   assert.equal(readAmazonUrl("https://amazon.com.example.com/dp/B000"), null);
+});
+
+test("trending categories beat ones that are not rising, even if used more recently", () => {
+  const row = { opportunity_title: "Socks And Tights", score_explanation: { pinterest_category_outbound_click_mom_pct: 25 } };
+  const cards = todaysCards(rankPacks(packs, [row]), new Set(), 0, { "how-to-choose-socks": 99 });
+  assert.equal(cards[0].pack.market, "Socks");
+  assert.deepEqual(topTrends(packs, [row]), [{ name: "Socks And Tights", rise: 25, covered: true }]);
 });

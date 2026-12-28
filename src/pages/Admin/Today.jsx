@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import packs from "../../data/pinPacks.json";
 import PostedPins from "./PostedPins";
+import { clearDraft, loadDraft, saveDraft } from "../../lib/cardDraft";
 import { uploadPinImage } from "../../lib/uploadPinImage";
-import { imagePrompt, rankPacks, readAmazonUrl, readPinUrl, todaysCards } from "../../lib/today";
+import { imagePrompt, rankPacks, readAmazonUrl, readPinUrl, todaysCards, topTrends } from "../../lib/today";
 
 async function readAll(build) {
   const rows = [];
@@ -47,6 +48,38 @@ function Card({ pack, idea, onDone }) {
   const product = readAmazonUrl(amazon);
   const guide = pack.guide && idea.guide !== false ? window.location.origin + pack.guide : "";
   const link = product || guide;
+  const [restored, setRestored] = useState(false);
+
+  // Bring back the picture and links after leaving the page.
+  useEffect(() => {
+    let active = true;
+    loadDraft(idea.title).then((draft) => {
+      if (!active) return;
+      if (draft?.file) {
+        setFile(draft.file);
+        setPreview(URL.createObjectURL(draft.file));
+      }
+      if (draft?.amazon) setAmazon(draft.amazon);
+      if (draft?.pinUrl) setPinUrl(draft.pinUrl);
+      setRestored(true);
+    });
+    return () => { active = false; };
+  }, [idea.title]);
+
+  useEffect(() => {
+    if (restored) saveDraft(idea.title, { file, amazon, pinUrl });
+  }, [restored, file, amazon, pinUrl, idea.title]);
+
+  function typeAmazon(value) {
+    // A Pin link pasted in the wrong box moves to the right one.
+    if (readPinUrl(value)) {
+      setPinUrl(value);
+      setAmazon("");
+    } else {
+      setAmazon(value);
+    }
+    setError("");
+  }
   const description = `${idea.description}\n\n${pack.tags}`;
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
@@ -87,6 +120,7 @@ function Card({ pack, idea, onDone }) {
         image_url: imageUrl, status: "manual_published", manual_published_at: new Date().toISOString(),
         manual_pinterest_url: pin?.url ?? null, pinterest_pin_id: pin?.id ?? null,
       });
+      await clearDraft(idea.title);
       await onDone();
     } catch (problem) {
       setError("Could not save: " + problem.message);
@@ -98,6 +132,7 @@ function Card({ pack, idea, onDone }) {
     if (!window.confirm("Skip this idea for good?")) return;
     try {
       await saveRow({ status: "rejected" });
+      await clearDraft(idea.title);
       await onDone();
     } catch (problem) {
       setError("Could not skip: " + problem.message);
@@ -118,7 +153,7 @@ function Card({ pack, idea, onDone }) {
       <div className="space-y-2 rounded-lg border border-stone-300 p-3">
         <a href={`https://www.amazon.com/s?k=${encodeURIComponent(idea.sub)}`} target="_blank" rel="noopener noreferrer"
           className="block min-h-11 py-2 text-sm font-semibold underline">Find {idea.sub} on Amazon ↗</a>
-        <input value={amazon} onChange={(e) => setAmazon(e.target.value)} placeholder="Paste the product's Amazon link"
+        <input value={amazon} onChange={(e) => typeAmazon(e.target.value)} placeholder="Paste the product's Amazon link"
           className="min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base" />
       </div>
       {link ? <CopyBox label="5. Link" text={link} /> : <p className="text-sm text-stone-600">5. Link: paste an Amazon link above.</p>}
@@ -157,7 +192,7 @@ export default function Today() {
         const when = Date.parse(pin.manual_published_at || pin.created_at) || 0;
         if (pack) lastUsed[pack.slug] = Math.max(lastUsed[pack.slug] || 0, when);
       });
-      setState({ cards: todaysCards(rankPacks(packs, trends), used, posted, lastUsed), posted, loading: false, error: "" });
+      setState({ trending: topTrends(packs, trends), cards: todaysCards(rankPacks(packs, trends), used, posted, lastUsed), posted, loading: false, error: "" });
     } catch (problem) {
       setState({ cards: [], posted: 0, loading: false, error: problem.message });
     }
@@ -176,6 +211,16 @@ export default function Today() {
       {state.error && <p className="text-red-700">Could not load: {state.error}</p>}
       {!state.loading && !state.error && !state.cards.length && <p>{state.posted >= 3 ? "Done for today." : "All prepared ideas are used. Time for a new batch."}</p>}
       {state.cards.map(({ pack, idea }) => <Card key={idea.title} pack={pack} idea={idea} onDone={load} />)}
+      {state.trending?.length > 0 && (
+        <details className="rounded-lg border border-stone-300 p-3">
+          <summary className="min-h-11 cursor-pointer text-sm font-semibold">Top 10 trending now</summary>
+          <ol className="list-decimal pl-5 text-sm">
+            {state.trending.map((item) => (
+              <li key={item.name}>{item.name}, clicks up {item.rise}%{item.covered ? "" : " (no Pin ideas yet)"}</li>
+            ))}
+          </ol>
+        </details>
+      )}
       <PostedPins refresh={state} />
       <Link to="/admin/pins" className="block text-center text-sm text-stone-500 underline">Numbers and old tools</Link>
     </main>
