@@ -18,13 +18,13 @@ _last = 0.0
 
 
 def top_categories(rows: list[dict], limit: int = 20) -> list[dict]:
-    """Keep Pinterest's own ranking order."""
+    """Rank by monthly growth, like Pinterest's Shopping Trends page. The API sends volume order."""
     found: dict[str, dict] = {}
     for row in rows:
         name = _category_title(row.get("product_category") or "")
         if name and name not in found:
             found[name] = {"name": name, "rise": row.get("pct_change_mom")}
-    return list(found.values())[:limit]
+    return sorted(found.values(), key=lambda item: -(item["rise"] or 0))[:limit]
 
 
 def publish() -> list[dict]:
