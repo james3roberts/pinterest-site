@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import packs from "../../data/pinPacks.json";
 import PostedPins from "./PostedPins";
 import { clearDraft, loadDraft, saveDraft } from "../../lib/cardDraft";
 import { uploadPinImage } from "../../lib/uploadPinImage";
-import { imagePrompt, rankPacks, readAmazonUrl, readPinUrl, todaysCards, topTrends } from "../../lib/today";
+import { imagePrompt, readAmazonUrl, readPinUrl, todaysCards } from "../../lib/today";
 
 async function readAll(build) {
   const rows = [];
@@ -38,7 +37,7 @@ function CopyBox({ label, text }) {
   );
 }
 
-function Card({ pack, idea, onDone }) {
+function Card({ category, rank, idea, onDone }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState("");
   const [pinUrl, setPinUrl] = useState("");
@@ -46,7 +45,7 @@ function Card({ pack, idea, onDone }) {
   const [error, setError] = useState("");
   const [amazon, setAmazon] = useState("");
   const product = readAmazonUrl(amazon);
-  const guide = pack.guide && idea.guide !== false ? window.location.origin + pack.guide : "";
+  const guide = idea.guide ? `${window.location.origin}/guides/${idea.guide}` : "";
   const link = product || guide;
   const [restored, setRestored] = useState(false);
 
@@ -80,7 +79,7 @@ function Card({ pack, idea, onDone }) {
     }
     setError("");
   }
-  const description = `${idea.description}\n\n${pack.tags}`;
+  const description = `${idea.description}\n\n${idea.tags}`;
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -96,8 +95,8 @@ function Card({ pack, idea, onDone }) {
       .select("id").eq("title", idea.title).eq("status", "draft").limit(1);
     if (findError) throw findError;
     const row = {
-      title: idea.title, description, board_name: pack.board, destination_url: link,
-      pin_type: "informational", creative_angle: `Buying tips — ${pack.market}`, keywords: [pack.market], ...fields,
+      title: idea.title, description, board_name: idea.board, destination_url: link,
+      pin_type: "informational", creative_angle: `Buying tips — ${category.name}`, keywords: [category.name], ...fields,
     };
     const query = existing?.length
       ? supabase.from("pinterest_pins").update(row).eq("id", existing[0].id)
@@ -141,7 +140,7 @@ function Card({ pack, idea, onDone }) {
 
   return (
     <article className="space-y-3 rounded-xl border border-stone-300 bg-white p-3">
-      <h2 className="text-lg font-bold text-stone-900">{pack.market}{pack.rise > 0 ? ` · clicks up ${pack.rise}%` : ""}</h2>
+      <h2 className="text-lg font-bold text-stone-900">#{rank} {category.name}{category.rise != null ? ` · clicks up ${category.rise}%` : ""}</h2>
       <CopyBox label="1. Image prompt for ChatGPT" text={imagePrompt(idea)} />
       <label className="block rounded-lg border border-dashed border-stone-400 p-3 text-sm font-semibold">
         2. Add the finished image
@@ -151,13 +150,13 @@ function Card({ pack, idea, onDone }) {
       <CopyBox label="3. Title" text={idea.title} />
       <CopyBox label="4. Description + hashtags" text={description} />
       <div className="space-y-2 rounded-lg border border-stone-300 p-3">
-        <a href={`https://www.amazon.com/s?k=${encodeURIComponent(idea.sub)}`} target="_blank" rel="noopener noreferrer"
-          className="block min-h-11 py-2 text-sm font-semibold underline">Find {idea.sub} on Amazon ↗</a>
+        <a href={`https://www.amazon.com/s?k=${encodeURIComponent(idea.search)}`} target="_blank" rel="noopener noreferrer"
+          className="block min-h-11 py-2 text-sm font-semibold underline">Find {idea.search} on Amazon ↗</a>
         <input value={amazon} onChange={(e) => typeAmazon(e.target.value)} placeholder="Paste the product's Amazon link"
           className="min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base" />
       </div>
       {link ? <CopyBox label="5. Link" text={link} /> : <p className="text-sm text-stone-600">5. Link: paste an Amazon link above.</p>}
-      <CopyBox label="6. Board" text={pack.board} />
+      <CopyBox label="6. Board" text={idea.board} />
       <input value={pinUrl} onChange={(e) => setPinUrl(e.target.value)} placeholder="7. Pin link (you can add it later)"
         className="min-h-11 w-full rounded-lg border border-stone-300 px-3 text-base" />
       {error && <p className="text-sm text-red-700">{error}</p>}
@@ -172,27 +171,24 @@ export default function Today() {
 
   const load = useCallback(async () => {
     try {
+      const file = supabase.storage.from("jrc-pins").getPublicUrl("trends/shopping.json").data.publicUrl;
+      const response = await fetch(`${file}?t=${Date.now()}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("No trend list yet. Check that the program on your computer is running.");
+      const trends = await response.json();
       const pins = await readAll(() => supabase.from("pinterest_pins")
-        .select("title,status,manual_published_at,created_at").in("status", ["manual_published", "published", "rejected"]).order("id"));
-      let trends = [];
-      try {
-        trends = await readAll(() => supabase.from("agent_opportunities")
-          .select("opportunity_title,score_explanation").in("status", ["discovered", "approved"]).order("id"));
-      } catch {
-        // Without trend data the prepared order is still usable.
-      }
-      const titles = new Set(packs.flatMap((pack) => pack.ideas.map((idea) => idea.title)));
+        .select("title,keywords,manual_published_at,created_at").in("status", ["manual_published", "published", "rejected"]).order("id"));
+      const history = pins.map((pin) => ({
+        title: pin.title, category: pin.keywords?.[0] || "",
+        when: Date.parse(pin.manual_published_at || pin.created_at) || 0,
+      }));
+      const names = new Set(trends.categories.map((item) => item.name));
       const today = new Date().toDateString();
-      const posted = pins.filter((pin) => titles.has(pin.title) && pin.manual_published_at
+      const posted = pins.filter((pin) => names.has(pin.keywords?.[0]) && pin.manual_published_at
         && new Date(pin.manual_published_at).toDateString() === today).length;
-      const used = new Set(pins.map((pin) => pin.title));
-      const lastUsed = {};
-      pins.forEach((pin) => {
-        const pack = packs.find((item) => item.ideas.some((idea) => idea.title === pin.title));
-        const when = Date.parse(pin.manual_published_at || pin.created_at) || 0;
-        if (pack) lastUsed[pack.slug] = Math.max(lastUsed[pack.slug] || 0, when);
+      setState({
+        cards: todaysCards(trends.categories, history, posted), posted, loading: false, error: "",
+        trending: trends.categories, updated: trends.updated,
       });
-      setState({ trending: topTrends(packs, trends), cards: todaysCards(rankPacks(packs, trends), used, posted, lastUsed), posted, loading: false, error: "" });
     } catch (problem) {
       setState({ cards: [], posted: 0, loading: false, error: problem.message });
     }
@@ -206,18 +202,18 @@ export default function Today() {
         <Link to="/admin" className="inline-block py-2 text-sm font-semibold underline">← Admin home</Link>
         <h1 className="text-2xl font-bold text-stone-900">Today’s Pins</h1>
         {!state.loading && <p className="text-sm text-stone-600">{state.posted} of 3 posted today</p>}
+        {state.updated && <p className="text-sm text-stone-500">Pinterest trends checked {new Date(state.updated).toLocaleString()}</p>}
+        {state.updated && Date.now() - Date.parse(state.updated) > 2 * 86400000 && <p className="text-sm font-semibold text-red-700">This list is old. Check that the program on your computer is running.</p>}
       </header>
       {state.loading && <p>Loading…</p>}
       {state.error && <p className="text-red-700">Could not load: {state.error}</p>}
-      {!state.loading && !state.error && !state.cards.length && <p>{state.posted >= 3 ? "Done for today." : "All prepared ideas are used. Time for a new batch."}</p>}
-      {state.cards.map(({ pack, idea }) => <Card key={idea.title} pack={pack} idea={idea} onDone={load} />)}
-      {state.trending?.length > 0 && (
+      {!state.loading && !state.error && !state.cards.length && <p>{state.posted >= 3 ? "Done for today." : "No new cards right now."}</p>}
+      {state.cards.map((card) => <Card key={card.idea.title} {...card} onDone={load} />)}
+      {state.trending && (
         <details className="rounded-lg border border-stone-300 p-3">
-          <summary className="min-h-11 cursor-pointer text-sm font-semibold">Top 10 trending now</summary>
+          <summary className="min-h-11 cursor-pointer text-sm font-semibold">Top {state.trending.length} trending now</summary>
           <ol className="list-decimal pl-5 text-sm">
-            {state.trending.map((item) => (
-              <li key={item.name}>{item.name}, clicks up {item.rise}%{item.covered ? "" : " (no Pin ideas yet)"}</li>
-            ))}
+            {state.trending.map((item) => <li key={item.name}>{item.name}{item.rise != null ? `, clicks up ${item.rise}%` : ""}</li>)}
           </ol>
         </details>
       )}

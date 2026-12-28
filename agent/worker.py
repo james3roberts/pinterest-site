@@ -259,6 +259,7 @@ from pinterest_publisher import find_or_create_board, create_image_pin, refresh_
 from pinterest_trends_auth import PinterestTrendsAuthError, request_trends_token
 from pixabay_images import find_pixabay_photo
 from featured_guides import guide_for
+from daily_trends import publish_if_due
 from openverse_images import OpenverseImageError, find_openverse_photo, has_verified_photo_provenance
 
 
@@ -3092,6 +3093,10 @@ def refresh_legacy_informational_topic_drafts() -> dict:
     return result
 
 
+def ensure_today_screen_trends() -> None:
+    publish_if_due(get_pinterest_trends_access_token)
+
+
 def main() -> None:
     load_env()
     missing = [name for name in ("SUPABASE_URL",) if not os.getenv(name)]
@@ -3113,6 +3118,7 @@ def main() -> None:
                 # A failure in one optional scheduler must not suppress the
                 # remaining schedulers (especially informational Pin production).
                 schedule_steps = (
+                    ensure_today_screen_trends,
                     ensure_scheduled_market_scan,
                     ensure_scheduled_pinterest_trends_scan,
                     ensure_scheduled_pin_analytics_sync,
