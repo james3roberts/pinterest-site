@@ -4,6 +4,7 @@ import { supabase } from "./supabaseClient";
 export async function uploadPinImage(file, title) {
   const path = `chatgpt/${crypto.randomUUID()}.${file.type === "image/jpeg" ? "jpg" : "png"}`;
   const bucket = supabase.storage.from("jrc-pins");
+  if (!file.size) throw new Error("The picture is empty. Choose it again.");
   const { error } = await bucket.upload(path, file, { contentType: file.type });
   if (error) throw error;
   const url = bucket.getPublicUrl(path).data.publicUrl;

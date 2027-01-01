@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 
 const AuthContext = createContext(null);
@@ -7,6 +7,8 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [adminRole, setAdminRole] = useState(null);
   const [loading, setLoading] = useState(true);
+  // The user whose role is already known or being checked.
+  const checkedUser = useRef(null);
 
   async function loadAdminRole(userId) {
     const { data, error } = await supabase
@@ -17,6 +19,7 @@ export function AuthProvider({ children }) {
 
     if (error) {
       console.error("Could not verify admin access:", error.message);
+      checkedUser.current = null;
       setAdminRole(null);
       return;
     }
@@ -39,7 +42,8 @@ export function AuthProvider({ children }) {
       const currentSession = data?.session ?? null;
       setSession(currentSession);
 
-      if (currentSession?.user) {
+      if (currentSession?.user && checkedUser.current !== currentSession.user.id) {
+        checkedUser.current = currentSession.user.id;
         await loadAdminRole(currentSession.user.id);
       }
 
@@ -52,16 +56,26 @@ export function AuthProvider({ children }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
-      setAdminRole(null);
+      const userId = newSession?.user?.id ?? null;
 
-      if (newSession?.user) {
-        // Defer the database request until after the auth callback.
-        Promise.resolve().then(() => loadAdminRole(newSession.user.id));
-      } else {
+      if (!userId) {
+        checkedUser.current = null;
         setAdminRole(null);
+        setLoading(false);
+        return;
       }
 
-      setLoading(false);
+      // Supabase repeats this event on every return to the tab. Keep the
+      // known role so the page is not torn down and rebuilt.
+      if (checkedUser.current === userId) return;
+
+      checkedUser.current = userId;
+      setAdminRole(null);
+      setLoading(true);
+      // Defer the database request until after the auth callback.
+      Promise.resolve()
+        .then(() => loadAdminRole(userId))
+        .finally(() => setLoading(false));
     });
 
     return () => {

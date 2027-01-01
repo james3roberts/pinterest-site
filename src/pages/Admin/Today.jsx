@@ -54,9 +54,10 @@ function Card({ category, rank, idea, onDone }) {
     let active = true;
     loadDraft(idea.title).then((draft) => {
       if (!active) return;
-      if (draft?.file) {
-        setFile(draft.file);
-        setPreview(URL.createObjectURL(draft.file));
+      if (draft?.image?.bytes?.byteLength) {
+        const saved = new File([draft.image.bytes], "pin", { type: draft.image.type });
+        setFile(saved);
+        setPreview(URL.createObjectURL(saved));
       }
       if (draft?.amazon) setAmazon(draft.amazon);
       if (draft?.pinUrl) setPinUrl(draft.pinUrl);
@@ -66,7 +67,11 @@ function Card({ category, rank, idea, onDone }) {
   }, [idea.title]);
 
   useEffect(() => {
-    if (restored) saveDraft(idea.title, { file, amazon, pinUrl });
+    if (!restored) return;
+    // Save the picture's actual contents; a saved file reference can come back empty on phones.
+    (file ? file.arrayBuffer() : Promise.resolve(null))
+      .then((bytes) => saveDraft(idea.title, { image: bytes && { bytes, type: file.type }, amazon, pinUrl }))
+      .catch(() => {});
   }, [restored, file, amazon, pinUrl, idea.title]);
 
   function typeAmazon(value) {
@@ -83,11 +88,17 @@ function Card({ category, rank, idea, onDone }) {
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
-  function choose(event) {
+  async function choose(event) {
     const picked = event.target.files?.[0];
     if (!picked) return;
-    setFile(picked);
-    setPreview(URL.createObjectURL(picked));
+    try {
+      const copy = new File([await picked.arrayBuffer()], picked.name, { type: picked.type });
+      setFile(copy);
+      setPreview(URL.createObjectURL(copy));
+      setError("");
+    } catch {
+      setError("Could not read that picture. Choose it again.");
+    }
   }
 
   async function saveRow(fields) {
